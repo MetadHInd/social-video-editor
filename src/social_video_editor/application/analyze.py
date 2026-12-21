@@ -123,13 +123,16 @@ def photo_analysis(info: dict) -> dict:
             "words": [], "voice": {"segments": [], "ratio": 0.0}}
 
 
-def transcription_settings(cfg: dict, previous: dict | None = None) -> dict:
+def transcription_settings(cfg: dict, previous: dict | None = None, duration: float | None = None) -> dict:
     """The transcription settings for one source. With `engine: auto`, a source that was analyzed
     before keeps the engine that transcribed it (an analysis cached before engines were recorded =
-    faster-whisper): re-analyzing a finished project never swaps the engine its words came from."""
+    faster-whisper): re-analyzing a finished project never swaps the engine its words came from.
+    `duration`: the source's length (seconds), passed on for the transcription's time limit."""
     t = dict(cfg.get("transcription") or {})
     if isinstance(previous, dict) and str(t.get("engine") or "").strip().lower() == "auto":
         t["engine"] = (previous.get("transcription") or {}).get("engine") or DEFAULT_ENGINE
+    if duration:
+        t["duration"] = float(duration)
     return t
 
 
@@ -168,7 +171,8 @@ def analyze_source(svc: Services, info: dict, cache: Path, cfg: dict, force: boo
         log(f"  audio ({name})…")
         data["audio"] = svc.audio.levels(info["wav"])
         data["words"], used = (words.result() if words is not None else
-                               transcribe(svc, info["wav"], transcription_settings(cfg, cached), cache, name))
+                               transcribe(svc, info["wav"], transcription_settings(cfg, cached, info.get("duration")),
+                                          cache, name))
         if used:
             data["transcription"] = used
     else:
@@ -271,7 +275,8 @@ def _pipeline(svc: Services, sources: list[dict], cache: Path, cfg: dict, force:
     need = in_parallel(early_wav, unique, jobs)
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="sve-whisper") as whisper:
         futures = {i["id"]: whisper.submit(transcribe, svc, str(wav_path(cache, i)),
-                                           transcription_settings(cfg, n["previous"]), cache, Path(i["path"]).name)
+                                           transcription_settings(cfg, n["previous"], i.get("duration")), cache,
+                                           Path(i["path"]).name)
                    for i, n in zip(unique, need) if n is not None}
         try:
             infos = in_parallel(lambda s: prepare_source(svc, s, cache, cfg, dict(by_path[path_key(s)])),

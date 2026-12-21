@@ -21,7 +21,7 @@ src/social_video_editor/
 ├── adapters/      implementations: ffmpeg/, opencv/, librosa/, whisper/, pillow/, files/, system/, ytdlp/, clip/, upscale/, skia/,
 │                  footage/
 ├── application/   use cases: analyze, plan (explainer), render (cutaways), thumbs, view, report, check, products,
-│                  music, enhance, graphic, broll, make, project
+│                  music, enhance, graphic, broll, make, project, transcribe
 ├── container.py   composition root: wires every port to its adapter (build_services)
 ├── cli.py         argparse front end (`sve …`)
 ├── recipes/       packaged YAML recipes (base.yaml + one per video type)
@@ -40,7 +40,7 @@ the `Services` bundle of ports (`application/services.py`); `adapters` implement
 | `VideoEncoder` | `adapters/ffmpeg/encoder.py` · `FfmpegEncoder` | Proxies, 16 kHz wav, one segment per shot, raw-frame segments (opaque, or with transparency: `encode_overlay`), final compose (transitions, cutaways laid over the joined picture, text layer, music, sfx; long videos joined in chunks, `render.chunk_*`), loudness mastering, cover; AutoMix song features and the rendered playlist mix (`music_features`, `render_automix`, in `automix_render.py`; plan in `domain/automix.py`). Filter strings live in `adapters/ffmpeg/filters.py`; the HLG→SDR LUT in `luts.py`. |
 | `VideoAnalyzer` | `adapters/opencv/video_analyzer.py` · `OpenCvVideoAnalyzer` | Per-frame samples (brightness, sharpness, motion, color), scene changes (PySceneDetect), frame reading, the presenter's face (`faces.py`: Haar cascade on OpenCV 4, YuNet on OpenCV 5 with a small model in the user cache), lines of printed text (`text.py`, no model). |
 | `AudioAnalyzer` | `adapters/librosa/audio_analyzer.py` · `LibrosaAudioAnalyzer` | Loudness/peaks of a source; tempo, beat grid and drop of a song (math in `domain/music.py`). |
-| `Transcriber` | `adapters/whisper/transcriber.py` · `WhisperTranscriber` | Word-level faster-whisper transcription, run in a subprocess (`worker.py`) because OpenCV and PyAV libraries clash in one process. |
+| `Transcriber` | `adapters/whisper/transcriber.py` · `WhisperTranscriber` | Word-level faster-whisper transcription, run in a subprocess (`worker.py`) because OpenCV and PyAV libraries clash in one process. The worker decodes any audio with FFmpeg (`decode.py`, 16 kHz mono through a pipe); `run_worker` gives each run a time limit, announces a model download and retries once with a model already downloaded. |
 | `TextRenderer` | `adapters/pillow/text_layer.py` · `PillowTextRenderer` | Draws subtitles and text cards as still PNGs + an ffconcat list; returns keystroke times. Emoji-aware text in `rich_text.py`. |
 | `ImageComposer` | `adapters/pillow/composer.py` · `PillowComposer` | Polaroid and collage frames, contact sheets (video frames, or the photos themselves: `photo_sheets`). |
 | `PhotoRenderer` | `adapters/ffmpeg/photo_encoder.py` · `FfmpegPhotoEncoder` | Still photos: finding them (folders), and one photo → a segment (EXIF orientation, `photo.auto_tone` exposure fix with local shadow recovery for backlit photos, cover or blurred-background framing, sub-pixel Ken Burns, warmth / vignette, `render.photo_crf`). Tone curve math in `domain/photos.py`. |

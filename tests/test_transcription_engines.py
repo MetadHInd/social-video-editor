@@ -93,16 +93,18 @@ def test_run_worker_reads_the_words_and_names_files_after_the_wav(tmp_path, monk
     monkeypatch.setenv("PYTHONPATH", str(mods))
     work = tmp_path / "cache"
     work.mkdir()
-    words = run_worker("fake_sve_worker", str(tmp_path / "clip_a_16k.wav"), {"language": "es"}, work)
+    cached = lambda m: True               # the tests run with SVE_OFFLINE: a model not downloaded is never started
+    words = run_worker("fake_sve_worker", str(tmp_path / "clip_a_16k.wav"), {"language": "es"}, work, is_cached=cached)
     assert words == [{"word": "es", "start": 0.0, "end": 0.5, "prob": 1.0}]
     assert (work / "_whisper_clip_a_16k.json").is_file() and (work / "clip_a_16k_words.json").is_file()
     # two sources never share a config file (they may be transcribed side by side)
-    run_worker("fake_sve_worker", str(tmp_path / "clip_b_16k.wav"), {"language": "en"}, work)
+    run_worker("fake_sve_worker", str(tmp_path / "clip_b_16k.wav"), {"language": "en"}, work, is_cached=cached)
     assert json.loads((work / "_whisper_clip_a_16k.json").read_text())["language"] == "es"
 
 
 def test_run_worker_failure_is_none(tmp_path, capsys):
-    assert run_worker("no_such_module_for_sve_tests", str(tmp_path / "x.wav"), {}, tmp_path, "mlx") is None
+    assert run_worker("no_such_module_for_sve_tests", str(tmp_path / "x.wav"), {}, tmp_path, "mlx",
+                      is_cached=lambda m: m == "small") is None
     assert "transcription (mlx) failed" in capsys.readouterr().out
 
 

@@ -43,6 +43,13 @@ python scripts/make_demo.py            # ≈1 min: renders both demos in a temp 
 
 - **Analysis** — brightness, sharpness, motion and color per frame (OpenCV), scene changes
   (PySceneDetect), loudness and sound peaks (librosa), word-level transcription (faster-whisper).
+- **Transcription of any recording, without a project** — `sve transcribe` takes a voice note (.opus,
+  .ogg, .m4a), a WAV at any rate or a video and writes its words with their times (`words.json`) and,
+  with `--srt`, subtitles. Audio is decoded by FFmpeg, every Whisper run has a time limit (120 s + 4 × the
+  audio's length, + 15 min when the model is downloaded first; `SVE_TRANSCRIBE_TIMEOUT` sets another),
+  all the attempts of one transcription share a total limit, a model download is announced with its size
+  (`SVE_OFFLINE` turns Whisper downloads off), and a run that fails or runs out of time is retried once
+  with the closest model already downloaded.
 - **Automatic first plan** — scores every instant (motion, loudness, peaks, voice, keywords,
   sharpness, color), picks the best windows without cutting phrases or crossing scene changes,
   covers the whole footage, and starts with a *teaser* hook (the best moment first).
@@ -244,6 +251,7 @@ sve render my_video --no-music   # → v2SinMusica (same beat-aligned cuts, no s
 | `sve broll <project> [--dry-run] [--force]` | `tomas` (`--simular`, `--forzar`) | Fetches a clip for every `broll` cutaway of the plan from the allowed sources into `footage/`, records where it comes from (`footage/credits.json`) and adds the credit caption. `--dry-run` only lists the candidates. Keys: `PEXELS_API_KEY`, `PIXABAY_API_KEY` (environment variables). |
 | `sve broll <project> --unused [--yes]` | `tomas` (`--sin-usar`, `--si`) | Lists the clips in `footage/` that no plan uses any more (turned down, replaced with `--force`) and the search cache, with their size; `--yes` deletes them (the clip, its record and its cached frame). A clip `plan.json` or `plan_previous.json` names is never deleted; files without a record (your own) are never touched. `sve report` says when there are some. |
 | `sve make <project> [--final] [--force] [--short NAME \| --shorts]` | `hacer` (`--forzar`, `--corto`, `--cortos`) | The whole video with one command, for every recipe: plan if missing, footage (fetched or drawn), render (draft unless `--final`), review, the engine's own fixes — a ladder of remedies: another clip, another drawing, texts moved into the safe zone, faces framed again, the music lowered… (re-rendered, ≤ 3 renders, one version folder left) — and the decisions left for you (`review.json`). `--short` / `--shorts` also render the plan's shorts. |
+| `sve transcribe <audio\|video> [--model M] [--language L] [--out FILE] [--srt]` | `transcribir` (`--modelo`, `--idioma`, `--salida`) | No project needed: transcribes any audio or video file FFmpeg reads (voice notes, WAV at any rate, videos) and writes `<stem>_words.json` (`[{word, start, end, prob}]`) next to it, or `--out`; `--srt` also writes `<stem>.srt` (phrases of up to 8 words, or up to the end of a sentence). Model and language default to the base recipe's `transcription` (small, the recipe's language). A model that is not downloaded is announced with its size; a run that fails or takes too long (`SVE_TRANSCRIBE_TIMEOUT` seconds overrides the limit; all attempts share a total limit) is retried once with the closest model already downloaded. |
 | `sve doctor` | — | Checks FFmpeg (version, filters, encoders), fonts, optional parts (graphics, vision, enhance, music), the b-roll sources and the workspace; exits 1 when something required is missing. |
 
 `sve report` is the cheapest way to understand a project. Example (synthetic project):

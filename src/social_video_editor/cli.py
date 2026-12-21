@@ -21,11 +21,14 @@
   sve broll   <project> --unused [--yes]        (clips no plan uses + the search cache, with sizes; --yes deletes them)
   sve make    <project> [--final] [--force] [--short NAME | --shorts]   (everything: plan if missing,
               footage, render, review and its remedies — every recipe)
+  sve transcribe <audio|video> [--model small] [--language es] [--out words.json] [--srt]
+                                           (no project: words with times → <stem>_words.json [+ <stem>.srt])
   sve doctor                               (checks FFmpeg, fonts, models and optional parts)
 
 Spanish aliases are accepted: nuevo, analizar, vistazo, planear, montar, ver, informe, recetas, musica, verificar,
-productos, mejorar, grafico, tomas, hacer and --borrador, --perfil, --sin-musica, --forzar, --receta, --fuentes, --fuente, --desde,
---hasta, --cada, --simular, --sin-usar, --si, --completo, --corto, --cortos.
+productos, mejorar, grafico, tomas, hacer, transcribir and --borrador, --perfil, --sin-musica, --forzar, --receta,
+--fuentes, --fuente, --desde, --hasta, --cada, --simular, --sin-usar, --si, --completo, --corto, --cortos, --modelo,
+--idioma.
 """
 from __future__ import annotations
 
@@ -228,6 +231,15 @@ def cmd_make(svc, a):
                                     shorts=a.short, all_shorts=a.shorts))))
 
 
+def cmd_transcribe(svc, a):
+    from .adapters.files.workspace import workspace
+    from .application.transcribe import transcribe_file, transcribe_lines
+
+    result = transcribe_file(svc, a.file, workspace() / "cache" / "transcribe", model=a.model,
+                             language=a.language, out=a.out, srt=a.srt)
+    print("\n".join(transcribe_lines(result)))
+
+
 def cmd_doctor(svc, a):
     from .adapters.system.doctor import diagnose, doctor_lines
 
@@ -330,6 +342,15 @@ def parser() -> argparse.ArgumentParser:
                    help="also render this short of the plan once the video is settled; repeatable")
     s.add_argument("--shorts", "--cortos", action="store_true", help="also render every short of the plan")
     s.set_defaults(f=cmd_make)
+    s = sub.add_parser("transcribe", aliases=["transcribir"],
+                       help="transcribe an audio or video file (no project): words with times, optional .srt")
+    s.add_argument("file", help="any audio or video file (.wav, .m4a, .opus, .ogg, .mp3, .mp4…)")
+    s.add_argument("--model", "--modelo", help="Whisper model: tiny, base, small, medium, large-v3 (default: the "
+                   "base recipe's, small)")
+    s.add_argument("--language", "--idioma", help="language spoken (es, en…; default: the base recipe's)")
+    s.add_argument("--out", "--salida", help="words file to write (default: <stem>_words.json next to the file)")
+    s.add_argument("--srt", action="store_true", help="also write subtitles (.srt) next to the words file")
+    s.set_defaults(f=cmd_transcribe)
     sub.add_parser("doctor", help="check FFmpeg, fonts, models and optional parts").set_defaults(f=cmd_doctor)
     return ap
 

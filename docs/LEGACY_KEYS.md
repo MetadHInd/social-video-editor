@@ -83,6 +83,7 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `mejorar` | `enhance` |
 | `grafico` | `graphic` |
 | `tomas` | `broll` |
+| `transcribir` | `transcribe` |
 | `davinci` | `(removed)` |
 | `--borrador` | `--draft` |
 | `--perfil` | `--profile` |
@@ -101,6 +102,8 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `--completo` | `--full` |
 | `--corto` | `--short` |
 | `--cortos` | `--shorts` |
+| `--modelo` | `--model` |
+| `--idioma` | `--language` |
 
 ## Recipes and project settings
 

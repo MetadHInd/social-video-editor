@@ -57,11 +57,18 @@ class MlxWhisperTranscriber:
             return f"the {model} model ({model_repo(model)}) is not downloaded and downloads are off (SVE_OFFLINE)"
         return None
 
-    def run(self, wav: str, settings: dict, workdir: Path) -> list[dict] | None:
+    takes_options = True
+
+    def run(self, wav: str, settings: dict, workdir: Path, model_fallback: bool = True,
+            deadline: float | None = None) -> list[dict] | None:
         """Words, or None when the engine failed (the caller falls back to another one)."""
         from ..whisper.transcriber import run_worker
 
-        return run_worker("social_video_editor.adapters.mlx_whisper.worker", wav, settings, workdir, NAME)
+        used: dict = {}
+        words = run_worker("social_video_editor.adapters.mlx_whisper.worker", wav, settings, workdir, NAME,
+                           is_cached=downloaded, used=used, model_fallback=model_fallback, deadline=deadline)
+        self.last_model, self.last_deadline = used.get("model"), used.get("deadline")
+        return words
 
     def transcribe(self, wav: str, settings: dict, workdir: Path) -> list[dict]:
         return self.run(wav, settings, workdir) or []

@@ -301,6 +301,33 @@ def _srt_time(s: float) -> str:
     return f"{h:02d}:{m:02d}:{sec:02d},{ms:03d}"
 
 
+SENTENCE_END = ".?!…"
+CLOSING = "\"'»”’)]"
+
+
+def phrase_groups(words: list[dict], max_words: int = 8) -> list[dict]:
+    """A plain transcript's words ([{"word", "start", "end"}]) → subtitle groups for srt_text: phrases of at
+    most `max_words` words, or shorter where a word ends a sentence (. ? ! …, before closing quotes). Each
+    group ends where its last word ends, never after the next one starts (times always grow)."""
+    ordered = sorted((w for w in words if str(w.get("word", "")).strip()), key=lambda w: float(w["start"]))
+    groups, current = [], []
+    for w in ordered:
+        current.append({**w, "word": str(w["word"]).strip()})
+        if len(current) >= max(1, max_words) or current[-1]["word"].rstrip(CLOSING)[-1:] in tuple(SENTENCE_END):
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+    res = []
+    for i, g in enumerate(groups):
+        start = float(g[0]["start"])
+        end = max(float(g[-1]["end"]), start)
+        if i + 1 < len(groups):
+            end = max(start, min(end, float(groups[i + 1][0]["start"])))
+        res.append({"words": g, "start": start, "end": end})
+    return res
+
+
 def srt_text(groups: list[dict], texts: list[dict]) -> str:
     """Subtitles in .srt format (auto subtitles, or the plan texts if there are none)."""
     items = [(g["start"], g["end"], " ".join(w["word"] for w in g["words"])) for g in groups]

@@ -6,6 +6,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **`sve transcribe <audio|video>`** (Spanish `transcribir`, `--modelo`, `--idioma`, `--salida`): transcribes
+  one file without a project — a voice note (.opus, .ogg, .m4a), a WAV at any rate, a video — into
+  `<stem>_words.json` (`[{word, start, end, prob}]`) next to it (or `--out`), and with `--srt` subtitles in
+  `<stem>.srt` (phrases of up to 8 words, or up to the end of a sentence). A missing file, a file that is
+  not audio or video and one without an audio track are user errors that say what to pass.
+
+### Changed
+- **The Whisper workers decode any audio with FFmpeg** (16 kHz mono float32 through a pipe) instead of
+  reading a 16 kHz WAV with soundfile: no more `assert sr == 16000`. The 16 kHz WAV of the project analysis
+  gives the same samples as before.
+- **Every transcription has a time limit, per run and in total**: each Whisper run may take 120 s + 4 ×
+  the audio's length (+ 900 s when the model has to be downloaded; `SVE_TRANSCRIBE_TIMEOUT` sets another in
+  seconds), and all its attempts together — a fallback model, the fallback from the Apple GPU engine to
+  faster-whisper — never take more than twice the first run's limit. A model that is not downloaded is
+  announced with its approximate size before the download starts, and `HF_HUB_DOWNLOAD_TIMEOUT` defaults
+  to 30 s in the worker. A run that fails or runs out of time is retried once with a model already
+  downloaded: the closest one (the largest not bigger than the one asked for, else the smallest bigger
+  one), or only a smaller one when the model asked for was downloaded already; the engine fallback does
+  not repeat it. The analysis records the model that actually transcribed, and passes each source's length
+  so it is not measured again.
+- **`SVE_OFFLINE` now also turns off Whisper downloads**: a model that is not downloaded is not even
+  started (`model X is not downloaded and SVE_OFFLINE is set; using Y`), and the worker reaches the hub with
+  `HF_HUB_OFFLINE`.
+
 ## [0.6.0] - 2026-11-16
 
 From a script to a finished explainer with one command: the engine chooses and draws the graphics, fetches
