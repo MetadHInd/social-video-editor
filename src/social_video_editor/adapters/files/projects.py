@@ -223,6 +223,13 @@ class YamlProjectRepository:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text, encoding="utf-8")
 
+    def read_text(self, path: Path) -> str | None:
+        """A text file (UTF-8, a BOM is dropped) or None if it is missing or unreadable."""
+        try:
+            return Path(path).read_text(encoding="utf-8-sig") if Path(path).is_file() else None
+        except (OSError, UnicodeDecodeError):
+            return None
+
     def exists(self, path: Path) -> bool:
         return Path(path).exists()
 

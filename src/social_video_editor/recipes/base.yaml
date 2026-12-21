@@ -176,6 +176,8 @@ audio:
   breaths: false         # with clean_voice: the pauses between sentences (breaths, mouth noise) 12 dB lower,
                          # never touching words ({depth_db: 12, fade: 0.04, before_word: 0.06, after_word: 0.1})
   voice_leveler: false   # with clean_voice: slow leveler over the whole recording (quiet sentences come up)
+  voice_presence: false  # sve audio: after cleaning, a voice that cuts through music (EQ 220 Hz −3 dB, 3 kHz +4 dB,
+                         # 5.5 kHz +2 dB; 4:1 compressor from −24 dB; soft limiter); --voice-presence turns it on
 
 music:
   file: null             # path to an mp3/wav; null = first track of the music/ folder (or no music); none = no music

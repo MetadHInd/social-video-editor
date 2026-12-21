@@ -28,6 +28,14 @@ DOWNLOAD_TIMEOUT = 30
 OFFLINE_ENV = "SVE_OFFLINE"        # set (1): nothing is downloaded; the FFT denoiser is used
 FALLBACK = "afftdn=nr=25:nf=-28:tn=1"
 LEVELER = "dynaudnorm=f=300:g=15:p=0.9:m=2.5:s=0"   # audio.voice_leveler: slow, gentle (≈15 frames of 0.3 s)
+# audio.voice_presence (`sve audio`): a voice that cuts through music, after the cleaning
+PRESENCE_EQ = ((220, 1.0, -3.0), (3000, 1.1, 4.0), (5500, 1.0, 2.0))     # (Hz, Q, dB)
+# leveled first, so a quiet voice note (≈ −30 dBFS) reaches the compressor's threshold too: speech frames
+# brought toward −3 dBFS peaks, at most +15.6 dB (×6), over a ≈4 s gaussian window (pauses share the gain)
+PRESENCE_LEVELER = "dynaudnorm=f=250:g=15:p=0.7:m=6:s=0"
+PRESENCE_COMPRESSOR = {"threshold_db": -24, "ratio": 4, "attack_ms": 5, "release_ms": 110,
+                       "makeup": round(10 ** (6 / 20), 3)}       # +6 dB (FFmpeg's makeup is linear)
+PRESENCE_LIMIT_DB = -1.0
 
 
 def rnnoise_path() -> Path:
@@ -57,9 +65,22 @@ def rnnoise_model(download: bool = True) -> Path | None:
         return None
 
 
-def clean_chain(model: Path | None, mix: float = 1.0, highpass: int = 80, leveler: bool = False) -> str:
+def presence_chain() -> str:
+    """audio.voice_presence: a gentle leveler (PRESENCE_LEVELER: a quiet recording is brought up first, so
+    the compressor works on any voice note, not only on loud ones), less mud (220 Hz −3 dB), presence
+    (3 kHz +4 dB, 5.5 kHz +2 dB), a 4:1 compressor from −24 dB (5 ms attack, 110 ms release, +6 dB makeup)
+    and a soft limiter at −1 dBFS, so the voice stays in front of the music without clipping."""
+    eq = [f"equalizer=f={f}:t=q:w={q:g}:g={g:g}" for f, q, g in PRESENCE_EQ]
+    c = PRESENCE_COMPRESSOR
+    return ",".join([PRESENCE_LEVELER, *eq, f"acompressor=threshold={c['threshold_db']}dB:ratio={c['ratio']}:attack={c['attack_ms']}"
+                          f":release={c['release_ms']}:makeup={c['makeup']}",
+                     f"alimiter=limit={10 ** (PRESENCE_LIMIT_DB / 20):.4f}:attack=5:release=50:level=0"])
+
+
+def clean_chain(model: Path | None, mix: float = 1.0, highpass: int = 80, leveler: bool = False,
+                presence: bool = False) -> str:
     """The cleaning filters: rumble out, then RNNoise (or the FFT denoiser without its model), then
-    (audio.voice_leveler) a slow leveler over the whole recording."""
+    (audio.voice_leveler) a slow leveler over the whole recording, then (presence) presence_chain()."""
     f = ["aresample=48000"]
     if highpass:
         f.append(f"highpass=f={int(highpass)}")
@@ -69,6 +90,8 @@ def clean_chain(model: Path | None, mix: float = 1.0, highpass: int = 80, levele
         f.append(FALLBACK)
     if leveler:
         f.append(LEVELER)
+    if presence:
+        f.append(presence_chain())
     return ",".join(f)
 
 
@@ -76,7 +99,8 @@ def clean_voice(info: dict, out: Path, model: Path | None, mix: float = 1.0, hig
                 polish: dict | None = None) -> Path:
     """The source's whole audio track cleaned → out (48 kHz stereo WAV, same timing as the source).
 
-    polish (domain.voice_levels.polish_settings): "leveler" adds the slow leveler; "breaths" lowers the
+    polish (domain.voice_levels.polish_settings): "leveler" adds the slow leveler, "presence" the
+    presence_chain (`sve audio --voice-presence`); "breaths" lowers the
     pauses between sentences (breaths, mouth noise) of the cleaned voice, away from the speech and from
     the "words" ([start, end] source seconds) — also over the whole recording, so no cut restarts it.
     The breath counts are written next to out (out.json) and logged.
@@ -88,7 +112,7 @@ def clean_voice(info: dict, out: Path, model: Path | None, mix: float = 1.0, hig
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
         run(["ffmpeg", "-i", info["path"], "-map", f"0:{info['audio_index']}",
-             "-af", clean_chain(model, mix, highpass, bool(polish.get("leveler"))),
+             "-af", clean_chain(model, mix, highpass, bool(polish.get("leveler")), bool(polish.get("presence"))),
              "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", tmp])
         if polish.get("breaths"):
             lower_breaths(tmp, lowered, env, polish["breaths"], polish.get("words"), out.with_suffix(".json"))

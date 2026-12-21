@@ -12,6 +12,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `<stem>_words.json` (`[{word, start, end, prob}]`) next to it (or `--out`), and with `--srt` subtitles in
   `<stem>.srt` (phrases of up to 8 words, or up to the end of a sentence). A missing file, a file that is
   not audio or video and one without an audio track are user errors that say what to pass.
+- **`sve audio <video> --voice <recording>`** (Spanish `audio`, `--voz`, `--desfase`, `--musica`, `--estilo`,
+  `--semilla`, `--guion`, `--secciones`, `--acentos`, `--efectos`, `--voz-presencia`, `--volumen`,
+  `--musica-bajo-voz`, `--musica-bajo-pausa`, `--musica-intro`, `--receta`, `--salida`):
+  the whole audio of a finished video in one command, without a project. The voice is cleaned over the whole
+  recording (RNNoise), transcribed, its pauses lowered away from the words and placed at `--offset`; `--music
+  compose` composes a track for it (sections from `--sections` JSON, from a `--script`'s arc headings aligned
+  to the transcription, or from the transcribed sentences; `--preset`, `--bpm`, `--seed`, `--accents`; proof
+  of origin next to the output), or an audio file is used as it is; the music level follows the voice
+  (`music.under_voice_db` / `under_pause_db` / `intro_db`, or `--music-under-voice-db` / `--music-under-pause-db`
+  / `--music-intro-db` for one run; `--recipe` takes the settings from another recipe); `--sfx` JSON `[["whoosh", 1.2, -11], …]` adds
+  sound effects; everything is mixed under the picture (copied, never re-encoded) and mastered to
+  `--loudness` (default `audio.loudness`) / `audio.true_peak`. Writes `<stem>_audio.mp4`, the pre-master stems
+  (`<out>_stems/original.wav`, `music.wav`, `sfx.wav`) and `<out>.summary.json`, shaped like a render's
+  (`video`, `duration_sec`, `resolution`, `music`, `music_composed`, `audio`, `music_levels`, `stems`) for `sve check`.
+- `audio.voice_presence` (Spanish `voz_presencia`, default `false`; `sve audio --voice-presence`): after the
+  cleaning, a gentle leveler (so a quiet voice note reaches the compressor too), EQ (220 Hz −3 dB, 3 kHz +4 dB,
+  5.5 kHz +2 dB), a 4:1 compressor from −24 dB (+6 dB makeup) and a soft limiter
+  (`adapters/ffmpeg/voice.presence_chain`).
+- Ports: `VideoEncoder.lower_breaths`, `place_audio`, `music_under_voice` and `mix_audio`;
+  `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
 - **The Whisper workers decode any audio with FFmpeg** (16 kHz mono float32 through a pipe) instead of

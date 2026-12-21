@@ -110,6 +110,88 @@ class FfmpegEncoder:
 
         return voice.clean_voice(info, out, voice.rnnoise_model(), mix, highpass, polish)
 
+    # ── a finished video's audio (sve audio) ─────────────────────────────────
+    def lower_breaths(self, src: Path, out: Path, settings: dict, words: list | None = None) -> dict:
+        """The pauses of a voice track lowered (adapters/ffmpeg/voice.lower_breaths) → out; returns the counts."""
+        from . import voice
+
+        env = out.with_name(out.stem + ".env.f32")
+        tmp = _tmp_for(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            stats = voice.lower_breaths(Path(src), tmp, env, settings, words)
+            _publish(tmp, out)
+            return stats
+        finally:
+            env.unlink(missing_ok=True)
+            tmp.unlink(missing_ok=True)
+
+    def place_audio(self, src: Path, out: Path, start: float, total: float) -> Path:
+        """`src`'s audio starting at second `start` of a `total`-second timeline (silence before it and
+        after its end, cut at `total`) → out (48 kHz stereo 24-bit WAV)."""
+        delay = max(int(round(float(start) * 1000)), 0)
+        chain = (f"[0:a]aresample=48000,aformat=channel_layouts=stereo,adelay={delay}|{delay},apad,"
+                 f"atrim=0:{float(total):.4f}[a]")
+        tmp = _tmp_for(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            run(["ffmpeg", "-i", src, "-filter_complex", chain, "-map", "[a]", "-t", f"{float(total):.4f}",
+                 "-ar", "48000", "-c:a", "pcm_s24le", tmp])
+            return _publish(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def music_under_voice(self, voice_track: Path, music: Path, cfg: dict, total: float, out: Path,
+                          workdir: Path) -> dict:
+        """The music cut / looped / faded to `total` (music._start, fade_in, fade_out) with its level following
+        the voice track (the same timeline; adapters/ffmpeg/voice_mix.music_bed: music.under_voice_db,
+        under_pause_db, intro_db) → out (48 kHz 24-bit WAV). workdir: a folder for the temporary files (the
+        caller's, never next to `out`). Returns the levels measured ({"voice_lufs", "music_lufs", "gain_db",
+        …}); without any voice measured the music is written at music.volume_without_voice_db and
+        {"fixed_db": that} is returned."""
+        from . import voice_mix
+
+        work = Path(workdir)
+        tmp = _tmp_for(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            bed = voice_mix.music_bed([{"dur": float(total), "overlap": 0.0, "transition": "cut"}], [Path(voice_track)],
+                                      Path(music), cfg, float(total), work)
+            if bed is not None:
+                run(["ffmpeg", "-i", bed[0], "-c:a", "pcm_s24le", "-ar", "48000", tmp])
+                levels = dict(bed[1]["music"]["_levels"])
+            else:
+                fixed = float(cfg["music"].get("volume_without_voice_db", -11))
+                run(["ffmpeg", "-i", music, "-filter_complex",
+                     voice_mix.raw_chain(cfg["music"], float(total)) + f",volume={fixed:.2f}dB[m]", "-map", "[m]",
+                     "-t", f"{float(total):.4f}", "-c:a", "pcm_s24le", "-ar", "48000", tmp])
+                levels = {"fixed_db": fixed}
+            _publish(tmp, out)
+            return levels
+        finally:
+            tmp.unlink(missing_ok=True)
+            for f in (work / voice_mix.LEVELS_FILE, work / voice_mix.BED_NAME):
+                f.unlink(missing_ok=True)
+
+    def mix_audio(self, video: Path, tracks: list[Path], total: float, out: Path) -> Path:
+        """The video's picture (copied, never re-encoded) with the tracks mixed as they are (amix
+        normalize=0: no level changes) as its only audio → out (.mov / .mkv, 24-bit PCM)."""
+        if not tracks:
+            raise ValueError("mix_audio needs at least one track")
+        n = len(tracks)
+        labels = "".join(f"[{i + 1}:a]" for i in range(n))
+        mix = f"{labels}amix=inputs={n}:normalize=0:duration=longest" if n > 1 else f"{labels}anull"
+        inputs = [x for t in tracks for x in ("-i", t)]
+        tmp = _tmp_for(out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            run(["ffmpeg", "-i", video, *inputs, "-filter_complex", f"{mix},atrim=0:{float(total):.4f}[a]",
+                 "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "pcm_s24le", "-ar", "48000",
+                 "-t", f"{float(total):.4f}", tmp])
+            return _publish(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
+
     def extract_wav(self, info: dict, out: Path) -> Path:
         run(["ffmpeg", "-i", info["path"], "-map", f"0:{info['audio_index']}", "-ac", "1", "-ar", "16000",
              "-c:a", "pcm_s16le", out])

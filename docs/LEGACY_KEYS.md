@@ -84,6 +84,7 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `grafico` | `graphic` |
 | `tomas` | `broll` |
 | `transcribir` | `transcribe` |
+| `audio` | `audio` |
 | `davinci` | `(removed)` |
 | `--borrador` | `--draft` |
 | `--perfil` | `--profile` |
@@ -104,6 +105,20 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `--cortos` | `--shorts` |
 | `--modelo` | `--model` |
 | `--idioma` | `--language` |
+| `--voz` | `--voice` |
+| `--desfase` | `--offset` |
+| `--musica` | `--music` |
+| `--estilo` | `--preset` |
+| `--semilla` | `--seed` |
+| `--guion` | `--script` |
+| `--secciones` | `--sections` |
+| `--acentos` | `--accents` |
+| `--efectos` | `--sfx` |
+| `--voz-presencia` | `--voice-presence` |
+| `--volumen` | `--loudness` |
+| `--musica-bajo-voz` | `--music-under-voice-db` |
+| `--musica-bajo-pausa` | `--music-under-pause-db` |
+| `--musica-intro` | `--music-intro-db` |
 
 ## Recipes and project settings
 
@@ -406,6 +421,7 @@ Removed (dropped on load) in `config.transitions`: `sonido`
 | `dibujadas_db` | `drawn_shot_db` |
 | `respiraciones` | `breaths` |
 | `nivelador_voz` | `voice_leveler` |
+| `voz_presencia` | `voice_presence` |
 
 ### Keys of `config.music`
 

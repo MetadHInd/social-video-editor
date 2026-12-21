@@ -31,6 +31,27 @@ class VideoEncoder(Protocol):
     def extract_wav(self, info: dict, out: Path) -> Path:
         """Mono 16 kHz audio for transcription / analysis."""
 
+    def lower_breaths(self, src: Path, out: Path, settings: dict, words: list | None = None) -> dict:
+        """A voice track with its pauses between sentences (breaths, mouth noise) lowered → out.
+        settings: domain.voice_levels.breath_settings; words: [[start, end]] seconds of the track never
+        touched. Returns the counts {"pauses", "with_sound", "seconds", "depth_db", "words"}."""
+
+    def place_audio(self, src: Path, out: Path, start: float, total: float) -> Path:
+        """`src`'s audio starting at second `start` of a `total`-second timeline (silence around it, cut
+        at `total`) → out (48 kHz stereo WAV)."""
+
+    def music_under_voice(self, voice_track: Path, music: Path, cfg: dict, total: float, out: Path,
+                          workdir: Path) -> dict:
+        """The music cut / looped / faded to `total` with its level following a voice track on the same
+        timeline (music.under_voice_db / under_pause_db / intro_db) → out (WAV); workdir: a folder for its
+        temporary files. Returns the levels measured
+        {"voice_lufs", "music_lufs", "gain_db", "under_voice_db", "under_pause_db", "intro_db",
+        "speech_spans"}, or {"fixed_db"} when no voice was measured (music.volume_without_voice_db)."""
+
+    def mix_audio(self, video: Path, tracks: list[Path], total: float, out: Path) -> Path:
+        """The video's picture copied as it is (no re-encoding) with `tracks` mixed without level changes
+        as its only audio, `total` seconds → out (.mov / .mkv with PCM audio: the input of master_audio)."""
+
     def clean_voice(self, info: dict, out: Path, mix: float = 1.0, highpass: int = 80,
                     polish: dict | None = None) -> Path:
         """The source's whole audio track with the background noise taken out (48 kHz stereo WAV);
@@ -186,6 +207,9 @@ class ProjectRepository(Protocol):
     def load_summary(self, folder: Path) -> dict | None: ...
     def write_text(self, path: Path, text: str) -> None: ...
 
+    def read_text(self, path: Path) -> str | None:
+        """A text file (UTF-8) given by the user, or None if it is missing or unreadable."""
+
     def read_script(self, project: Project) -> tuple[str, str]:
         """(file name, text) of the project's narration script (settings script.file, default
         script.md); UserError when it is missing."""
@@ -247,6 +271,12 @@ class CacheStore(Protocol):
 
     def discard(self, path: Path) -> None:
         """Deletes a temporary cache file (missing ones are ignored)."""
+
+    def folder(self, cache_dir: Path, name: str) -> Path:
+        """A work folder inside the cache (created)."""
+
+    def discard_dir(self, path: Path) -> None:
+        """Deletes a temporary work folder and everything in it (a missing one is ignored)."""
 
 
 class MusicDownloader(Protocol):

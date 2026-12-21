@@ -36,3 +36,13 @@ class JsonCacheStore:
 
     def discard(self, path: Path) -> None:
         Path(path).unlink(missing_ok=True)
+
+    def folder(self, cache_dir: Path, name: str) -> Path:
+        p = Path(cache_dir) / name
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def discard_dir(self, path: Path) -> None:
+        import shutil
+
+        shutil.rmtree(path, ignore_errors=True)

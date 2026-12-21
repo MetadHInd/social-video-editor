@@ -23,12 +23,19 @@
               footage, render, review and its remedies — every recipe)
   sve transcribe <audio|video> [--model small] [--language es] [--out words.json] [--srt]
                                            (no project: words with times → <stem>_words.json [+ <stem>.srt])
+  sve audio <video> --voice <audio> [--offset 0] [--music compose|FILE|none] [--preset P] [--bpm N] [--seed S]
+            [--script script.md | --sections sections.json] [--accents 7.2,24.3] [--sfx effects.json]
+            [--voice-presence] [--loudness -14] [--music-under-voice-db 10] [--music-under-pause-db 4]
+            [--music-intro-db 4] [--recipe NAME] [--out FILE]
+                                           (no project: the whole audio of a finished video — clean voice, music
+                                           measured against it, effects, mastered → <stem>_audio.mp4 + .summary.json)
   sve doctor                               (checks FFmpeg, fonts, models and optional parts)
 
 Spanish aliases are accepted: nuevo, analizar, vistazo, planear, montar, ver, informe, recetas, musica, verificar,
 productos, mejorar, grafico, tomas, hacer, transcribir and --borrador, --perfil, --sin-musica, --forzar, --receta,
 --fuentes, --fuente, --desde, --hasta, --cada, --simular, --sin-usar, --si, --completo, --corto, --cortos, --modelo,
---idioma.
+--idioma, --voz, --desfase, --musica, --estilo, --semilla, --guion, --secciones, --acentos, --efectos, --voz-presencia,
+--volumen, --musica-bajo-voz, --musica-bajo-pausa, --musica-intro (and the values ninguna, componer of --musica).
 """
 from __future__ import annotations
 
@@ -240,6 +247,22 @@ def cmd_transcribe(svc, a):
     print("\n".join(transcribe_lines(result)))
 
 
+def cmd_audio(svc, a):
+    from .adapters.files.workspace import workspace
+    from .application.audio_track import build_audio
+
+    from .adapters.files.legacy_es import MUSIC_ARG
+
+    music = MUSIC_ARG.get(a.music.strip().lower(), a.music) if a.music else a.music    # ninguna, componer
+    result = build_audio(svc, a.video, a.voice, {
+        "offset": a.offset, "music": music, "preset": a.preset, "bpm": a.bpm, "seed": a.seed, "script": a.script,
+        "sections": a.sections, "accents": a.accents, "sfx": a.sfx, "voice_presence": a.voice_presence or None,
+        "loudness": a.loudness, "out": a.out, "recipe": a.recipe, "under_voice_db": a.music_under_voice_db,
+        "under_pause_db": a.music_under_pause_db, "intro_db": a.music_intro_db,
+        "workdir": workspace() / "cache" / "audio"})
+    print("\n".join(result["lines"]))
+
+
 def cmd_doctor(svc, a):
     from .adapters.system.doctor import diagnose, doctor_lines
 
@@ -351,6 +374,36 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--out", "--salida", help="words file to write (default: <stem>_words.json next to the file)")
     s.add_argument("--srt", action="store_true", help="also write subtitles (.srt) next to the words file")
     s.set_defaults(f=cmd_transcribe)
+    s = sub.add_parser("audio", help="the whole audio of a finished video from a voice recording (no project)")
+    s.add_argument("video", help="the finished video (its picture is copied as it is; its own sound is replaced)")
+    s.add_argument("--voice", "--voz", required=True, help="the voice recording (.wav, .m4a, .opus, .ogg, .mp3…)")
+    s.add_argument("--offset", "--desfase", type=float, default=0.0, help="second of the video where the voice starts")
+    s.add_argument("--music", "--musica", help="compose (the engine composes it for this voice), an audio file, or "
+                   "none (default: none)")
+    s.add_argument("--preset", "--estilo", help="with --music compose: upbeat, calm, tense, warm, trap")
+    s.add_argument("--bpm", type=float, help="with --music compose: tempo (default: the preset's)")
+    s.add_argument("--seed", "--semilla", type=int, help="with --music compose: same seed = the same track")
+    s.add_argument("--script", "--guion", help="with --music compose: the script read in the voice; its arc headings "
+                   "(# Conflict, # Question…) shape the music")
+    s.add_argument("--sections", "--secciones", help='with --music compose: JSON [{"kind": "intro", "start": 0, '
+                   '"end": 6}, …]; kinds: intro, verse, chorus, break, silence, outro')
+    s.add_argument("--accents", "--acentos", help="with --music compose: seconds for a soft cymbal + low thump "
+                   "(e.g. 7.2,24.3)")
+    s.add_argument("--sfx", "--efectos", help='JSON [["whoosh", 1.2, -11], …]; names: whoosh, pop, flash, keystroke, '
+                   "shutter")
+    s.add_argument("--voice-presence", "--voz-presencia", action="store_true", dest="voice_presence",
+                   help="EQ + compressor so the voice cuts through the music (recipe audio.voice_presence)")
+    s.add_argument("--loudness", "--volumen", type=float, help="integrated LUFS of the result, -30 to -5 (default: "
+                   "the recipe's audio.loudness, -14)")
+    s.add_argument("--music-under-voice-db", "--musica-bajo-voz", type=float, dest="music_under_voice_db",
+                   help="music this many dB under the voice while it speaks (recipe music.under_voice_db, 10)")
+    s.add_argument("--music-under-pause-db", "--musica-bajo-pausa", type=float, dest="music_under_pause_db",
+                   help="… and this many in its pauses (music.under_pause_db, 4)")
+    s.add_argument("--music-intro-db", "--musica-intro", type=float, dest="music_intro_db",
+                   help="before the first word, this many dB louder than in pauses (music.intro_db, 4)")
+    s.add_argument("--recipe", "--receta", help="take the settings (audio, music, sfx) from this recipe instead of base")
+    s.add_argument("--out", "--salida", help="video to write (default: <video stem>_audio.mp4 next to the video)")
+    s.set_defaults(f=cmd_audio)
     sub.add_parser("doctor", help="check FFmpeg, fonts, models and optional parts").set_defaults(f=cmd_doctor)
     return ap
 

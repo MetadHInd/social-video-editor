@@ -107,6 +107,7 @@ FRAMING_MODES = {"recortar": "crop", "desenfoque": "blur"}   # unchanged: auto
 FOOTAGE_KINDS = {"oficial": "official", "banco": "stock"}     # b-roll: a brand's own channel / a free library
 MUSIC_ALIGN = {"exacto": "exact"}
 MUSIC_FILE = {"ninguna": "none", "no": "none", "componer": "compose"}   # none = no music; compose = the engine's
+MUSIC_ARG = {k: v for k, v in MUSIC_FILE.items() if k != "no"}   # sve audio --music: a file named "no" stays a file
 SFX_NAMES = {"tecla": "keystroke", "obturador": "shutter"}   # unchanged: whoosh, pop, flash
 RECIPE_NAMES = {"resena": "review", "antes_despues": "before_after"}
 # unchanged: base, unboxing, tutorial, vlog, storytime
@@ -217,7 +218,8 @@ CONFIG = Ctx(
                            "eq_voz": "voice_eq", "compresor": "compressor",
                            "ganancia_sin_voz_db": "gain_without_voice_db", "pico": "true_peak",
                            "ganancia_max_master_db": "master_max_gain_db", "dibujadas_db": "drawn_shot_db",
-                           "respiraciones": "breaths", "nivelador_voz": "voice_leveler"}),
+                           "respiraciones": "breaths", "nivelador_voz": "voice_leveler",
+                           "voz_presencia": "voice_presence"}),
         "music": Ctx(keys={"archivo": "file", "carpeta": "folder", "volumen_con_voz_db": "volume_with_voice_db",
                            "volumen_sin_voz_db": "volume_without_voice_db", "entrada_seg": "start_at",
                            "fundido_salida": "fade_out", "fundido_entrada": "fade_in",
