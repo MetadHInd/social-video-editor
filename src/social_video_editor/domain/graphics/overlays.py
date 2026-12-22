@@ -12,7 +12,7 @@ from __future__ import annotations
 from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
-from .icons import ICONS, draw_icon, find_icon
+from .icons import ICONS, draw_icon, label_icon
 from .paths import rect, round_rect
 from .scene import Scene, template
 from .spec import number, required, split_list
@@ -53,8 +53,8 @@ def item_times(spec: dict, n: int, dur: float, name: str) -> list[float]:
 def _icon(label: str, asked: str | None) -> str | None:
     if asked is not None:
         name = asked.strip().lower()
-        return None if name in ("", "-", "none") else (name if name in ICONS else find_icon(name))
-    return find_icon(label)
+        return None if name in ("", "-", "none") else (name if name in ICONS else label_icon(name))
+    return label_icon(label)
 
 
 # ── callouts ─────────────────────────────────────────────────────────────────

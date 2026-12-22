@@ -16,7 +16,7 @@ from __future__ import annotations
 from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
-from .icons import ICONS, draw_icon, find_icon, icon_ink
+from .icons import ICONS, draw_icon, icon_ink, label_icon
 from .paths import cut, length, point_at, rect, round_rect, smooth_points
 from .scene import Scene, template
 from .spec import decimals_of, format_number, number, pairs, required, split_list
@@ -36,7 +36,7 @@ def _icon_name(value) -> str | None:
     if not value:
         return None
     name = str(value).strip().lower()
-    return name if name in ICONS else find_icon(name)
+    return name if name in ICONS else label_icon(name)
 
 
 def _bob(scene: Scene, t: float, resting: bool) -> float:
@@ -779,7 +779,7 @@ class Diagram(Scene):
         asked = split_list(sp.get("icons"))
         if asked and len(asked) != n:
             raise PlanError(f"Graphic 'diagram': 'icons' needs one entry per node ({n}), not {len(asked)}")
-        self.icons = [None if a == "-" else _icon_name(a) for a in asked] if asked else [find_icon(nm) for nm in names]
+        self.icons = [None if a == "-" else _icon_name(a) for a in asked] if asked else [label_icon(nm) for nm in names]
         for a, found in zip(asked, self.icons):
             if a != "-" and found is None:
                 raise PlanError(f"Graphic 'diagram': no illustration called '{a}' ({', '.join(sorted(ICONS))})")

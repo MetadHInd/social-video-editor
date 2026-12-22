@@ -71,7 +71,8 @@ def test_every_illustration_has_words_a_description_and_a_sentence():
     assert len(ICONS) >= 40
     old = {"phone", "router", "globe", "cloud", "server", "laptop", "chip", "ram", "disk", "battery", "tower", "app",
            "user", "lock"}
-    assert set(ICONS) == old | set(SAID_ICONS)
+    more = {n for n, fn in ICONS.items() if fn.__module__.endswith(".icons_more")}      # tests/test_icons_more.py
+    assert set(ICONS) == old | set(SAID_ICONS) | more
     for name in ICONS:
         assert name in DESCRIPTIONS and describe_icon(name, "en") != name
 

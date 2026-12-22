@@ -11,7 +11,7 @@ import re
 from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas
-from .icons import ICONS, draw_icon, find_icon, icon_ink
+from .icons import ICONS, draw_icon, icon_ink, label_icon
 from .paths import circle, cut, poly, rect
 from .scene import Scene, template
 from .spec import decimals_of, format_number, number, pairs, required, split_list
@@ -350,7 +350,7 @@ class Versus(Scene):
         if asked and len(asked) != 2:
             raise PlanError(f"Graphic 'versus': 'icons' needs two entries (left, right), not {len(asked)}")
         self.icons = [None if a == "-" else _icon_name(a) for a in asked] if asked else \
-            [find_icon(self.left), find_icon(self.right)]
+            [label_icon(self.left), label_icon(self.right)]
         for a, found in zip(asked, self.icons):
             if a != "-" and found is None:
                 raise PlanError(f"Graphic 'versus': no illustration called '{a}' ({', '.join(sorted(ICONS))})")

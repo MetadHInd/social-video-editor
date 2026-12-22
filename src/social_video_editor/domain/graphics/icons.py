@@ -9,8 +9,8 @@ the decider, domain/decide.py). Packs add or replace illustrations:
 
     from social_video_editor.domain.graphics.icons import icon
 
-    @icon("printer", words=("impresora", "printer"))
-    def printer(pen): ...
+    @icon("drone", words=("dron", "drones"))
+    def drone(pen): ...
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 
+from ..models import PlanError
 from . import motion
 from .canvas import Canvas, saved
 from .paths import Path, circle, oval, poly, rect, round_rect, smooth
@@ -27,17 +28,23 @@ from .theme import ink as resolve_ink
 
 ICONS: dict[str, Callable] = {}
 WORDS: dict[str, str] = {}             # normalized word → icon name
+LABELS: dict[str, str] = {}            # the same, for words that name it only as a whole label (label_icon)
+ARTICLES = set("el la los las al del un una unos unas tu tus su sus mi mis este esta estos estas ese esa esos esas nuestro nuestra "
+               "the a an this that these those your my our his her their".split())       # what may come before a label
 ALONE = {"tu", "yo", "you", "la", "el"}  # words that only name an illustration when they are the whole label
 PUNCTUATION = "¿?¡!.,;:«»\"'()…“”‘’-"
 
 
-def icon(name: str, words: tuple[str, ...] = (), named: bool = True):
+def icon(name: str, words: tuple[str, ...] = (), named: bool = True, labels: tuple[str, ...] = ()):
     """Registers an illustration and the words that select it (`named`: its own name is one of them;
-    False for a name that is also a common word in another sense, like "tap" or "key")."""
+    False for a name that is also a common word in another sense, like "tap" or "key"). `labels`: words
+    too common to draw it whenever a sentence says them ("casa", "box"), but clear as a label."""
     def register(fn: Callable) -> Callable:
         ICONS[name] = fn
         for w in ((name,) if named else ()) + tuple(words):
             WORDS[_norm(w)] = name
+        for w in labels:
+            LABELS[_norm(w)] = name
         return fn
     return register
 
@@ -91,6 +98,24 @@ def find_icon(label: str, among=None) -> str | None:
             continue
         for form in _forms(word):
             if (found := ok(WORDS.get(form))) is not None:
+                return found
+    return None
+
+
+def label_icon(label: str) -> str | None:
+    """The illustration for something written as a label (a node, a side of a comparison, `icon=`): what
+    find_icon says, else a name that is only clear when it is the whole label, with or without an article
+    ("Casa", "La tienda", "Boxes") or as one of two ("Casa / Hogar"). A sentence is never read with this one."""
+    text = re.sub(r"\b([a-z])\.\s?(?=[a-z]\b)", r"\1", _norm(label))         # "a.i." is "ai"
+    found = find_icon(label) or find_icon(text)
+    if found is not None:
+        return found
+    for part in re.split(r"[/|,&+]", text):
+        words = _tokens(part)
+        while len(words) > 1 and words[0] in ARTICLES:
+            words = words[1:]
+        for form in _forms(words[-1]) if words else ():
+            if (found := LABELS.get(" ".join([*words[:-1], form]))) is not None:
                 return found
     return None
 
@@ -165,7 +190,8 @@ def match_icon(label: str) -> tuple[str, bool] | None:
 
 def icon_ink(st: Stage, name: str, given: str | None = None) -> tuple[str, str | None]:
     """(color, ink name) an illustration is drawn with: the one given, else the theme's ink for it
-    (theme icon_inks), else the accent."""
+    (theme icon_inks), else the accent. Layouts ask for it, so a wrong icon_depth is told there too."""
+    check_depth(st.theme)
     return resolve_ink(st.theme, given or st.theme.get("icon_inks", {}).get(name))
 
 
@@ -237,10 +263,223 @@ def draw_icon(cv: Canvas, st: Stage, name: str, cx: float, cy: float, size: floa
               t: float = 0.0, active: float = 0.0) -> None:
     """Illustration `name` centered on (cx, cy), `size` pixels across."""
     k = size / 100
+    color = color or icon_ink(st, name)[0]
     with saved(cv):
         cv.translate(cx, cy)
         cv.scale(k)
-        ICONS[name](Pen(cv, st, k, color or icon_ink(st, name)[0], t, active))
+        _depth(cv, st, name, k, color, t, active)
+        ICONS[name](Pen(cv, st, k, color, t, active))
+
+
+class _Cast:
+    """A canvas that draws nothing and keeps the silhouette of what is drawn on it: the outlines, in the units
+    of the illustration, grouped by how opaque they are. What is clipped is inside something else: left out."""
+
+    def __init__(self, cv: Canvas):
+        self.cv, self.W, self.H = cv, cv.W, cv.H
+        self.at, self.alpha, self.clipped = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0), 1.0, False
+        self.stack: list[tuple] = []
+        self.groups: dict[float, list[tuple[Path, float, bool]]] = {}       # opacity → (path, stroke width, filled too)
+
+    def save(self) -> None:
+        self.stack.append((self.at, self.alpha, self.clipped))
+
+    def restore(self) -> None:
+        self.at, self.alpha, self.clipped = self.stack.pop()
+
+    def _then(self, a: float, b: float, c: float, d: float, e: float, f: float) -> None:
+        A, B, C, D, E, F = self.at
+        self.at = (A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F)
+
+    def translate(self, dx: float, dy: float) -> None:
+        self._then(1, 0, 0, 1, dx, dy)
+
+    def rotate(self, degrees: float, cx: float = 0.0, cy: float = 0.0) -> None:
+        cos, sin = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        self._then(cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy)
+
+    def scale(self, sx: float, sy: float | None = None, cx: float = 0.0, cy: float = 0.0) -> None:
+        sy = sx if sy is None else sy
+        self._then(sx, 0, 0, sy, cx - sx * cx, cy - sy * cy)
+
+    def push_alpha(self, alpha: float) -> None:
+        self.save()
+        self.alpha *= max(0.0, min(alpha, 1.0))
+
+    def clip(self, path: Path) -> None:
+        self.clipped = True
+
+    def fill(self, path: Path, color: str, alpha: float = 1.0) -> None:
+        self.cast((path,), 0.0, alpha=alpha)
+
+    def stroke(self, path: Path, color: str, width: float, alpha: float = 1.0, cap: str = "round", join: str = "round") -> None:
+        self.cast((path,), width, filled=False, alpha=alpha)
+
+    def measure(self, text: str, font: str, size: float) -> float:
+        return self.cv.measure(text, font, size)
+
+    def text_path(self, text: str, x: float, y: float, font: str, size: float) -> Path:
+        return self.cv.text_path(text, x, y, font, size)
+
+    def __getattr__(self, name: str):
+        return self._nothing                    # dots, words, pictures, lights: they do not change the silhouette
+
+    def _nothing(self, *args, **options) -> None: ...
+
+    def cast(self, paths: tuple[Path, ...], width: float, filled: bool = True, alpha: float = 1.0) -> None:
+        """Adds parts drawn together, unless the largest is a loose detail (a sparkle, a mark of a scale)."""
+        alpha *= self.alpha
+        if self.clipped or alpha <= 0.004:
+            return
+        A, B, C, D, E, F = self.at
+        placed = []
+        for p in paths:
+            if p.cmds:
+                placed.append(Path(tuple((c[0], *(v for x, y in zip(c[1::2], c[2::2]) for v in (
+                    A * (x + p.dx) + C * (y + p.dy) + E, B * (x + p.dx) + D * (y + p.dy) + F))) for c in p.cmds)))
+        boxes = [p.bounds() for p in placed]
+        if not any(b and max(b[2] - b[0], b[3] - b[1]) >= LOOSE for b in boxes):
+            return
+        width *= math.sqrt(abs(A * D - B * C))
+        self.groups.setdefault(round(min(alpha, 1.0), 4), []).extend((p, width, filled) for p in placed)
+
+
+class _CastPen(Pen):
+    """Draws only what makes the silhouette: outlined parts, cables and solid parts. Free lines, lights and
+    glows (waves that go out, sparks, smoke) are not objects with a side."""
+
+    def outline(self, *paths: Path) -> None:
+        self.cv.cast(paths, 2 * self.line + 2 * self.halo)
+
+    def cable(self, path: Path, width: float = 5.0, color: str | None = None) -> None:
+        self.cv.cast((path,), width + 2 * self.line + 2 * self.halo, filled=False)
+
+    def part(self, path: Path, color: str, alpha: float = 1.0, thin: bool = True) -> None:
+        self.cv.cast((path,), self.line * (0.55 if thin else 1.0), alpha=alpha)
+
+    def _nothing(self, *args, **options) -> None: ...
+
+    fill = stroke = shade = led = flash = _nothing
+
+
+def _union(parts: list[tuple[Path, float, bool]], k: float) -> Path:
+    """The filled parts as one path in pixels, all turning the same way (so where they overlap is still
+    one shape) and grown about the middle by the width of their contour."""
+    loops = []
+    for path, _, filled in parts:
+        loop: list = []
+        for c in path.cmds if filled else ():
+            if c[0] == "M" and loop:
+                loops.append(loop)
+                loop = []
+            if c[0] != "Z":
+                loop.append(c)
+        if loop:
+            loops.append(loop)
+    if not loops:
+        return Path()
+    box = Path(tuple(c for loop in loops for c in loop)).bounds()
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    grow = max(w for _, w, filled in parts if filled) / 2
+    gx, gy = (1 + grow / max((b - a) / 2, 1.0) for a, b in ((box[0], box[2]), (box[1], box[3])))
+    out: list = []
+    for loop in loops:
+        pts = [(cx + (x - cx) * gx, cy + (y - cy) * gy) for c in loop for x, y in zip(c[1::2], c[2::2])]
+        pts = [(x * k, y * k) for x, y in pts]
+        kinds = [c[0] for c in loop[1:]]
+        if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1])) < 0:
+            pts, kinds = pts[::-1], kinds[::-1]
+        out.append(("M", *pts[0]))
+        i = 1
+        for kind in kinds:
+            n = 3 if kind == "C" else 1
+            out.append((kind, *(v for p in pts[i:i + n] for v in p)))
+            i += n
+        out.append(("Z",))
+    return Path(tuple(out))
+
+
+LOOSE = 16.0                  # parts smaller than this (of the 100-box) have no side, rim or shadow of their own
+DEPTH = {"shadow": 1.0, "side": 1.0, "rim": 1.0}      # parts of icon_depth, on top of its `amount`
+MAX_DEPTH = 2.0               # beyond this an illustration comes apart from its shadow
+FULL_DEPTH = 240              # size (px at 1080) up to which the depth is in proportion; larger drawings get less
+
+
+def check_depth(theme: dict) -> dict[str, float] | None:
+    """The theme's `icon_depth` as the strength of each part; None when it is off (the default). PlanError
+    when it is not a number or numbers from 0 to MAX_DEPTH."""
+    asked = theme.get("icon_depth")
+    if asked is None or asked is False or asked == {}:
+        return None
+    asked = asked if isinstance(asked, dict) else {"amount": asked}
+    if unknown := set(asked) - {"amount", *DEPTH}:
+        raise PlanError(f"graphics.theme.icon_depth: unknown key '{sorted(map(str, unknown))[0]}' (amount, {', '.join(DEPTH)})")
+    try:
+        values = {k: float(asked.get(k, 1.0)) for k in ("amount", *DEPTH)}
+    except (TypeError, ValueError):
+        raise PlanError("graphics.theme.icon_depth: give numbers, for example {amount: 1, shadow: 0.5}") from None
+    if not all(0 <= v <= MAX_DEPTH for v in values.values()):                # (nan is in no range)
+        raise PlanError(f"graphics.theme.icon_depth: the numbers go from 0 to {MAX_DEPTH:g}")
+    amounts = {k: min(values["amount"] * values[k], MAX_DEPTH) for k in DEPTH}
+    return amounts if any(amounts.values()) else None
+
+
+def _depth(cv: Canvas, st: Stage, name: str, k: float, color: str, t: float, active: float) -> None:
+    """What gives an illustration depth, under it (theme `icon_depth`, off by default). The light comes from the
+    upper left: a shadow falls to the lower right (flat near the object, dots further out), the object gets
+    a side on that edge and a thin lit rim on the other one. All three follow a part that fades."""
+    amounts = check_depth(st.theme)
+    if amounts is None:
+        return
+    cast = _Cast(cv)
+    ICONS[name](_CastPen(cast, st, k, color, t, active))
+    c, h, size = st.theme["colors"], st.theme["halftone"], 100 * k / st.u
+    less = min(1.0, math.sqrt(FULL_DEPTH / max(size, 1.0)))
+    around = rect(-80, -80, 160, 160)                       # layers as small as the illustration
+
+    def silhouette(tint: str, *offsets: float) -> None:     # what fades is one layer: its copies do not add up
+        for alpha, parts in cast.groups.items():
+            with saved(cv):
+                if alpha < 1:
+                    cv.clip(around)
+                    cv.push_alpha(alpha)
+                for d in offsets:
+                    with saved(cv):
+                        cv.translate(d, d)
+                        for path, width, filled in parts:
+                            if filled:
+                                cv.fill(path, tint)
+                            if width:
+                                cv.stroke(path, tint, width)
+                if alpha < 1:
+                    cv.restore()
+
+    if s := amounts["shadow"]:
+        near = 5.5 * s * less
+        cell = min(max(0.03 * size, 4.0), float(h["cell"])) * st.u          # pixels on screen, whatever the size
+        with saved(cv):
+            cv.clip(around)
+            cv.push_alpha(min(0.36 * less * min(s, 1.5), 1.0))              # one layer: nothing adds up inside it
+            with saved(cv):
+                cv.scale(1 / k)
+                far = (near + 3.5 * s * less) * k
+                for alpha, parts in cast.groups.items():
+                    if (whole := _union(parts, k)).cmds:
+                        cv.halftone(whole.moved(far, far), c["shadow"], cell, h["angle"], cell * 0.3, alpha)
+            silhouette(c["shadow"], near)
+            cv.restore()
+    if s := amounts["side"]:
+        d, tint = 3.2 * s * less, _mix(color, c["ink"], 0.55)
+        steps = min(max(math.ceil(d / (st.px(4.0) / k)), 1), 5)              # close enough to read as one solid side
+        silhouette(tint, *(d * i / steps for i in range(steps, 0, -1)))
+    if s := amounts["rim"]:
+        silhouette(_mix(color, c["paper"], 0.6), -1.2 * s * less)
+
+
+def _mix(a: str, b: str, p: float) -> str:
+    """The color `p` of the way from a to b."""
+    rgb = [round(int(a[i:i + 2], 16) * (1 - p) + int(b[i:i + 2], 16) * p) for i in (1, 3, 5)]
+    return "#" + "".join(f"{v:02X}" for v in rgb)
 
 
 def _arc(cx: float, cy: float, r: float, a0: float, a1: float, n: int = 10) -> Path:
@@ -513,14 +752,8 @@ def user(pen: Pen) -> None:
 @icon("lock", words=("candado", "seguridad", "contrasena", "contrasenas", "password", "passwords", "cifrado", "privacidad",
                       "security", "privacy", "encryption", "padlock"))
 def lock(pen: Pen) -> None:
-    shackle = poly([(-17, -4), (-17, -22)], closed=False)
     arc = _arc(0, -22, 17, 180, 360, 14)
-    for part in (shackle, poly([(17, -4), (17, -22)], closed=False), arc):
-        pen.stroke(part, pen.paper, 7 + 2 * pen.line + 2 * pen.halo) if pen.halo > 0 else None
-    for part in (shackle, poly([(17, -4), (17, -22)], closed=False), arc):
-        pen.stroke(part, pen.ink, 7 + 2 * pen.line)
-    for part in (shackle, poly([(17, -4), (17, -22)], closed=False), arc):
-        pen.stroke(part, pen.muted, 7)
+    pen.cable(Path((("M", -17, -4), ("L", *arc.cmds[0][1:]), *arc.cmds[1:], ("L", 17, -4))), 7, pen.muted)
     body = round_rect(-27, -9, 54, 48, 8)
     pen.outline(body)
     pen.fill(body, pen.color)
@@ -530,4 +763,4 @@ def lock(pen: Pen) -> None:
     pen.flash(body)
 
 
-from . import icons_extra  # noqa: E402,F401  (registers the rest of the illustrations)
+from . import icons_extra, icons_more  # noqa: E402,F401  (register the rest of the illustrations)

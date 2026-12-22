@@ -23,7 +23,7 @@ import unicodedata
 from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
-from .icons import ICONS, draw_icon, find_icon, icon_ink
+from .icons import ICONS, draw_icon, icon_ink, label_icon
 from .paths import circle, cut, poly, rect, round_rect, smooth_points
 from .scene import Scene, template
 
@@ -231,7 +231,7 @@ def _icon(value, fallback: str | None) -> str | None:
     if not value:
         return fallback
     name = str(value).strip().lower()
-    found = name if name in ICONS else find_icon(name)
+    found = name if name in ICONS else label_icon(name)
     if found is None:
         raise PlanError(f"Graphic 'scene': no illustration called '{value}' ({', '.join(sorted(ICONS))})")
     return found

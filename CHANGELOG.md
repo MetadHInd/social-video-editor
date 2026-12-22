@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- 32 animated illustrations (transport, places, paperwork, people, devices), found by Spanish and English words; everyday
+  words such as *casa* or *ruta* draw only when they are the whole label (`@icon(…, labels=…)`).
+- Theme key `icon_depth` (off by default) gives illustrations a dotted shadow, a side and a lit rim.
 - `transcription.replace` (`{"acmi flow": AcmeFlow}`) corrects misheard names wherever the words are used: subtitles,
   `.srt`, script matching. Whole words, any case or accents, one or several on either side. Changing it needs no new
   transcription; the later layer (recipe, project, `--replace`) wins.
@@ -52,6 +55,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- Labels are matched whole, with or without an article, and as `A / B`.
 - Changing `transcription.context` or `vad_pad_ms` transcribes cached sources again (only the words). Older caches keep
   their words; the current context is recorded in them, except in old Spanish-format ones, which are not saved just for
   that.

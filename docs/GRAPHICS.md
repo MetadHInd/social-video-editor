@@ -120,6 +120,46 @@ Words are matched whole (with their plural), never as a piece of a word; a label
 | `idea` | ideas, bombilla, bombillas, bombillo, bulb, lightbulb, truco, trucos, tip, tips, consejo, consejos, hack, hacks, trick, tricks |
 | `warning` | alerta, alertas, advertencia, advertencias, peligro, peligros, warnings, alert, alerts, danger |
 
+Things outside the screen, and more devices. The words of the last column are too common to draw something each
+time a sentence says them, so they count only as a **whole label** (a node, a side of `versus`, a note, `icon=`),
+with or without an article, or as one of two (`Casa / Hogar`): a node `La casa` is drawn, the sentence "llega a
+casa" draws nothing.
+
+| Illustration | Also answers to | Only as a whole label |
+|---|---|---|
+| `truck` | camion, camiones, trucks, lorry, lorries, camioneta, camionetas, furgoneta, furgonetas, camionero, trucker | — |
+| `fleet` | flota, flotas, flotilla, fleets | — |
+| `car` | carro, carros, coche, coches, autos, automovil, automoviles, cars, automobile | auto, vehiculo, vehicle |
+| `parcel` | encomienda, encomiendas, parcels, paqueteria, caja de carton, cardboard box | paquete, caja, box, package, pedido, envio, shipment |
+| `warehouse` | centro de distribucion, centros de distribucion, distribution center, distribution centers | almacen, almacenes, bodega, bodegas, warehouse, warehouses, deposito, inventario, inventory |
+| `fuel` | gasolina, gasolinera, gasolineras, combustible, combustibles, diesel, surtidor, surtidores, gasoline, petrol, gas station, fuel pump | — |
+| `road` | carretera, carreteras, autopista, autopistas, highway, highways, motorway, freeway | camino, via |
+| `route` | itinerario, itinerarios, itinerary, trayecto, trayectos, mejor ruta, best route | ruta, rutas, route, routes, recorrido, recorridos |
+| `thermometer` | termometro, termometros, temperatura, temperaturas, temperature, temperatures, fiebre, fever | calor, heat |
+| `snowflake` | nieve, copo de nieve, copos de nieve, snow, snowflakes | nevada, nevadas, frio, cold, invierno, winter, hielo, ice |
+| `receipt` | recibos, receipts, comprobante, comprobantes, invoice, invoices, recibo de luz, recibo de compra, ticket de compra | recibo, ticket, boleta |
+| `bank` | cuenta bancaria, cuentas bancarias, bank account, bank accounts, bancario, bancaria, bancarios, bancarias, banking | banco, bancos, bank |
+| `clipboard` | portapapeles, clipboards, checklist, checklists, lista de tareas, lista de verificacion, to do list, formulario, formularios | tareas, tasks |
+| `id_card` | cedula, cedulas, carnet, carnets, id card, id cards, documento de identidad, licencia de conducir, driver's license | identificacion, credencial, badge, id |
+| `stamp` | rubber stamp, rubber stamps, sello de goma, sello de caucho | sello, sellos, stamp, aprobado, approved |
+| `deadline` | deadlines, fecha limite, fechas limite, due date, due dates, vencimiento, vencimientos, appointment, appointments | cita, plazo, plazos, turno |
+| `house` | houses, vivienda, viviendas, casa inteligente, smart home, casita | casa, casas, hogar, house, home |
+| `shop` | supermercado, supermercados, supermarket, supermarkets, minimarket, tienda fisica, storefront, local comercial | tienda, tiendas, shop, shops, store, stores, negocio, comercio |
+| `worker` | obrero, obreros, obrera, obreras, construction worker, hard hat, casco de seguridad | ingeniero, ingeniera, engineer, casco, helmet, tecnico, tecnica, technician, trabajador, trabajadora, worker, operario, operaria |
+| `star` | cinco estrellas, 5 estrellas, five stars, 5 stars | estrella, estrellas, star, stars, favorito, favorite, calificacion, rating |
+| `trophy` | trofeo, trofeos, trophies, premio, premios, award, awards, campeon, campeones, campeona, campeonas, champion, champions | ganador, ganadora, winner, logro |
+| `graphics_card` | tarjeta grafica, tarjetas graficas, tarjeta de video, tarjetas de video, graphics card, graphics cards, video card, video cards | — |
+| `memory_modules` | modulo de memoria, modulos de memoria, memory module, memory modules, memory stick, memory sticks, kit de memoria | — |
+| `usb_c` | usb c, usb-c, usbc, usb tipo c, cable tipo c, cargador tipo c, puerto tipo c, usb type c, type c cable, type c charger, type c port | tipo c, type c, type-c |
+| `headphones` | audifono, audifonos, auricular, auriculares, headphone, headset, headsets, earbuds, earphones | — |
+| `smartwatch` | reloj inteligente, relojes inteligentes, smartwatches, smart watch, smart watches | — |
+| `gamepad` | videojuego, videojuegos, video game, video games, videogame, videogames, gamepads, joystick, joysticks, game controller, control de videojuegos, gaming, gamer, gamers | consola, mando, controller, juego, juegos, game, games |
+| `printer` | impresora, impresoras, printers, fotocopiadora, photocopier | — |
+| `robot` | robots, bot, bots, chatbot, chatbots, chatgpt, ia, ai, inteligencia artificial, artificial intelligence, asistente virtual, asistente de ia, ai assistant | asistente, assistant, modelo de lenguaje |
+| `qr_code` | qr, codigo qr, codigos qr, qr code, qr codes | — |
+| `hourglass` | reloj de arena, relojes de arena, hourglasses, sand clock | espera, waiting |
+| `magnet` | iman, imanes, magnets, magnetico, magnetica, magnetic | — |
+
 ### Choosing a graphic without a cue
 
 `domain/graphics/suggest.py` turns what a sentence says into a ready spec (or None), so the engine can pick
@@ -162,6 +202,7 @@ Override any part from a pack or a project (`graphics.theme` in the settings):
 | `colors` | `bg`, `grid`, `paper` (light text, boxes), `ink` (outlines, text on paper), `muted`, `accent`, `alert`, `shadow`, `ghost_a` / `ghost_b`, `trace`, `device`, `metal` |
 | `inks` | Named colors with a fixed meaning (`{green: "#00A95C"}`); `color="green"` picks one. `accent_ink` names the default |
 | `icon_inks` | Illustration → ink it is drawn with (`{phone: blue}`) |
+| `icon_depth` | Depth for the illustrations, off by default: `1`, or any of `{amount: 1, shadow: 1, side: 1, rim: 1}` (0 to 2; what is left out is 1, a part at 0 is not drawn). Light from the upper left: a shadow to the lower right (flat, then dots), a side on that edge, a thin lit rim on the other. It follows parts that fade, leaves out small loose details (sparkles, waves, marks) and is lighter on drawings over 240 px |
 | `registration` | Ink → `[dx, dy]` px: how far its fill prints from its outline |
 | `fonts` | `display`, `number`, `label`, `mono` (code): a font file name or path, a family name the system knows, or `{file: …, wght: 900, wdth: 72}` for an instance of a variable font — or a **list** of those, tried in order (the first one installed wins; then the bold sans). `mono` falls back only to monospaced fonts (Menlo, SF Mono, DejaVu Sans Mono, Consolas, Liberation Mono, Noto Sans Mono, Courier New…), never to a proportional one whose columns would not line up |
 | `stroke` | `outline`, `halo` (light line around ink), `thread`, `thread_halo` (px at 1080) |
@@ -192,8 +233,8 @@ from social_video_editor.domain.graphics.icons import icon
 @element("marker")                      # the dot that rides bars and travels along arrows
 def marker(cv, st, x, y, t=0.0, scale=1.0, **options): ...
 
-@icon("printer", words=("impresora",))  # a new illustration, drawn in a 100 × 100 box
-def printer(pen): ...
+@icon("drone", words=("dron",), labels=("quad",))  # a new illustration, drawn in a 100 × 100 box
+def drone(pen): ...                     # labels: words that name it only as a whole label
 
 @template("timeline")                   # a new template
 class Timeline(Scene):
