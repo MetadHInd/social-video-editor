@@ -287,7 +287,7 @@ def build_audio(svc: Services, video, voice, options: dict | None = None) -> dic
     if master.get("after_lufs") is not None and master.get("before_lufs") is not None:
         gain = round(float(master["after_lufs"]) - float(master["before_lufs"]), 2)
     summary = {
-        "video": out.name, "duration_sec": round(total, 2), "resolution": f"{vinfo['width']}x{vinfo['height']}",
+        "video": out.name, "video_sha256": svc.projects.file_hash(out), "duration_sec": round(total, 2), "resolution": f"{vinfo['width']}x{vinfo['height']}",
         "source_video": video.name, "voice": voice.name, "offset_sec": round(offset, 3),
         "recipe": o["recipe"] or "base", "music": music,
         "audio": {**master, "master_gain_db": gain, "target_lufs": p["loudness"],

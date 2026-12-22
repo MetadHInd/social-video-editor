@@ -119,6 +119,11 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `--musica-bajo-voz` | `--music-under-voice-db` |
 | `--musica-bajo-pausa` | `--music-under-pause-db` |
 | `--musica-intro` | `--music-intro-db` |
+| `--resumen` | `--summary` |
+| `--textos` | `--texts` |
+| `--partitura` | `--score` |
+| `--pistas` | `--stems` |
+| `--plataforma` | `--platform` |
 
 ## Recipes and project settings
 
@@ -166,6 +171,7 @@ Removed (dropped on load) in `config`: `cierre`
 |---|---|
 | `ancho` | `width` |
 | `alto` | `height` |
+| `plataforma` | `platform` |
 
 Removed (dropped on load) in `config.output`: `perfiles`
 
@@ -261,6 +267,7 @@ Removed (dropped on load) in `config.output`: `perfiles`
 |---|---|
 | `objetivo` | `target` |
 | `maximo` | `max` |
+| `estricta` | `strict` |
 
 Removed (dropped on load) in `config.duration`: `minimo`
 

@@ -45,7 +45,7 @@ from ..domain.shorts import find as find_short
 from ..domain.shorts import short_plan, shorts_of
 from ..domain.text_layout import srt_text, subtitle_groups, text_animation
 from ..domain.timebase import mmss
-from ..domain.check import thin_keystrokes, typing_bursts
+from ..domain.check import PLATFORM_LIMITS, platform_name, thin_keystrokes, typing_bursts
 from ..domain.timeline import Timeline, absolute_texts, compute_timeline
 from ..domain.transitions import get_transition
 from ..domain.voice_levels import polish_settings
@@ -484,6 +484,11 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
             profile = "shorts"
         log(f"Short {short}: sentences {entry['from_sentence']}–{entry['to_sentence']}, "
             f"{len(plan['shots'])} shots, {len(plan['cutaways'])} cutaways")
+    platform = platform_name(cfg["output"].get("platform"))    # a misspelled one: said before rendering
+    if labeled in PLATFORM_LIMITS:                    # --profile tiktok: sve check knows its limits
+        cfg["output"]["platform"] = labeled
+    elif profile == "shorts" and platform in (None, "youtube"):     # the automatic vertical short of a landscape
+        cfg["output"]["platform"] = "shorts"                        # project (one for TikTok or Reels stays there)
     if profile:
         p = EXPORT_PROFILES[profile]
         cfg["output"].update(width=p["width"], height=p["height"])

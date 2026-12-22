@@ -205,6 +205,13 @@ class ProjectRepository(Protocol):
     def write_json(self, path: Path, data) -> None: ...
     def read_json(self, path: Path) -> dict | list | None: ...
     def load_summary(self, folder: Path) -> dict | None: ...
+
+    def translate_summary(self, data: dict | list | None) -> dict | list | None:
+        """A summary with legacy Spanish keys → English keys."""
+
+    def folder_problem(self, folder: Path) -> str | None:
+        """Why nothing can be written in `folder` (it may not exist yet), None when it can. Creates nothing."""
+
     def write_text(self, path: Path, text: str) -> None: ...
 
     def read_text(self, path: Path) -> str | None:

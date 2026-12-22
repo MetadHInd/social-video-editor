@@ -219,6 +219,20 @@ class YamlProjectRepository:
                 return legacy_es.summary(data)
         return None
 
+    def translate_summary(self, data):
+        """A summary read from any file, legacy Spanish keys → English (not a dict: as it is)."""
+        return legacy_es.summary(data) if isinstance(data, dict) else data
+
+    def folder_problem(self, folder: Path) -> str | None:
+        """Why nothing can be written in `folder` (which may not exist yet), or None. Creates nothing."""
+        folder = Path(folder)
+        if folder.exists() and not folder.is_dir():
+            return f"{folder} is a file, not a folder"
+        there = next(p for p in (folder, *folder.absolute().parents) if p.exists())
+        if not there.is_dir():
+            return f"{there} is a file, not a folder"
+        return None if os.access(there, os.W_OK | os.X_OK) else f"{there} is read-only"
+
     def write_text(self, path: Path, text: str) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(text, encoding="utf-8")

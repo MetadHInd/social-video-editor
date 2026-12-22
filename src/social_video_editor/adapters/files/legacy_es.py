@@ -166,7 +166,7 @@ CONFIG = Ctx(
           "tomas_externas": "broll", "revision": "review", "decisor": "decider"},
     removed=frozenset({"cierre"}),
     children={
-        "output": Ctx(keys={"ancho": "width", "alto": "height"}, removed=frozenset({"perfiles"})),
+        "output": Ctx(keys={"ancho": "width", "alto": "height", "plataforma": "platform"}, removed=frozenset({"perfiles"})),
         "cta": Ctx(keys={"texto": "text", "duracion": "duration"}),
         "pauses": Ctx(keys={"pausa_minima": "min_pause", "pausa_dejada": "keep_pause",
                             "silencio_db": "silence_db", "tramo_minimo": "min_span",
@@ -187,7 +187,7 @@ CONFIG = Ctx(
                       values={"take": SCRIPT_TAKES, "subtitles": SCRIPT_SUBTITLES, "transition": TRANSITIONS}),
         "pip": Ctx(keys={"activo": "enabled", "esquina": "corner", "tam": "size", "segundos_min": "min_seconds"},
                    values={"corner": PIP_CORNERS}),
-        "duration": Ctx(keys={"objetivo": "target", "maximo": "max"}, removed=frozenset({"minimo"})),
+        "duration": Ctx(keys={"objetivo": "target", "maximo": "max", "estricta": "strict"}, removed=frozenset({"minimo"})),
         "pacing": Ctx(keys={"toma_min": "shot_min", "toma_max": "shot_max", "frase_max": "phrase_max",
                             "separacion_min": "min_gap", "acelerar_sin_voz": "speed_without_voice"}),
         "hook": Ctx(keys={"estrategia": "strategy", "duracion": "duration", "texto": "text",

@@ -11,12 +11,15 @@ output:
   width: 1080            # 9:16 vertical; vertical video increases comments and shares (Xiao et al., 2024)
   height: 1920
   fps: 30                # export profiles (tiktok | reels | shorts | youtube | square): sve render --profile
+  platform: null         # tiktok | reels | shorts | youtube: where it is published; sve check applies its length limits
+                         # (--profile sets it; null = none, YouTube for a landscape video)
   fade_in: 0             # seconds of fade from black at the start of the video (0 = off)
   fade_out: 0            # seconds of fade to black at the end (0 = off); the last frame is black
 
 duration:
   target: 30             # seconds. <15 s competes on completion rate; 30 s+ on total watch time
-  max: 60
+  max: 60                # sve check warns over it…
+  strict: false          # …true = it is an error (a platform's own limit always is: output.platform)
 
 pacing:
   shot_min: 0.8          # no shot is shorter (it becomes unreadable)

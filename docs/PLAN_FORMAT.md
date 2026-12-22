@@ -201,9 +201,11 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | Key | Default | Meaning |
 |---|---|---|
 | `output.width` / `height` / `fps` | 1080 / 1920 / 30 | Output size (profiles override width/height). |
+| `output.platform` | `null` | `tiktok` \| `reels` \| `shorts` \| `youtube`: where the video is published. `sve check` applies its length limits (table in "`sve check`: length and platforms"). `sve render --profile` with one of those names sets it, and so does the automatic vertical short of a landscape project (`shorts`, unless the project says `tiktok` or `reels`). |
 | `output.fade_in` / `fade_out` | 0 / 0 | Seconds of fade from black at the start / to black at the end of the whole video (0 = off; the `slideshow` recipe uses 1.5 / 3.0). The fade-out reaches black on the last frame, at the very end of the audio; applied in the final pass (no extra encode). With `photo.fit_to_music` the last photo is fully on screen before the fade-out starts. `sve check` does not report these fades as black frames. |
 | `duration.target` | 30 | Seconds the planner aims for. |
-| `duration.max` | 60 | Hard maximum for the planner. |
+| `duration.max` | 60 | Hard maximum for the planner. A render over it is a warning of `sve check`. |
+| `duration.strict` | `false` | `true` = a render over `duration.max` is an error of `sve check`, not a warning. |
 | `pacing.shot_min` | 0.8 | Shortest shot (s). |
 | `pacing.shot_max` | 3.2 | Longest shot without speech (s). |
 | `pacing.phrase_max` | 5.0 | With speech, a shot may grow until the phrase ends, up to this. |
@@ -405,11 +407,11 @@ Written by other commands:
 
 | File | Written by | Shape |
 |---|---|---|
-| `<out>.summary.json` | `sve audio` | Shaped like a render's `summary.json`, so `sve check` reads the same keys: `video` (the output's name), `duration_sec`, `resolution`, `music` (`null`, or {`file`, `start_sec`: 0} — the composed track or the file given), `music_composed` (only when composed: {`file`, `origin`, `preset`, `seed`, `bpm`, `key`, `sections` [[`kind`, `start`, `end`]], `accents`, `beats`, `downbeats`, `gates`}), `audio` {`before_lufs`, `after_lufs`, `true_peak_dbtp`, `gain_db`, `converged`, `warning` (only when not converged), `master_gain_db` (brings the pre-master stems to the final level), `target_lufs`, `true_peak_target`}, `music_levels` ({`voice_lufs`, `music_lufs`, `gain_db`, `under_voice_db`, `under_pause_db`, `intro_db`, `speech_spans`}, or {`fixed_db`} when no voice was measured; `null` without music), `stems` {`original` (the voice), `music`, `sfx`: WAV paths relative to the summary, e.g. `<out>_stems/original.wav`; only the ones written}; and its own: `source_video`, `voice`, `offset_sec`, `recipe`, `voice_presence`, `words` (transcribed), `breaths` {`pauses`, `with_sound`, `seconds`, `depth_db`, `words`}, `sound_effects`, `sfx` [[`name`, `second`, `gain_db`]]. |
+| `<out>.summary.json` | `sve audio` | Shaped like a render's `summary.json`, so `sve check` reads the same keys: `video` (the output's name), `video_sha256` (of that file: `sve check --video` uses the summary by itself only while it matches), `duration_sec`, `resolution`, `music` (`null`, or {`file`, `start_sec`: 0} — the composed track or the file given), `music_composed` (only when composed: {`file`, `origin`, `preset`, `seed`, `bpm`, `key`, `sections` [[`kind`, `start`, `end`]], `accents`, `beats`, `downbeats`, `gates`}), `audio` {`before_lufs`, `after_lufs`, `true_peak_dbtp`, `gain_db`, `converged`, `warning` (only when not converged), `master_gain_db` (brings the pre-master stems to the final level), `target_lufs`, `true_peak_target`}, `music_levels` ({`voice_lufs`, `music_lufs`, `gain_db`, `under_voice_db`, `under_pause_db`, `intro_db`, `speech_spans`}, or {`fixed_db`} when no voice was measured; `null` without music), `stems` {`original` (the voice), `music`, `sfx`: WAV paths relative to the summary, e.g. `<out>_stems/original.wav`; only the ones written}; and its own: `source_video`, `voice`, `offset_sec`, `recipe`, `voice_presence`, `words` (transcribed), `breaths` {`pauses`, `with_sound`, `seconds`, `depth_db`, `words`}, `sound_effects`, `sfx` [[`name`, `second`, `gain_db`]]. |
 | `cache/products.json` | `sve products` (and `sve plan` with `vision.product_plan`) | `{"segments": [{"source", "start", "end", "best": [a, b], "label", "confidence", "score"}], "model", "language"}` |
 | `cache/<id>_clip.npy`, `<id>_clip.json` | anything that uses the vision model | Frame embeddings of a source and their timestamps. |
 | `footage/…`, `footage/credits.json` | `sve broll` | The fetched clips and the record of where each comes from (see [Third-party footage](#third-party-footage-sve-broll)). |
-| `vN/check.json` | `sve check` | `{"version", "ok", "errors": [], "warnings": [], "metrics": {}, "listen": ["listen/01_….wav"]}`. With music and voice, `metrics.music_vs_voice` = `{speech_lu, pause_lu, worst_lu, worst_t}`: how far the music sits under the voice while it speaks and in pauses, and the closest moment; a warning when it is closer than `check.music_min_under_voice_lu` (6) while the voice speaks. |
+| `vN/check.json` (`<video stem>_check/check.json` with `--video`) | `sve check` | `{"version", "ok", "errors": [], "warnings": [], "metrics": {}, "listen": ["listen/01_….wav"]}`. With music and voice, `metrics.music_vs_voice` = `{speech_lu, pause_lu, worst_lu, worst_t}`: how far the music sits under the voice while it speaks and in pauses, and the closest moment; a warning when it is closer than `check.music_min_under_voice_lu` (6) while the voice speaks. |
 
 
 ---
@@ -1242,7 +1244,54 @@ A playlist mix at least as long as the video is not looped (single tracks keep t
 `sve check` analyses the audio of renders longer than 600 s block by block (same measurements).
 
 `duration.max` / `duration.target` set to `null` or `0` disable the length checks of `sve check`;
-a slideshow with `photo.fit_to_music` is never flagged for its length (it follows the music).
+a slideshow with `photo.fit_to_music` is not flagged for its own length (it follows the music). A platform's
+limits are checked in every case.
+
+### `sve check`: length and platforms
+
+Over `duration.max` is a **warning** (an error with `duration.strict: true`). A platform
+(`output.platform`, or `sve check --platform`) adds its own limits; the sources are in
+[RESEARCH.md](RESEARCH.md) section 5:
+
+| Platform | Error over | Warning over |
+|---|---|---|
+| `tiktok` | 60 min | 10 min (the longest upload depends on the account) |
+| `reels` | 20 min | 3 min (not recommended to people who do not follow the account) |
+| `shorts` | 3 min (it is no longer a Short) | — ; also when the video is wider than tall |
+| `youtube` | 12 h | 15 min (verified accounts only) |
+
+Without a platform, a landscape video is checked as `youtube` (its 15 min advice is then only a note) and a
+vertical or square one has no platform limit (`metrics.skipped.platform`). The safe zone never depends on the
+platform but on the picture: title-safe margins on every side in landscape, the app's caption and buttons
+in vertical and square.
+
+### `sve check --video`: any finished video, without a project
+
+```
+sve check --video final.mp4 [--summary final.summary.json] [--texts boxes.json] [--score score.json]
+          [--stems DIR] [--platform tiktok|reels|shorts|youtube] [--out DIR]
+```
+
+The same checks as for a render, with the settings of the base recipe. The video is only read; `check.json`
+and the snippets go to `<video stem>_check/` next to it, or to `--out` (an earlier report there is replaced: `check.json` and its `NN_<kind>.wav` snippets, no other file).
+
+- `--summary`: a render's `summary.json` or the `<out>.summary.json` of `sve audio`. Its loudness target, stems,
+  text boxes and shots are used; size and length are always the file's own. Its text boxes are scaled when the
+  video is a smaller or bigger copy, and not checked when the copy has another shape. Legacy Spanish keys work.
+  Without this option, a `<video stem>.summary.json` next to the video is read by itself, but only when it is
+  surely about that file: its `video` and `duration_sec` match and so does its `video_sha256` (`sve audio`
+  writes it; copying both files keeps it valid) or, without one, it was written after the video. Any other is
+  ignored with a warning; pass it with `--summary` to use it anyway.
+- `--texts`: `[{"text", "x", "y", "w", "h", "start", "end"}]`, pixels of the video (top-left corner) and seconds;
+  without `start` / `end`, the whole video. A summary with `text_boxes` works too.
+- `--score`: the beats of the music in seconds of the video: `{"beats": [0.5, 1.0]}`, a summary's
+  `music_composed`, or the `_origin.json` of a composed track that starts with the video. The cuts are checked
+  against them.
+- `--stems`: a folder with `original.wav` (the voice), `music.wav` and/or `sfx.wav`, all as long as the video.
+
+Without shots in the summary, the cuts are the ones scene detection finds (dissolves can be missed). A check
+that has no data is never passed in silence: it is listed with its reason in `metrics.skipped`
+(`audio`, `stems`, `music_vs_voice`, `typing`, `safe_zone`, `beats`, `footage`, `platform`) and printed as a note.
 
 ### `sve check` on a playlist render
 

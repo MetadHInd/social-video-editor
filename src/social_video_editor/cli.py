@@ -13,7 +13,10 @@
   sve music "artist song"                  (downloads to music/ with yt-dlp and analyzes the beat)
   sve music --compose [--preset P] [--seconds N] [--seed S] [--out FILE] [--pack NAME] [--project P]
                                            (an original track composed by the engine + its proof of origin)
-  sve check   <project> [--version v3] [--out DIR]   (automatic review → vN/check.json + listen/)
+  sve check   <project> [--version v3] [--platform P] [--out DIR]   (automatic review → vN/check.json + listen/)
+  sve check   --video X.mp4 [--summary X.summary.json] [--texts boxes.json] [--score score.json] [--stems DIR]
+              [--platform tiktok|reels|shorts|youtube] [--out DIR]
+                                           (any finished video, no project → X_check/check.json + listen/)
   sve products <project>                   (products recognized by the vision model → cache/products.json)
   sve enhance <project> [--force]          (photo sources: upscale small ones / reduce big ones → cache/photos/)
   sve graphic [<project>] --proof | --shot N | --cue '…'   (preview animated graphics; --pack NAME, --video)
@@ -35,7 +38,8 @@ Spanish aliases are accepted: nuevo, analizar, vistazo, planear, montar, ver, in
 productos, mejorar, grafico, tomas, hacer, transcribir and --borrador, --perfil, --sin-musica, --forzar, --receta,
 --fuentes, --fuente, --desde, --hasta, --cada, --simular, --sin-usar, --si, --completo, --corto, --cortos, --modelo,
 --idioma, --voz, --desfase, --musica, --estilo, --semilla, --guion, --secciones, --acentos, --efectos, --voz-presencia,
---volumen, --musica-bajo-voz, --musica-bajo-pausa, --musica-intro (and the values ninguna, componer of --musica).
+--volumen, --musica-bajo-voz, --musica-bajo-pausa, --musica-intro,
+--resumen, --textos, --partitura, --pistas, --plataforma (and the values ninguna, componer of --musica).
 """
 from __future__ import annotations
 
@@ -167,10 +171,25 @@ def cmd_compose(svc, a):
 
 
 def cmd_check(svc, a):
-    from .application.check import check_version
+    from .application.check import check_file, check_version
     from .domain.check import report_lines
+    from .domain.models import UserError
 
-    result, notes = check_version(svc, a.project, a.version, a.out)
+    if bool(a.project) == bool(a.video):
+        raise UserError("Say what to check: a project (sve check <project>) or a file (sve check --video X.mp4), "
+                        "one of the two")
+    if a.video:
+        if a.version:
+            raise UserError("--version goes with a project, not with --video")
+        result, notes = check_file(svc, a.video, texts=a.texts, summary=a.summary, score=a.score, stems=a.stems,
+                                   platform=a.platform, out=a.out)
+        print("\n".join(report_lines(result, notes)))
+        return
+    extra = [f for f, v in (("--summary", a.summary), ("--texts", a.texts), ("--score", a.score),
+                            ("--stems", a.stems)) if v]
+    if extra:
+        raise UserError(f"{', '.join(extra)}: only with --video (a project's render already has them)")
+    result, notes = check_version(svc, a.project, a.version, a.out, **({"platform": a.platform} if a.platform else {}))
     if not a.version:
         print(f"Checking the latest rendered version: {result['version']} (another one: --version vN)")
     print("\n".join(report_lines(result, notes)))
@@ -327,10 +346,21 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--pack", "--paquete", help="use this pack's music presets (packs/<name>/pack.yaml music:)")
     s.add_argument("--project", "--proyecto", help="compose for this project's plan (its sentences and graphics)")
     s.set_defaults(f=cmd_music)
-    s = sub.add_parser("check", aliases=["verificar"], help="automatic review of a render (check.json + listen/)")
-    s.add_argument("project")
+    s = sub.add_parser("check", aliases=["verificar"], help="automatic review of a render or any video (check.json + listen/)")
+    s.add_argument("project", nargs="?")
+    s.add_argument("--video", help="check this video file instead of a project (it is only read)")
+    s.add_argument("--summary", "--resumen", help="with --video: what is known about it (the .summary.json of sve "
+                   "audio or a render's; found by itself next to the video as <stem>.summary.json)")
+    s.add_argument("--texts", "--textos", help="with --video: JSON list of its text boxes {text, x, y, w, h, start, "
+                   "end} in pixels and seconds, for the safe zone")
+    s.add_argument("--score", "--partitura", help="with --video: JSON with the beats of its music; the cuts are "
+                   "checked against them")
+    s.add_argument("--stems", "--pistas", help="with --video: folder with original.wav, music.wav and/or sfx.wav")
+    s.add_argument("--platform", "--plataforma", choices=("tiktok", "reels", "shorts", "youtube"),
+                   help="where it will be published: its length limits")
     s.add_argument("--version", dest="version", help="version folder (default: the latest rendered one, draft included)")
-    s.add_argument("--out", "--salida", dest="out", help="write check.json and snippets here instead")
+    s.add_argument("--out", "--salida", dest="out", help="folder for check.json and snippets (default: the "
+                   "version folder, or <video stem>_check/ next to the video)")
     s.set_defaults(f=cmd_check)
     s = sub.add_parser("products", aliases=["productos"], help="products recognized by the vision model")
     s.add_argument("project")

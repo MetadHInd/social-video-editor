@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `sve check --video X.mp4 [--summary] [--texts] [--score] [--stems] [--platform] [--out]`: the checks of a render on
+  any finished video, without a project (reads what `sve audio` writes). The video is only read; the report goes to
+  `X_check/`. Checks without data are listed in `metrics.skipped`.
+- `sve audio` writes `video_sha256` in its summary, so `sve check --video` uses it by itself only for that very file.
+- Length limits by platform (`output.platform`, `sve check --platform`; `sve render --profile` and automatic vertical
+  shorts set it): an error over what TikTok, Reels, Shorts or YouTube accept, a warning over the length they recommend
+  or allow to every account. Sources in docs/RESEARCH.md.
+- `duration.strict`.
 - **`sve transcribe <audio|video>`** (Spanish `transcribir`, `--modelo`, `--idioma`, `--salida`): transcribes
   one file without a project — a voice note (.opus, .ogg, .m4a), a WAV at any rate, a video — into
   `<stem>_words.json` (`[{word, start, end, prob}]`) next to it (or `--out`), and with `--srt` subtitles in
@@ -34,6 +42,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- `sve check`: over `duration.max` is a warning, no longer an error (`duration.strict: true` keeps the error).
+- `sve check` deletes only its own old snippets (`NN_<kind>.wav`), and says before the analysis when it cannot write its
+  report.
 - **The Whisper workers decode any audio with FFmpeg** (16 kHz mono float32 through a pipe) instead of
   reading a 16 kHz WAV with soundfile: no more `assert sr == 16000`. The 16 kHz WAV of the project analysis
   gives the same samples as before.
