@@ -256,6 +256,73 @@ A pack may also draw places and decide how a card is dressed:
 - `SceneAction.arrange((x0, y0, x1, y1), tall=None)` and `play(cv, t)` draw a scene's action in any box
   (for example inside a speech bubble).
 
+## Choreography and 3D in a template
+
+Two modules help a template (built in or of a pack) go beyond a flat drawing. Both are pure functions of
+time, so the frames can be drawn in any order.
+
+**`timeline`** composes tweens and reads them at any instant: `tween`, `spring`, `hold` and `wait` are the
+pieces; `chain` (one after another), `all_` (at once), `sequence(step, …)` (each a little later),
+`stagger(step, items, make)`, `delay` and `loop` put them together. `tl.dur` is how long it lasts, `tl.at(t)`
+every value by name, `tl.value(name, t)` one of them, `tl.span(name)` when it starts and ends (to place a
+sound). Values are numbers, `#RRGGBB` colors or tuples of them. Easings go by name (`"out_back"`,
+`"in_out_cubic"`: `in_` / `out_` / `in_out_` + sine, quad, cubic, quart, quint, expo, circ, back, elastic,
+bounce) or are any function of 0–1. A tween without `start` goes on from the value the name has by then. When
+two tracks of one name overlap, the one that started last rules from then on.
+
+**`space`** draws solids seen by a camera: `box`, `slab` (a plate with round corners: phones, cards),
+`cylinder` (coins, databases) and `extrude` (any path with thickness, holes included: an icon, or a word
+with `lettering(cv, text, font, size)`, which says so when the font lacks a character), plus `ground` and `ground_grid`. The world has y up and the ground at 0; units are
+yours, because `Camera(yaw, pitch, fov=…).fit(points, box)` frames them in vertical or landscape
+(`Camera.isometric()` has no perspective). `draw` lights the faces, casts the shadow on the ground, hides what
+is behind and paints far to near; `Look.of(stage)` takes the ink outline and the halftone of the theme.
+
+```python
+from social_video_editor.domain.graphics import Scene, paths, space, template
+from social_video_editor.domain.graphics import timeline as tl
+
+@template("skyline")
+class Skyline(Scene):
+    def layout(self):
+        self.heights = (1.2, 3.4, 2.1)
+        grow = tl.stagger(0.12, range(3), lambda i: tl.spring(f"h{i}", self.heights[i], "smooth", start=0.05))
+        self.tl = tl.chain(tl.all_(grow, tl.tween("yaw", 0.0, 1.4, start=-14.0, ease="out_cubic")),
+                           tl.tween("mark", 1.0, 0.3, start=0.0, ease="out_back"))
+        self.settle = self.tl.dur
+        # framed once, with everything at its final size: the camera does not breathe while things grow
+        self.cam = space.Camera(30, 22).fit(space.corners(self.solids(self.tl.at(self.settle))), self.st.safe)
+
+    def solids(self, v):
+        return [space.box(i * 1.3, 0, 0, 1, v[f"h{i}"], 1, "#2F7BFF", name=f"bar{i}") for i in range(3)]
+
+    def draw(self, cv, t):
+        v, c = self.tl.at(t), self.st.theme["colors"]
+        cam = self.cam.turned(yaw=v["yaw"])
+        cv.fill(space.ground(cam, -1.5, -1.5, 4.1, 1.5), c["trace"])
+
+        def label(solid):                          # just painted, before what stands in front of it
+            front = solid.face("front", cam)
+            if solid.name == "bar1" and front.visible and v["mark"] > 0:
+                r = 28 * v["mark"]                 # designed on a flat 100 × 340 page, seen in perspective
+                cv.fill(front.place(paths.circle(50, 60, r), 100, 340), c["accent"])
+
+        space.draw(cv, self.solids(v), cam, look=space.Look.of(self.st), after=label)
+```
+
+Good to know:
+
+- Give each thing its own solid. Solids may touch, but two that go through each other (or one in the hollow
+  of another) have no right order, and shadows fall only on the ground.
+- A solid with a size of 0 or less draws nothing and casts no shadow, so a spring or an easing that goes a
+  little under 0 on the way is fine.
+- The ink line runs half inside and half outside the silhouette: solids that touch share one line, whichever is
+  in front. Circles get as many sides as their size asks for when the camera is fitted, and keep them during the
+  shot. For a curved shape that fills the frame, give `extrude` a smaller `tolerance`.
+- Leave room when the camera moves: fit into a box a little smaller than the safe zone, then use `turned`.
+- 40 boxes, coins and phones take about 6 ms of a frame to project and sort; with the painting at 1080 × 1920,
+  25 ms flat and 40 ms with ink and halftone. A word of six letters adds 5 ms (7 and 20 ms painted; its outline
+  is worked out once, in about 40 ms).
+
 ## Speed
 
 A graphic says which frames look the same: each state is drawn once and reused. Objects move on twos

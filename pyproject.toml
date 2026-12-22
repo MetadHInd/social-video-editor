@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]            # 77: license-files in [project]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,7 @@ name = "social-video-editor"
 version = "0.6.0"
 description = "Video editing engine for social media: vertical clips and landscape photo slideshows (Python + FFmpeg)"
 requires-python = ">=3.11"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = [
     "numpy",
     "pyyaml",

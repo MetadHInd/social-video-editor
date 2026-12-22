@@ -7,6 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `domain/graphics/timeline.py`: choreography for graphics. Tweens and springs composed with chain / all_ / sequence /
+  stagger / delay / loop and read at any instant (numbers, colors, tuples), with 31 easings and 8 spring
+  presets ported from Motion Canvas (MIT, see THIRD_PARTY_NOTICES.md).
+- `domain/graphics/space.py`: light 3D on the 2D canvas. A camera (perspective or isometric) that frames a scene in vertical
+  or landscape; boxes, rounded slabs, cylinders and extruded icons or words; flat shading, ink outline, halftone and
+  ground shadow from the theme; content placed on a face in perspective; ink lines that stay still when the
+  camera orbits touching solids; circles with as many sides as their size asks for; `lettering` reports characters the
+  font lacks; a size of 0 or less draws nothing.
+- `domain/graphics/colors.py`: mix, lighten and darken "#RRGGBB" colors in OKLab.
 - 32 animated illustrations (transport, places, paperwork, people, devices), found by Spanish and English words; everyday
   words such as *casa* or *ruta* draw only when they are the whole label (`@icon(…, labels=…)`).
 - Theme key `icon_depth` (off by default) gives illustrations a dotted shadow, a side and a lit rim.
@@ -55,6 +64,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- The package ships THIRD_PARTY_NOTICES.md next to LICENSE; building it needs setuptools 77 or newer.
 - Labels are matched whole, with or without an article, and as `A / B`.
 - Changing `transcription.context` or `vad_pad_ms` transcribes cached sources again (only the words). Older caches keep
   their words; the current context is recorded in them, except in old Spanish-format ones, which are not saved just for
