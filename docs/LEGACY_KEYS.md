@@ -124,6 +124,10 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `--partitura` | `--score` |
 | `--pistas` | `--stems` |
 | `--plataforma` | `--platform` |
+| `--contexto` | `--context` |
+| `--reemplazar` | `--replace` |
+| `--margen-voz-ms` | `--vad-pad-ms` |
+| `--en` | `--at` |
 
 ## Recipes and project settings
 
@@ -349,6 +353,8 @@ Removed (dropped on load) in `config.duration`: `minimo`
 | `contexto` | `context` |
 | `prob_min` | `min_probability` |
 | `motor` | `engine` |
+| `reemplazar` | `replace` |
+| `margen_voz_ms` | `vad_pad_ms` |
 
 ### Keys of `config.color`
 

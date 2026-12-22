@@ -364,6 +364,12 @@ class FfmpegEncoder:
             run(["ffmpeg", "-ss", f"{at:.3f}", "-i", video, "-frames:v", "1", out_png])
         return out_png
 
+    def frame_reader(self, video: str | Path):
+        """See the port: frames of any video by their time."""
+        from .frames import FrameReader
+
+        return FrameReader(video)
+
     # ── final video ──────────────────────────────────────────────────────────
     def compose(self, segments: list[dict], segment_files: list[Path], layer: Path | None,
                 music: Path | None, sfx: Path | None, cfg: dict, W: int, H: int, total: float,

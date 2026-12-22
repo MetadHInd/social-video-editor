@@ -9,15 +9,17 @@ import json
 import sys
 
 from ..whisper.decode import SAMPLE_RATE, load_audio
+from ..whisper.worker import vad_parameters
 from .transcriber import model_repo
 
 
-def speech_only(audio, sr: int = 16000):
-    """(speech audio joined end to end, its time map) — faster-whisper's own voice detector and map."""
+def speech_only(audio, sr: int = 16000, options: dict | None = None):
+    """(speech audio joined end to end, its time map) — faster-whisper's own voice detector and map.
+    options: VadOptions fields (whisper.worker.vad_parameters)."""
     import numpy as np
     from faster_whisper.vad import SpeechTimestampsMap, VadOptions, collect_chunks, get_speech_timestamps
 
-    chunks = get_speech_timestamps(audio, VadOptions())
+    chunks = get_speech_timestamps(audio, VadOptions(**(options or {})))
     if not chunks:
         return None, None
     pieces, _ = collect_chunks(audio, chunks)
@@ -84,7 +86,7 @@ def main() -> None:
         audio = load_audio(src)          # 16 kHz mono float32, decoded by FFmpeg
     except RuntimeError as e:
         sys.exit(str(e))
-    speech, time_map = speech_only(audio, SAMPLE_RATE) if audio.size else (None, None)
+    speech, time_map = speech_only(audio, SAMPLE_RATE, vad_parameters(t)) if audio.size else (None, None)
     words: list[dict] = []
     if speech is not None:
         import mlx_whisper

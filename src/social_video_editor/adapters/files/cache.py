@@ -26,6 +26,11 @@ class JsonCacheStore:
         write_json(p, data)
         return p
 
+    def is_legacy(self, cache_dir: Path, kind: str, key: str) -> bool:
+        new, old, _ = legacy_es.CACHE_FILES[kind]
+        folder = Path(cache_dir)
+        return not (folder / new.format(key=key)).exists() and (folder / old.format(key=key)).exists()
+
     def file(self, cache_dir: Path, name: str) -> Path:
         p = Path(cache_dir) / name
         p.parent.mkdir(parents=True, exist_ok=True)

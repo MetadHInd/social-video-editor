@@ -3,12 +3,14 @@
 Any file FFmpeg reads (a voice note in .opus/.ogg/.m4a, a 48 kHz WAV, a video) → its words with their times
 in `<stem>_words.json` ([{"word", "start", "end", "prob"}]) and, with `srt=True`, subtitles in `<stem>.srt`
 (phrases of at most 8 words, or up to the end of a sentence), next to the file unless `out` says otherwise.
-The transcription settings are the base recipe's (`transcription:`), with the model and language given here.
+The transcription settings are the base recipe's (`transcription:`), with the model, language, context,
+replacements and vad_pad_ms given here.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
+from ..domain import heard_words as hw
 from ..domain.models import UserError
 from ..domain.text_layout import phrase_groups, srt_text
 from ..log import log
@@ -41,28 +43,42 @@ def media_info(svc: Services, src: Path) -> dict:
     return info
 
 
-def transcription_settings(svc: Services, model: str | None, language: str | None, duration: float | None) -> dict:
-    """The base recipe's transcription settings with the model / language asked for and the audio's length."""
-    base = dict((svc.recipes.load("base") or {}).get("transcription") or {})
+def transcription_settings(svc: Services, model: str | None, language: str | None, duration: float | None,
+                           over: dict | None = None, base: dict | None = None) -> dict:
+    """The base recipe's transcription settings (or `base`) with the model / language asked for and the audio's
+    length. `over`: context, vad_pad_ms and replace given for this run (None = the recipe's; the replacements
+    are added to the recipe's)."""
+    base = dict((svc.recipes.load("base") or {}).get("transcription") or {}) if base is None else dict(base)
+    over = {k: v for k, v in (over or {}).items() if v is not None}
+    pairs = hw.merge(hw.replacements(base), hw.replacements(over))
+    base = hw.checked({**base, **over, "replace": pairs})
     return {**base, "model": model or base.get("model") or "small",
             "language": language or base.get("language") or "es", "duration": duration}
 
 
+def hear(svc: Services, src: str, settings: dict, workdir: Path) -> tuple[list[dict], dict | None]:
+    """(the words with settings["replace"] made, {"engine", "model", …} or None when it is not said)."""
+    with_info = getattr(svc.transcriber, "transcribe_info", None)
+    if with_info is not None:
+        words, used = with_info(src, settings, workdir)
+    else:
+        words, used = svc.transcriber.transcribe(src, settings, workdir), None
+    return hw.apply(words or [], settings.get("replace") or {}), used
+
+
 def transcribe_file(svc: Services, path: str | Path, workdir: Path, model: str | None = None,
-                    language: str | None = None, out: str | Path | None = None, srt: bool = False) -> dict:
+                    language: str | None = None, out: str | Path | None = None, srt: bool = False,
+                    over: dict | None = None) -> dict:
     """Transcribes `path` and writes its words (and .srt) → {"words": [...], "words_file", "srt_file" (or
-    None), "model", "engine", "duration"}. `workdir`: a folder for the transcriber's temporary files."""
+    None), "model", "engine", "duration"}. `workdir`: a folder for the transcriber's temporary files. `over`:
+    see transcription_settings."""
     src = Path(path).expanduser()
     info = media_info(svc, src)
-    settings = transcription_settings(svc, model, language, info.get("duration"))
+    settings = transcription_settings(svc, model, language, info.get("duration"), over)
     svc.cache.file(workdir, f"_whisper_{src.stem}.json")            # creates the work folder
     log(f"Transcribing {src.name} ({float(info.get('duration') or 0):.1f} s, model {settings['model']}, "
         f"language {settings['language']})…")
-    with_info = getattr(svc.transcriber, "transcribe_info", None)
-    if with_info is not None:
-        words, used = with_info(str(src), settings, workdir)
-    else:
-        words, used = svc.transcriber.transcribe(str(src), settings, workdir), None
+    words, used = hear(svc, str(src), settings, workdir)
     used = used or {"model": settings["model"], "engine": None}
     if not words:
         raise UserError(f"No words were transcribed from {src.name}: if it has speech, read the warnings above "

@@ -76,6 +76,9 @@ def resolve(cfg: dict) -> dict:
     tr = out.get("transcription")
     if isinstance(tr, dict) and not tr.get("language"):
         tr["language"] = language
+    pairs = (cfg.get("transcription") or {}).get("replace") if isinstance(tr, dict) else None
+    if _is_localized(pairs) and not any(isinstance(v, dict) for v in pairs.values()):
+        tr["replace"] = dict(pairs)            # {"es": "is"} is a replacement, not a value per language
     return out
 
 

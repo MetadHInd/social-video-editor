@@ -241,7 +241,7 @@ class WhisperTranscriber:
         return words
 
     def transcribe(self, wav: str, settings: dict, workdir: Path) -> list[dict]:
-        """settings: {"model", "language", "context", "min_probability"} → [{"word", "start", "end", "prob"}]"""
+        """settings: {"model", "language", "context", "vad_pad_ms", "min_probability"} → [{"word", "start", "end", "prob"}]"""
         words = self.run(wav, settings, workdir)
         if words is None:
             log("Warning: transcription failed; continuing without automatic subtitles.")

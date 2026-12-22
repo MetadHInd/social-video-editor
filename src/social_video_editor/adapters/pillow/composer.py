@@ -18,6 +18,7 @@ from .fonts import default_font, load_font
 
 POLAROID_HEIGHT_RATIO = 1.25 + 0.06 + 0.27   # frame height / photo width (4:5 photo, margin, caption strip)
 POLAROID_MAX_HEIGHT = 0.82                   # the frame never takes more than this share of the height
+SHEET_SIDE = 1470           # about the width and height of a sheet of frames (frame_sheets)
 LANDSCAPE_COLLAGE = {"y0": 0.10, "y1": 0.90, "width": 0.90}   # title-safe zone of a landscape grid
 
 
@@ -204,6 +205,46 @@ class PillowComposer:
                     v = np.clip((audio["db"][i] + 60) / 60, 0, 1)
                     d.rectangle([x, y + thumb_h + 25, x + int(thumb_w * v), y + thumb_h + 28], fill=(250, 150, 50))
             path = out_dir / f"{info['id']}{suffix}_sheet_{h // per_sheet + 1:02d}.jpg"
+            sheet.save(path, quality=88)
+            paths.append(path)
+        return paths
+
+    def frame_sheets(self, times: list[float], read_frame: Callable, out_dir: Path, name: str) -> list[Path]:
+        """Grids of the frames at `times`, each with its second written on it. The cells take the shape of
+        the video (more columns when it is vertical); a few frames are drawn larger. A frame that cannot be
+        read leaves a dark cell with its second."""
+        out_dir.mkdir(parents=True, exist_ok=True)
+        ahead = {}                                             # read to know the shape, not read again
+        for t in dict.fromkeys(times):
+            ahead[t] = read_frame(t)
+            if ahead[t] is not None:
+                break
+        first = next((f for f in ahead.values() if f is not None), None)
+        fh, fw = first.shape[:2] if first is not None else (9, 16)
+        shape = fw / fh
+        columns = min(6 if shape < 0.8 else 4 if shape < 1.3 else 3, len(times))
+        cw = min(SHEET_SIDE // columns, 540)
+        ch = max(round(cw / shape), 1)
+        rows = max(SHEET_SIDE // (ch + 6), 1)
+        f_label = _label_font(max(round(min(cw, ch) * 0.09), 14))
+        paths, per_sheet = [], columns * rows
+        for h in range(0, len(times), per_sheet):
+            batch = times[h:h + per_sheet]
+            used = (len(batch) + columns - 1) // columns
+            sheet = Image.new("RGB", (columns * (cw + 6) + 6, used * (ch + 6) + 6), (20, 20, 24))
+            d = ImageDraw.Draw(sheet)
+            for k, t in enumerate(batch):
+                x, y = 6 + (k % columns) * (cw + 6), 6 + (k // columns) * (ch + 6)
+                rgb = ahead.pop(t) if t in ahead else read_frame(t)
+                if rgb is None:
+                    d.rectangle([x, y, x + cw - 1, y + ch - 1], fill=(36, 36, 42))
+                else:
+                    sheet.paste(Image.fromarray(rgb).resize((cw, ch), Image.LANCZOS), (x, y))
+                label = f"{t:.2f} s"
+                a, b, c, e = d.textbbox((x + 10, y + 8), label, font=f_label)
+                d.rectangle([a - 6, b - 5, c + 6, e + 5], fill=(0, 0, 0))
+                d.text((x + 10, y + 8), label, font=f_label, fill=(255, 255, 255))
+            path = out_dir / f"{name}_sheet_{h // per_sheet + 1:02d}.jpg"
             sheet.save(path, quality=88)
             paths.append(path)
         return paths

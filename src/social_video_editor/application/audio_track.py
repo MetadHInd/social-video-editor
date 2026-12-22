@@ -23,24 +23,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import __version__
 from ..domain import audio_track as at
 from ..domain import compose as dc
 from ..domain import voice_levels as vl
 from ..domain.models import UserError
-from ..domain.script import split_sentences
 from ..log import log
-from .music import ORIGIN_SUFFIX, preset_for, synth_settings
+from .music import BPM_RANGE, ORIGIN_SUFFIX, arc_for, arc_inputs, in_range, load_json, preset_for, write_track
 from .services import Services
-from .transcribe import media_info, transcription_settings
+from .transcribe import hear, media_info, transcription_settings
 
 DEFAULTS = {"offset": 0.0, "music": None, "preset": None, "bpm": None, "seed": None, "script": None,
             "sections": None, "accents": None, "sfx": None, "voice_presence": None, "loudness": None, "out": None,
-            "recipe": None, "under_voice_db": None, "under_pause_db": None, "intro_db": None, "workdir": None}
+            "recipe": None, "under_voice_db": None, "under_pause_db": None, "intro_db": None, "workdir": None,
+            "context": None, "replace": None, "vad_pad_ms": None}      # transcription settings of this run
 LEVEL_FLAGS = {"under_voice_db": "--music-under-voice-db", "under_pause_db": "--music-under-pause-db",
                "intro_db": "--music-intro-db"}       # music.* keys a run may override
 LEVEL_RANGE = (0.0, 40.0)
-BPM_RANGE = (40.0, 220.0)
 LOUDNESS_RANGE = (-30.0, -5.0)
 STEMS = "_stems"             # <output stem>_stems/ next to the output: original.wav (the voice), music.wav, sfx.wav
 MUSIC_TRACK = "_music.flac"  # <output stem>_music.flac next to the output (a composed track) + its proof
@@ -84,56 +82,16 @@ def voice_info(svc: Services, voice: Path) -> dict:
         raise UserError(f"--voice: {e}") from None
 
 
-def load_json(svc: Services, path, flag: str, hint: str):
-    p = Path(path).expanduser()
-    if not svc.projects.exists(p):
-        raise UserError(f"{flag}: {p} does not exist; write {hint}")
-    data = svc.projects.read_json(p)
-    if data is None:
-        raise UserError(f"{flag}: {p.name} is not valid JSON; write {hint}")
-    return data
-
-
-def in_range(value, low: float, high: float, flag: str, what: str) -> float | None:
-    """A number given on the command line, checked (None stays None)."""
-    if value is None:
-        return None
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        raise UserError(f"{flag} {value!r}: write {what} between {low:g} and {high:g}") from None
-    if not low <= v <= high:
-        raise UserError(f"{flag} {v:g} is out of range: write {what} between {low:g} and {high:g}")
-    return v
-
-
-def _transcribe(svc: Services, wav: Path, duration: float | None, workdir: Path) -> list[dict]:
-    settings = transcription_settings(svc, None, None, duration)
+def _transcribe(svc: Services, wav: Path, settings: dict, workdir: Path) -> list[dict]:
     log(f"Voice: transcribing (model {settings['model']}, language {settings['language']})…")
     try:
-        with_info = getattr(svc.transcriber, "transcribe_info", None)
-        words = with_info(str(wav), settings, workdir)[0] if with_info else svc.transcriber.transcribe(
-            str(wav), settings, workdir)
+        words = hear(svc, str(wav), settings, workdir)[0]
     except Exception as e:                     # an engine that fails: the rest works without words
         log(f"Warning: the voice could not be transcribed ({e}); breaths and music follow the voice's level only")
         return []
     if not words:
         log("Warning: no words were transcribed; breaths and music follow the voice's level only")
-    return list(words or [])
-
-
-def _sentences(cfg: dict, words: list[dict], script: str | None) -> tuple[list[dict], dict, str]:
-    """(sentences in voice seconds, arc marks, where they came from) for compose.arc_sections."""
-    if script is None:
-        return at.transcript_sentences(words), {}, "transcript"
-    from ..domain import script_align
-
-    written = at.script_sentences(script, split_sentences)
-    matches = script_align.align(written, script_align.transcript([{"words": words}]), cfg) if words else []
-    found = at.aligned_sentences(written, matches)
-    marks = dc.arc_marks(script, split_sentences)
-    log(f"Music: {len(found)} of {len(written)} script sentences found in the voice, {len(marks)} arc headings")
-    return found, marks, "script"
+    return words
 
 
 def _check(svc: Services, o: dict, cfg: dict, total: float) -> dict:
@@ -146,28 +104,18 @@ def _check(svc: Services, o: dict, cfg: dict, total: float) -> dict:
     for key, flag in LEVEL_FLAGS.items():
         if o[key] is not None and mode == "none":
             raise UserError(f"{flag} only goes with --music (compose or a file)")
-    if o["sections"] and o["script"]:
-        raise UserError("--sections and --script both say where the music changes: pass only one of them")
+    arc = arc_inputs(svc, o["script"], o["sections"], o["accents"], total)
     p = {"mode": mode, "music_file": music_file,
          "bpm": in_range(o["bpm"], *BPM_RANGE, "--bpm", "a tempo in BPM"),
          "loudness": in_range(o["loudness"], *LOUDNESS_RANGE, "--loudness", "an integrated loudness in LUFS"),
          "levels": {k: v for k, flag in LEVEL_FLAGS.items()
                     if (v := in_range(o[k], *LEVEL_RANGE, flag, "a number of dB")) is not None},
-         "sections": None, "events": [], "script": None, "preset": (None, None)}
+         "arc": arc, "events": [], "preset": (None, None)}
     if p["loudness"] is None:
         p["loudness"] = float(cfg["audio"]["loudness"])
-    if o["sections"]:
-        p["sections"] = at.parse_sections(load_json(svc, o["sections"], "--sections", at.SECTIONS_HINT), total,
-                                          Path(o["sections"]).name)
     if o["sfx"]:
         p["events"] = at.parse_effects(load_json(svc, o["sfx"], "--sfx", at.EFFECTS_HINT), total,
                                        float((cfg.get("sfx") or {}).get("volume_db", -12)), Path(o["sfx"]).name)
-    p["accents"] = (sorted(float(x) for x in o["accents"]) if isinstance(o["accents"], (list, tuple))
-                    else at.parse_accents(o["accents"], total))
-    if o["script"]:
-        p["script"] = svc.projects.read_text(Path(o["script"]).expanduser())
-        if p["script"] is None:
-            raise UserError(f"--script: {o['script']} does not exist or is not a UTF-8 text file")
     if mode == "compose":
         p["preset"] = preset_for(svc, cfg, o["preset"])
     if mode == "file":
@@ -188,27 +136,16 @@ def _compose(svc: Services, cfg: dict, p: dict, words: list[dict], offset: float
     name, preset = p["preset"]
     c = dc.settings(cfg["music"])
     seed = dc.seed_of(seed_value if seed_value is not None else c.get("seed"), fallback_seed)
-    if p["sections"] is not None:
-        secs, context = p["sections"], {"sections": "file"}
-    else:
-        found, marks, source = _sentences(cfg, words, p["script"])
-        placed = at.shifted(found, offset, total)
-        secs = dc.arc_sections(total, placed, [], marks, [], silences=bool(c.get("silences", True)))
-        context = {"sections": source, "sentences": len(placed), "marks": len(marks)}
-    try:
-        score = dc.compose(preset, seed, secs, total, p["bpm"] or c.get("bpm"), name, p["accents"])
-    except ValueError as e:
-        raise UserError(str(e)) from e
+    secs, context = arc_for(p["arc"], total, bool(c.get("silences", True)), words, cfg, offset)
     track = out.with_name(out.stem + MUSIC_TRACK)
-    audio = svc.synth.render(score, track, synth_settings(preset, c))
-    proof = track.with_name(track.stem + ORIGIN_SUFFIX)
-    svc.projects.write_json(proof, dc.origin(score, __version__, audio, preset, cfg.get("language", "en"), context))
+    score, _ = write_track(svc, cfg, name, preset, seed, secs, total, p["arc"]["accents"],
+                           p["bpm"] or c.get("bpm"), track, context)
     for line in dc.section_lines(score):
         log(line)
-    return track, {"file": track.name, "origin": proof.name, "preset": score["preset"], "seed": score["seed"],
-                   "bpm": score["bpm"], "key": f"{score['key']} {score['mode']}",
+    return track, {"file": track.name, "origin": track.stem + ORIGIN_SUFFIX, "preset": score["preset"],
+                   "seed": score["seed"], "bpm": score["bpm"], "key": f"{score['key']} {score['mode']}",
                    "sections": [[s["kind"], s["start"], s["end"]] for s in score["sections"]],
-                   "accents": p["accents"], "beats": score["beats"], "downbeats": score["downbeats"],
+                   "accents": p["arc"]["accents"], "beats": score["beats"], "downbeats": score["downbeats"],
                    "gates": score["gates"]}
 
 
@@ -232,6 +169,8 @@ def build_audio(svc: Services, video, voice, options: dict | None = None) -> dic
         raise UserError("build_audio needs a work folder (options['workdir'])")
     work = Path(o["workdir"])
     p = _check(svc, o, cfg, total)
+    listen = transcription_settings(svc, None, None, voinfo.get("duration"),
+                                    {k: o[k] for k in ("context", "replace", "vad_pad_ms")}, cfg.get("transcription"))
     presence = bool(a.get("voice_presence")) if o["voice_presence"] is None else bool(o["voice_presence"])
     if vinfo.get("has_audio"):
         log(f"Note: the sound of {video.name} is replaced by the new audio")
@@ -248,7 +187,7 @@ def build_audio(svc: Services, video, voice, options: dict | None = None) -> dic
             + (" with presence" if presence else "") + "…")
         svc.encoder.clean_voice(voinfo, clean, float(a.get("clean_mix", 1.0)), int(a.get("highpass", 80) or 0),
                                 {"presence": True} if presence else None)
-        words = _transcribe(svc, clean, voinfo.get("duration"), whisper_dir)
+        words = _transcribe(svc, clean, listen, whisper_dir)
         breath = vl.breath_settings(a.get("breaths") or True)
         spans = (vl.polish_settings({"breaths": breath}, words) or {}).get("words") or []
         breaths = svc.encoder.lower_breaths(clean, lowered, breath, spans)

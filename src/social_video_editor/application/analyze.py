@@ -1,7 +1,9 @@
 """Use case: prepare every source (probe, proxy, 16 kHz wav) and analyze it (cached in the project).
 
 Analysis of a source (cache/<id>_analysis.json): samples (brightness, sharpness, motion, color),
-scenes, audio levels and peaks, Whisper words and speech segments.
+scenes, audio levels and peaks, Whisper words and speech segments. The words follow the settings: another
+transcription.context or vad_pad_ms transcribes a cached source again (only that), and other
+transcription.replace pairs are made again on the words as they were heard.
 
 Sources are prepared and analyzed side by side (analysis.jobs; auto = render.jobs / $SVE_JOBS): every
 source's result and cache files are the same as one at a time, only sooner. Whisper still runs one
@@ -20,6 +22,7 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
+from ..domain import heard_words as hw
 from ..domain.config import resolve_jobs
 from ..domain.models import Project
 from ..domain.selection import voice_segments
@@ -95,6 +98,14 @@ def wav_path(cache: Path, info: dict) -> Path:
     return cache / f"{info['id']}_16k.wav"
 
 
+def _save_media(svc: Services, cache: Path, info: dict) -> None:
+    """Saves a media info unless the cache already has it, so reading a finished project writes nothing in it.
+    The paths of the light copies are worked out every time: a project that was moved is not a change."""
+    known = lambda d: {k: v for k, v in (d or {}).items() if k not in ("proxy", "wav")}
+    if known(svc.cache.load(cache, "media", info["id"])) != known(info):
+        svc.cache.save(cache, "media", info["id"], info)
+
+
 def prepare_source(svc: Services, source: dict, cache: Path, cfg: dict, info: dict | None = None) -> dict:
     """Media info + light copies (proxy video, 16 kHz wav) of one source (only media info for a photo).
     `info`: its media info when already read (media_info)."""
@@ -103,7 +114,7 @@ def prepare_source(svc: Services, source: dict, cache: Path, cfg: dict, info: di
     if is_photo(info):
         if info.get("proxy", "") is not None or info.get("wav", "") is not None:
             info["proxy"] = info["wav"] = None
-            svc.cache.save(cache, "media", fid, info)
+            _save_media(svc, cache, info)
         return info
     proxy = cache / f"{fid}_proxy.mp4"
     if not svc.cache.has(proxy):
@@ -113,7 +124,7 @@ def prepare_source(svc: Services, source: dict, cache: Path, cfg: dict, info: di
     if info["has_audio"] and not svc.cache.has(wav):
         svc.encoder.extract_wav(info, wav)
     info["wav"] = str(wav) if info["has_audio"] else None
-    svc.cache.save(cache, "media", fid, info)
+    _save_media(svc, cache, info)
     return info
 
 
@@ -128,7 +139,7 @@ def transcription_settings(cfg: dict, previous: dict | None = None, duration: fl
     before keeps the engine that transcribed it (an analysis cached before engines were recorded =
     faster-whisper): re-analyzing a finished project never swaps the engine its words came from.
     `duration`: the source's length (seconds), passed on for the transcription's time limit."""
-    t = dict(cfg.get("transcription") or {})
+    t = hw.checked(cfg.get("transcription"))
     if isinstance(previous, dict) and str(t.get("engine") or "").strip().lower() == "auto":
         t["engine"] = (previous.get("transcription") or {}).get("engine") or DEFAULT_ENGINE
     if duration:
@@ -150,6 +161,60 @@ def transcribe(svc: Services, wav: str, settings: dict, cache: Path, name: str =
     return words, used
 
 
+def heard_otherwise(info: dict, cached: dict | None, cfg: dict) -> bool:
+    """Whether a cached analysis was transcribed with another context or vad_pad_ms than the ones in cfg.
+    A cache that does not say (made before this was recorded) is taken to have today's context, and the voice
+    filter's default, the only one there was."""
+    if cached is None or is_photo(info) or not info.get("has_audio"):
+        return False
+    now = hw.asked_with(cfg.get("transcription"))
+    return (cached.get("heard_with") or {"context": now["context"], "vad_pad_ms": None}) != now
+
+
+def _set_words(data: dict, heard: list[dict], cfg: dict) -> None:
+    """Stores the words of an analysis with transcription.replace made, and what follows from them. The
+    words as they were heard are kept next to them, so other replacements need no new transcription."""
+    pairs = hw.replacements(cfg.get("transcription"))
+    data["words"] = hw.apply(heard, pairs)
+    for key, value in (("replace", pairs), ("words_heard", heard)):
+        if pairs:
+            data[key] = value
+        else:
+            data.pop(key, None)
+    segs = voice_segments(data["words"])
+    data["voice"] = {"segments": segs,
+                     "ratio": round(sum(b - a for a, b in segs) / max(data["duration"], 1e-3), 3)}
+
+
+def _refresh_words(svc: Services, info: dict, cache: Path, cfg: dict, cached: dict, words: Future | None) -> bool:
+    """Brings the words of a cached analysis up to date with the transcription settings: transcribes again
+    when what Whisper is told changed, makes the replacements again when only they did. Returns whether the
+    analysis changed. A new transcription that brings nothing keeps the words there were."""
+    changed = False
+    name = Path(info["path"]).name
+    heard = cached.get("words_heard", cached.get("words") or [])
+    if heard_otherwise(info, cached, cfg):
+        log(f"{name}: transcription.context or vad_pad_ms changed; transcribing again")
+        new, used = (words.result() if words is not None else
+                     transcribe(svc, info["wav"], transcription_settings(cfg, cached, info.get("duration")), cache, name))
+        if heard and not new:
+            log(f"Warning: {name}: the new transcription has no words; keeping the previous one")
+        else:
+            heard, changed = new, True
+            cached["heard_with"] = hw.asked_with(cfg.get("transcription"))
+            if used:
+                cached["transcription"] = used
+    elif "heard_with" not in cached and info.get("has_audio"):
+        changed = not svc.cache.is_legacy(cache, "analysis", info["id"])      # an old cache is not saved just for this
+        if hw.context(cfg.get("transcription")):
+            log(f"{name}: its saved transcription does not say which transcription.context it was made with; the saved "
+                "words are kept (sve analyze <project> --force transcribes it again)")
+    if changed or hw.replacements(cfg.get("transcription")) != (cached.get("replace") or {}):
+        _set_words(cached, heard, cfg)
+        changed = True
+    return changed
+
+
 def analyze_source(svc: Services, info: dict, cache: Path, cfg: dict, force: bool = False,
                    words: Future | None = None) -> dict:
     """`words`: the source's transcription already started elsewhere (prepare_sources' pipeline)."""
@@ -157,7 +222,12 @@ def analyze_source(svc: Services, info: dict, cache: Path, cfg: dict, force: boo
         return photo_analysis(info)
     cached = svc.cache.load(cache, "analysis", info["id"])
     if not force and cached is not None:
+        changed = _refresh_words(svc, info, cache, cfg, cached, words)
         if "face" not in cached and _add_face(svc, info, cached, cfg):      # analyzed before framing.face was on
+            changed = True
+        if changed:
+            if info.get("has_audio"):
+                cached.setdefault("heard_with", hw.asked_with(cfg.get("transcription")))
             svc.cache.save(cache, "analysis", info["id"], cached)
         return cached
     a = cfg.get("analysis", {})
@@ -170,16 +240,15 @@ def analyze_source(svc: Services, info: dict, cache: Path, cfg: dict, force: boo
     if info.get("wav"):
         log(f"  audio ({name})…")
         data["audio"] = svc.audio.levels(info["wav"])
-        data["words"], used = (words.result() if words is not None else
-                               transcribe(svc, info["wav"], transcription_settings(cfg, cached, info.get("duration")),
-                                          cache, name))
+        heard, used = (words.result() if words is not None else
+                       transcribe(svc, info["wav"], transcription_settings(cfg, cached, info.get("duration")),
+                                  cache, name))
         if used:
             data["transcription"] = used
+        data["heard_with"] = hw.asked_with(cfg.get("transcription"))
     else:
-        data["audio"], data["words"] = None, []
-    segs = voice_segments(data["words"])
-    data["voice"] = {"segments": segs,
-                     "ratio": round(sum(b - a_ for a_, b in segs) / max(info["duration"], 1e-3), 3)}
+        data["audio"], heard = None, []
+    _set_words(data, heard, cfg)
     _add_face(svc, info, data, cfg)
     svc.cache.save(cache, "analysis", info["id"], data)
     log(f"  done ({name}): {len(data['scenes'])} scenes, {len(data['words'])} words, "
@@ -238,6 +307,7 @@ def prepare_sources(svc: Services, project: Project, cfg: dict | None = None,
     cfg = cfg or project.cfg
     sources = expand_sources(svc, project.sources)
     jobs = analysis_jobs(svc, cfg)
+    hw.checked(cfg.get("transcription"))        # a mistake in the settings is said before any work
     if jobs <= 1 or len(sources) <= 1:          # one after another (analysis.jobs: 1)
         infos = [prepare_source(svc, s, project.cache, cfg) for s in sources]
         _count_photos(infos)
@@ -264,7 +334,8 @@ def _pipeline(svc: Services, sources: list[dict], cache: Path, cfg: dict, force:
     def early_wav(info: dict) -> dict | None:
         """The cached analysis (None: none) of a source that needs a transcription; its wav extracted."""
         cached = svc.cache.load(cache, "analysis", info["id"])
-        if is_photo(info) or not info.get("has_audio") or (cached is not None and not force):
+        if is_photo(info) or not info.get("has_audio") or (
+                cached is not None and not force and not heard_otherwise(info, cached, cfg)):
             return None
         wav = wav_path(cache, info)
         if not svc.cache.has(wav):

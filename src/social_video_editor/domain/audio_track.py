@@ -17,6 +17,8 @@ SECTIONS_HINT = 'a list like [{"kind": "intro", "start": 0, "end": 6}, {"kind": 
 EFFECTS_HINT = 'a list like [["whoosh", 1.2, -11], ["pop", 4.0]] (name, second, optional gain in dB)'
 SENTENCE_END = ".?!…"
 CLOSING = "\"'»”’)]"
+LETTERS_PER_SECOND = 14.0   # speaking pace (about 160 words a minute)
+BREATH_LETTERS = 5          # the pause after a sentence, in letters
 SENTENCE_GAP = 1.2          # a pause this long ends a sentence even without a full stop
 
 
@@ -26,7 +28,8 @@ def _number(value) -> float | None:
     return float(value)
 
 
-def parse_sections(data, total: float, where: str = "the sections file") -> list[dict]:
+def parse_sections(data, total: float, where: str = "the sections file",
+                   of: str = "the video") -> list[dict]:
     """[{"kind", "start", "end"}] → music sections covering [0, total] in time order. Kinds:
     domain.compose.KINDS (intro, verse, chorus, break, outro, silence). Gaps between sections (and before
     the first / after the last) become silence; sections past the end of the video are dropped and the
@@ -55,7 +58,7 @@ def parse_sections(data, total: float, where: str = "the sections file") -> list
                             "a section must start where the previous one ends or later")
     items = [(a, min(b, total), k) for a, b, k in items if a < total - 1e-3]
     if not items:
-        raise UserError(f"{where}: every section starts after the end of the video ({total:.1f} s)")
+        raise UserError(f"{where}: every section starts after the end of {of} ({total:.1f} s)")
     out: list[dict] = []
     pos = 0.0
     for a, b, k in items:
@@ -93,8 +96,8 @@ def parse_effects(data, total: float, default_gain_db: float = -12.0,
     return events
 
 
-def parse_accents(text: str | None, total: float) -> list[float]:
-    """"7.2,24.3" → [7.2, 24.3] (seconds inside the video, sorted); UserError for anything else."""
+def parse_accents(text: str | None, total: float, of: str = "the video") -> list[float]:
+    """"7.2,24.3" → [7.2, 24.3] (seconds inside `of`, sorted); UserError for anything else."""
     if not text or not str(text).strip():
         return []
     out = []
@@ -107,7 +110,7 @@ def parse_accents(text: str | None, total: float) -> list[float]:
         except ValueError:
             raise UserError(f"--accents: {part!r} is not a second; write them like 7.2,24.3") from None
         if not 0 <= t < float(total):
-            raise UserError(f"--accents: {t:g} s is outside the video (0 to {float(total):.1f} s)")
+            raise UserError(f"--accents: {t:g} s is outside {of} (0 to {float(total):.1f} s)")
         out.append(round(t, 4))
     return sorted(out)
 
@@ -121,6 +124,26 @@ def script_sentences(text: str, split: Callable[[str], list[str]]) -> list[str]:
         if not line or line.startswith("#") or (line.startswith("[") and line.endswith("]")):
             continue
         out.extend(split(line))
+    return out
+
+
+def _spoken_letters(text: str) -> float:
+    """How long a sentence takes to say, in letters: its letters and digits plus a short breath after it."""
+    return sum(c.isalnum() for c in text) + BREATH_LETTERS
+
+
+def reading_seconds(sentences: list[str]) -> float:
+    """The time it takes to read the sentences aloud (an estimate)."""
+    return round(sum(map(_spoken_letters, sentences)) / LETTERS_PER_SECOND, 1)
+
+
+def spread_sentences(sentences: list[str], total: float) -> list[dict]:
+    """A script with no voice yet: its sentences one after another over `total` seconds, each as long as its
+    text asks for → [{"n", "start", "end", "text"}]."""
+    whole, done, out = sum(map(_spoken_letters, sentences)), 0.0, []
+    for n, text in enumerate(sentences):
+        start, done = float(total) * done / whole, done + _spoken_letters(text)
+        out.append({"n": n, "start": round(start, 4), "end": round(float(total) * done / whole, 4), "text": text})
     return out
 
 

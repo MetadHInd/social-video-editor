@@ -76,6 +76,10 @@ class VideoEncoder(Protocol):
     def extract_frame(self, video: Path, out_png: Path, at: float | None = None) -> Path:
         """One frame of a segment (at=None → the last frame)."""
 
+    def frame_reader(self, video: str | Path):
+        """A function t → the RGB frame on screen at second t (None: cannot be decoded), exact with a variable
+        frame rate too; its `length` is how long the picture lasts (0 without frames)."""
+
     def cut_clip(self, src: Path, start: float, end: float, out: Path) -> Path:
         """The piece [start, end] (seconds) of a video as its own .mp4 file, picture only → its path."""
 
@@ -159,6 +163,9 @@ class ImageComposer(Protocol):
 
     def contact_sheets(self, info: dict, analysis: dict, frames_at, out_dir: Path, start: float = 0,
                        end: float | None = None, every: float | None = None) -> list[Path]: ...
+
+    def frame_sheets(self, times: list[float], read_frame, out_dir: Path, name: str) -> list[Path]:
+        """Grids of a video's frames (read_frame: second → RGB frame or None), the second written on each."""
 
     def photo_sheets(self, photos: list[dict], out_dir: Path, name: str = "photos") -> list[Path]:
         """Grids of still photos (media infos with "path", optional "taken" and "index") → JPEG sheets."""
@@ -270,6 +277,9 @@ class CacheStore(Protocol):
 
     def load(self, cache_dir: Path, kind: str, key: str, newer_than: Path | None = None) -> dict | list | None: ...
     def save(self, cache_dir: Path, kind: str, key: str, data) -> Path: ...
+
+    def is_legacy(self, cache_dir: Path, kind: str, key: str) -> bool:
+        """Whether load() would read a file of the old Spanish format (there is no current one)."""
 
     def file(self, cache_dir: Path, name: str) -> Path:
         """Path of a cache file (e.g. "segments/<hash>.mkv"); its parent folder is created."""

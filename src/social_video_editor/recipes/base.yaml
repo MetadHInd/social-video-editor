@@ -111,7 +111,11 @@ analysis:
 transcription:
   model: small           # tiny | base | small | medium | large-v3 (bigger = more accurate and slower)
   language: null         # null = same as `language`
-  context: ""            # words that help Whisper (brands, names)
+  context: ""            # words that help Whisper (brands, names): text or a list
+  replace: {}            # what is heard → what to write, e.g. {"acmi flow": AcmeFlow}: whole words, any case or
+                         # accents, one or several words on either side; subtitles, .srt and script matching
+  vad_pad_ms: null       # ms of sound kept around speech (0-3000; null = 400); try other values, also 0, when a
+                         # first or last word is lost
   min_probability: 0.35
   engine: faster-whisper # who runs Whisper: faster-whisper (CPU) | mlx (Apple GPU, extra [apple]) | auto (mlx
                          # when installed on Apple Silicon); same words contract; a failing engine falls back to

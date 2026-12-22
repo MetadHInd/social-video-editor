@@ -3,6 +3,7 @@
   sve new <name> --recipe unboxing --sources a.mov b.mov
   sve analyze <project> [--force]
   sve thumbs  <project> [--source 0 --start 60 --end 90 --every 1]
+  sve thumbs  --video FILE [--at 1,2.5,4 | --every 2 [--start S] [--end S]] [--out DIR]   (no project: frames of any video)
   sve plan    <project> [--force]
   sve render  <project> [--draft] [--profile youtube|landscape|horizontal] [--no-music]
   sve render  <project> --short NAME | --shorts   (a short of the script: [short NAME] … [/short]; vertical)
@@ -12,6 +13,7 @@
   sve recipes
   sve music "artist song"                  (downloads to music/ with yt-dlp and analyzes the beat)
   sve music --compose [--preset P] [--seconds N] [--seed S] [--out FILE] [--pack NAME] [--project P]
+            [--script script.md | --sections sections.json] [--accents 7.2,24.3]
                                            (an original track composed by the engine + its proof of origin)
   sve check   <project> [--version v3] [--platform P] [--out DIR]   (automatic review → vN/check.json + listen/)
   sve check   --video X.mp4 [--summary X.summary.json] [--texts boxes.json] [--score score.json] [--stems DIR]
@@ -25,11 +27,12 @@
   sve make    <project> [--final] [--force] [--short NAME | --shorts]   (everything: plan if missing,
               footage, render, review and its remedies — every recipe)
   sve transcribe <audio|video> [--model small] [--language es] [--out words.json] [--srt]
+            [--context "names"] [--replace HEARD=WRITTEN]… [--vad-pad-ms MS]
                                            (no project: words with times → <stem>_words.json [+ <stem>.srt])
   sve audio <video> --voice <audio> [--offset 0] [--music compose|FILE|none] [--preset P] [--bpm N] [--seed S]
             [--script script.md | --sections sections.json] [--accents 7.2,24.3] [--sfx effects.json]
             [--voice-presence] [--loudness -14] [--music-under-voice-db 10] [--music-under-pause-db 4]
-            [--music-intro-db 4] [--recipe NAME] [--out FILE]
+            [--music-intro-db 4] [--recipe NAME] [--out FILE] [--context … --replace … --vad-pad-ms …]
                                            (no project: the whole audio of a finished video — clean voice, music
                                            measured against it, effects, mastered → <stem>_audio.mp4 + .summary.json)
   sve doctor                               (checks FFmpeg, fonts, models and optional parts)
@@ -38,7 +41,7 @@ Spanish aliases are accepted: nuevo, analizar, vistazo, planear, montar, ver, in
 productos, mejorar, grafico, tomas, hacer, transcribir and --borrador, --perfil, --sin-musica, --forzar, --receta,
 --fuentes, --fuente, --desde, --hasta, --cada, --simular, --sin-usar, --si, --completo, --corto, --cortos, --modelo,
 --idioma, --voz, --desfase, --musica, --estilo, --semilla, --guion, --secciones, --acentos, --efectos, --voz-presencia,
---volumen, --musica-bajo-voz, --musica-bajo-pausa, --musica-intro,
+--volumen, --musica-bajo-voz, --musica-bajo-pausa, --musica-intro, --contexto, --reemplazar, --margen-voz-ms, --en,
 --resumen, --textos, --partitura, --pistas, --plataforma (and the values ninguna, componer of --musica).
 """
 from __future__ import annotations
@@ -81,6 +84,22 @@ def cmd_analyze(svc, a):
 
 
 def cmd_thumbs(svc, a):
+    from .domain.models import UserError
+
+    if getattr(a, "video", None):
+        from .adapters.files.workspace import workspace
+        from .application.thumbs import video_sheets
+
+        if a.project or a.source is not None:
+            raise UserError("--video looks at one file: use it without a project and without --source")
+        out = Path(a.out).expanduser() if a.out else workspace() / "cache" / "thumbs"
+        for path in video_sheets(svc, a.video, out, a.at, a.every, a.start, a.end):
+            print(path)
+        return
+    if not a.project:
+        raise UserError("Say what to look at: sve thumbs <project>, or sve thumbs --video FILE")
+    if getattr(a, "at", None) is not None or getattr(a, "out", None):
+        raise UserError("--at and --out only go with --video (for a project: --source, --start, --end, --every)")
     for path in contact_sheets(svc, _project(svc, a.project), a.source, a.start, a.end, a.every):
         print(path)
 
@@ -128,6 +147,8 @@ def cmd_music(svc, a):
     if a.compose:
         cmd_compose(svc, a)
         return
+    if a.script or a.sections or a.accents:
+        raise UserError("--script, --sections and --accents only go with --compose (the engine composes to them)")
     if not a.query:
         raise UserError('Say what to download (sve music "artist song"), or compose a track: sve music --compose')
     path, am = download_music(svc, a.query)
@@ -140,8 +161,13 @@ def cmd_compose(svc, a):
     """sve music --compose: a standalone track, or (--project) the one composed for a project's plan."""
     from .application import music as am
     from .domain import compose as dc
+    from .domain.models import UserError
 
+    given = [flag for flag, v in (("--script", a.script), ("--sections", a.sections), ("--accents", a.accents)) if v]
     if a.project:
+        if given:
+            raise UserError(f"{given[0]} is for a track without a project: with --project the music already follows "
+                            "the plan's sentences, its script's headings and its graphics")
         from .domain.timeline import compute_timeline
 
         project = _project(svc, a.project)
@@ -161,9 +187,16 @@ def cmd_compose(svc, a):
     if a.pack:
         cfg = {**cfg, "graphics": {**(cfg.get("graphics") or {}), "pack": a.pack}}
     name, preset = am.preset_for(svc, cfg, a.preset)
-    seconds = float(a.seconds or 60)
-    out = Path(a.out) if a.out else svc.projects.music_dir() / "composed" / f"{name}_{a.seed or 'auto'}_{seconds:g}s.flac"
-    path, proof = am.compose_track(svc, out, seconds, name, a.seed, a.bpm, cfg)
+    bpm = am.in_range(a.bpm, *am.BPM_RANGE, "--bpm", "a tempo in BPM")
+    seconds = am.track_seconds(svc, a.seconds, a.script, a.sections)
+    arc = am.arc_inputs(svc, a.script, a.sections, a.accents, seconds, "the track")
+    tag = f"_{dc.cache_key(arc, 0, arc['sections'] or [], seconds, None, arc['accents'])[:8]}" if given else ""
+    out = Path(a.out) if a.out else (svc.projects.music_dir() / "composed"
+                                     / f"{name}_{a.seed or 'auto'}_{seconds:g}s{tag}.flac")
+    path, proof = am.compose_track(svc, out, seconds, name, a.seed, bpm, cfg, arc)
+    if a.script:
+        print(f"Script: no voice to follow, so its sentences are spread over {seconds:g} s; once it is recorded, "
+              "sve audio … --music compose --script follows the real times")
     print("\n".join(dc.section_lines(proof["score"])))
     print(f"Track: {path} — {proof['audio']['lufs']} LUFS, peak {proof['audio']['peak_db']} dBFS")
     print(f"Proof of origin: {path.with_name(path.stem + am.ORIGIN_SUFFIX)}")
@@ -257,12 +290,28 @@ def cmd_make(svc, a):
                                     shorts=a.short, all_shorts=a.shorts))))
 
 
+def _listen_flags(s):
+    """--context, --replace and --vad-pad-ms (transcription settings for one run)."""
+    s.add_argument("--context", "--contexto", help="names and words to expect in the voice, e.g. \"AcmeFlow, Zentrixa\"")
+    s.add_argument("--replace", "--reemplazar", action="append", metavar="HEARD=WRITTEN",
+                   help="write WRITTEN wherever HEARD was transcribed (whole words, any case or accents); repeatable")
+    s.add_argument("--vad-pad-ms", "--margen-voz-ms", type=float, dest="vad_pad_ms",
+                   help="ms of sound kept around speech, 0-3000 (default 400); try other values, also 0, "
+                   "when a first or last word is lost")
+
+
+def _listen(a) -> dict:
+    from .domain.heard_words import parse_pairs
+
+    return {"context": a.context, "replace": parse_pairs(a.replace) or None, "vad_pad_ms": a.vad_pad_ms}
+
+
 def cmd_transcribe(svc, a):
     from .adapters.files.workspace import workspace
     from .application.transcribe import transcribe_file, transcribe_lines
 
     result = transcribe_file(svc, a.file, workspace() / "cache" / "transcribe", model=a.model,
-                             language=a.language, out=a.out, srt=a.srt)
+                             language=a.language, out=a.out, srt=a.srt, over=_listen(a))
     print("\n".join(transcribe_lines(result)))
 
 
@@ -277,7 +326,7 @@ def cmd_audio(svc, a):
         "offset": a.offset, "music": music, "preset": a.preset, "bpm": a.bpm, "seed": a.seed, "script": a.script,
         "sections": a.sections, "accents": a.accents, "sfx": a.sfx, "voice_presence": a.voice_presence or None,
         "loudness": a.loudness, "out": a.out, "recipe": a.recipe, "under_voice_db": a.music_under_voice_db,
-        "under_pause_db": a.music_under_pause_db, "intro_db": a.music_intro_db,
+        "under_pause_db": a.music_under_pause_db, "intro_db": a.music_intro_db, **_listen(a),
         "workdir": workspace() / "cache" / "audio"})
     print("\n".join(result["lines"]))
 
@@ -306,8 +355,11 @@ def parser() -> argparse.ArgumentParser:
         s.add_argument("project")
         s.add_argument("--force", "--forzar", action="store_true")
         s.set_defaults(f=fn)
-    s = sub.add_parser("thumbs", aliases=["vistazo"], help="contact sheets + transcript")
-    s.add_argument("project")
+    s = sub.add_parser("thumbs", aliases=["vistazo"], help="contact sheets + transcript, or the frames of any video")
+    s.add_argument("project", nargs="?")
+    s.add_argument("--video", help="look at this video file instead of a project (the second is written on each frame)")
+    s.add_argument("--at", "--en", help="with --video: the exact seconds, e.g. 1,2.5,4")
+    s.add_argument("--out", "--salida", help="with --video: folder for the sheets (default: cache/thumbs)")
     s.add_argument("--source", "--fuente", type=int)
     s.add_argument("--start", "--desde", type=float)
     s.add_argument("--end", "--hasta", type=float)
@@ -339,11 +391,16 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--compose", "--componer", action="store_true",
                    help="compose an original instrumental track (no samples; a proof of origin next to it)")
     s.add_argument("--preset", "--estilo", help="style: upbeat, calm, tense, warm, trap (or a pack's)")
-    s.add_argument("--seconds", "--segundos", type=float, help="length of a standalone track (default 60)")
+    s.add_argument("--seconds", "--segundos", type=float, help="length of a standalone track (default: the sections' or the script's, else 60)")
     s.add_argument("--seed", "--semilla", type=int, help="same seed + preset + length = the same track")
     s.add_argument("--bpm", type=float, help="tempo (default: the preset's)")
     s.add_argument("--out", "--salida", help="file to write (.flac, .wav, .m4a, .mp3; default music/composed/)")
     s.add_argument("--pack", "--paquete", help="use this pack's music presets (packs/<name>/pack.yaml music:)")
+    s.add_argument("--script", "--guion", help="with --compose: a script whose arc headings (# Conflict, # Question…) "
+                   "shape the music; its sentences are spread over the track")
+    s.add_argument("--sections", "--secciones", help='with --compose: JSON [{"kind": "intro", "start": 0, "end": 6}, …]; '
+                   "kinds: intro, verse, chorus, break, silence, outro")
+    s.add_argument("--accents", "--acentos", help="with --compose: seconds for a soft cymbal + low thump (e.g. 7.2,24.3)")
     s.add_argument("--project", "--proyecto", help="compose for this project's plan (its sentences and graphics)")
     s.set_defaults(f=cmd_music)
     s = sub.add_parser("check", aliases=["verificar"], help="automatic review of a render or any video (check.json + listen/)")
@@ -403,6 +460,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--language", "--idioma", help="language spoken (es, en…; default: the base recipe's)")
     s.add_argument("--out", "--salida", help="words file to write (default: <stem>_words.json next to the file)")
     s.add_argument("--srt", action="store_true", help="also write subtitles (.srt) next to the words file")
+    _listen_flags(s)
     s.set_defaults(f=cmd_transcribe)
     s = sub.add_parser("audio", help="the whole audio of a finished video from a voice recording (no project)")
     s.add_argument("video", help="the finished video (its picture is copied as it is; its own sound is replaced)")
@@ -433,6 +491,7 @@ def parser() -> argparse.ArgumentParser:
                    help="before the first word, this many dB louder than in pauses (music.intro_db, 4)")
     s.add_argument("--recipe", "--receta", help="take the settings (audio, music, sfx) from this recipe instead of base")
     s.add_argument("--out", "--salida", help="video to write (default: <video stem>_audio.mp4 next to the video)")
+    _listen_flags(s)
     s.set_defaults(f=cmd_audio)
     sub.add_parser("doctor", help="check FFmpeg, fonts, models and optional parts").set_defaults(f=cmd_doctor)
     return ap

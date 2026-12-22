@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `transcription.replace` (`{"acmi flow": AcmeFlow}`) corrects misheard names wherever the words are used: subtitles,
+  `.srt`, script matching. Whole words, any case or accents, one or several on either side. Changing it needs no new
+  transcription; the later layer (recipe, project, `--replace`) wins.
+- `transcription.vad_pad_ms` changes how much sound is kept around speech; try other values, also 0, when a first or
+  last word is lost.
+- `sve transcribe` and `sve audio`: `--context`, `--replace HEARD=WRITTEN` (repeatable), `--vad-pad-ms`.
+- `sve music --compose --script FILE | --sections FILE` and `--accents`: a standalone track along a script's arc
+  headings or a list of sections (script times are estimated).
+- `sve thumbs --video FILE --at 1,2.5,4 | --every 2`: sheets of any video's frames, with the second on each; exact with a
+  variable frame rate.
 - `sve check --video X.mp4 [--summary] [--texts] [--score] [--stems] [--platform] [--out]`: the checks of a render on
   any finished video, without a project (reads what `sve audio` writes). The video is only read; the report goes to
   `X_check/`. Checks without data are listed in `metrics.skipped`.
@@ -42,6 +52,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- Changing `transcription.context` or `vad_pad_ms` transcribes cached sources again (only the words). Older caches keep
+  their words; the current context is recorded in them, except in old Spanish-format ones, which are not saved just for
+  that.
+- `transcription.context` also accepts a list of words.
+- `sve audio --recipe NAME` now also takes the recipe's `transcription` settings (before: always the base recipe's).
+- `sve music --compose` checks `--seconds` (2–3600) and `--bpm` (40–220).
 - `sve check`: over `duration.max` is a warning, no longer an error (`duration.strict: true` keeps the error).
 - `sve check` deletes only its own old snippets (`NN_<kind>.wav`), and says before the analysis when it cannot write its
   report.
@@ -65,6 +81,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - README demo: a third GIF, an explainer made from a script (`scripts/make_demo.py` builds a voice memo and a
   `script.md` whose cues become a title, an illustrated scene, bars, a list, a versus card and a number, with
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
+
+### Fixed
+- Composed music: a short last section crashed or made sections overlap.
+- JSON and YAML files are written atomically: an interrupted write keeps the previous file.
 
 ## [0.6.0] - 2026-11-16
 

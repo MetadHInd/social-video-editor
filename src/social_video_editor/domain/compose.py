@@ -509,7 +509,8 @@ def _tidy(out: list[dict], starts: list[float]) -> list[dict]:
         merged.append(s)
     if (len(merged) > 1 and merged[-1]["kind"] != "silence" and merged[-2]["kind"] != "silence"
             and merged[-1]["end"] - merged[-1]["start"] < MIN_SECTION):
-        merged[-2]["end"] = merged.pop()["end"]
+        last = merged.pop()
+        merged[-1]["end"] = last["end"]
     if merged and merged[-1]["kind"] == "silence":           # never end on a silence: it becomes the outro
         merged[-1]["kind"], merged[-1]["why"] = "outro", "the close"
     for i, s in enumerate(merged):

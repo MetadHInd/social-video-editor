@@ -494,3 +494,8 @@ def test_a_voice_note_is_transcribed_for_real(tmp_path, monkeypatch, capsys):
     assert all(a["start"] <= b["start"] for a, b in zip(words, words[1:]))
     assert "work" in " ".join(w["word"].lower() for w in words)
     assert_valid_srt((tmp_path / "voice_note.srt").read_text(encoding="utf-8"))
+    # the vocabulary, the wider voice filter and the replacements reach the real worker
+    cli.main(["transcribe", str(note), "--model", "small", "--language", "en", "--context", "A voice note.",
+              "--vad-pad-ms", "900", "--replace", "voice note=AcmeFlow", "--out", str(tmp_path / "again.json")])
+    again = [w["word"].strip(".,") for w in json.loads((tmp_path / "again.json").read_text(encoding="utf-8"))]
+    assert "AcmeFlow" in again and "voice" not in again

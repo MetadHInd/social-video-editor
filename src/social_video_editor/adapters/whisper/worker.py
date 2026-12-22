@@ -8,6 +8,12 @@ import sys
 from .decode import load_audio
 
 
+def vad_parameters(t: dict) -> dict | None:
+    """The voice detector's options for transcription.vad_pad_ms (None: its defaults)."""
+    pad = t.get("vad_pad_ms")
+    return None if pad is None else {"speech_pad_ms": int(pad)}
+
+
 def main() -> None:
     src, cfg_p, out_p = sys.argv[1:4]
     with open(cfg_p, encoding="utf-8") as f:
@@ -25,7 +31,7 @@ def main() -> None:
     model = WhisperModel(t.get("model", "small"), device="cpu", compute_type="int8")
     segments, _ = model.transcribe(
         audio, language=t.get("language", "es"), word_timestamps=True, vad_filter=True,
-        initial_prompt=t.get("context") or None, beam_size=5,
+        vad_parameters=vad_parameters(t), initial_prompt=t.get("context") or None, beam_size=5,
     )
     words = []
     for s in segments:
