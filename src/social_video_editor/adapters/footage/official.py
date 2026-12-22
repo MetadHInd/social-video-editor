@@ -60,11 +60,12 @@ def candidates(listing: dict, brand: dict, query: str) -> list[dict]:
 
 class OfficialChannelSource:
     name, kind = "official", OFFICIAL
+    max_bytes = 250 << 20
 
     def ready(self) -> str | None:
         return None if ytdlp_command() else INSTALL_HINT
 
-    def search(self, query: str, limit: int, orientation: str, language: str = "en", brand: dict | None = None) -> list[dict]:
+    def search(self, query: str, limit: int, orientation: str | None, language: str = "en", brand: dict | None = None) -> list[dict]:
         if not brand:
             return []
         text = _run(["--flat-playlist", "--playlist-end", str(max(1, int(limit))), "-J",
@@ -88,6 +89,8 @@ class OfficialChannelSource:
         args = ["--no-playlist", "--match-filter", f"channel_id={channel}",
                 "-f", PREVIEW_FORMAT if preview else PIECE_FORMAT,
                 "--print", "after_move:filepath", "-o", str(dest.with_suffix("")) + ".%(ext)s"]
+        if preview:
+            args += ["--max-filesize", str(self.max_bytes)]     # (a piece of a few seconds is always small)
         if piece and not preview:
             args += ["--download-sections", f"*{max(piece[0], 0):.2f}-{piece[1]:.2f}", "--force-keyframes-at-cuts"]
         lines = [x for x in _run([*args, candidate["url"]]).strip().splitlines() if x.strip()]

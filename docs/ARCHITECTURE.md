@@ -21,7 +21,7 @@ src/social_video_editor/
 ├── adapters/      implementations: ffmpeg/, opencv/, librosa/, whisper/, pillow/, files/, system/, ytdlp/, clip/, upscale/, skia/,
 │                  footage/
 ├── application/   use cases: analyze, plan (explainer), render (cutaways), thumbs, view, report, check, products,
-│                  music, enhance, graphic, broll, make, project, transcribe, audio_track (sve audio)
+│                  music, enhance, graphic, broll, broll_query (clips without a project), broll_unused, footage_use, make, project, transcribe, audio_track (sve audio)
 ├── container.py   composition root: wires every port to its adapter (build_services)
 ├── cli.py         argparse front end (`sve …`)
 ├── recipes/       packaged YAML recipes (base.yaml + one per video type)
@@ -202,6 +202,18 @@ check:  summary "cutaways" ──footage.issues──▶ third_party_too_long ·
   the notes (`support.py`), so notes go where the presenter is still alone.
 - A source that cannot answer raises `FootageError`; the use case notes it and tries the next source.
   Nothing is fetched at render time: a broll cutaway without a file is left out with a warning.
+- `application/broll_query.py` (`sve broll --query`) reuses the search, the ranking and the framing without a plan:
+  sources ──▶ sheet.jpg + candidates.json ──--pick──▶ the clips + credits.json + credits.txt. The license is
+  checked again before each download, and each record is written before its clip is
+  put in place (`publish_recorded`), and no file is replaced unless this command provably wrote it.
+- `application/footage_use.py` is the one rule of which clips a project uses (the `used` flag, and what `--clean`
+  may delete): when in doubt, a clip is in use. `--clean` also asks the plans of the rendered versions and the hash
+  in the record.
+- `credits.json` is always read again, changed and replaced in one go under `ProjectRepository.locked(folder)`
+  (`adapters/files/lock.py`: the system's own lock on the folder, freed when the process ends, killed or not), so two
+  runs at once lose no record. The lock is not held while something is searched or downloaded, and is never nested.
+- What `sve broll` prints is in the project's language (`domain/broll_text.py`): the notes in the results
+  stay in English and are translated when printed; a test requires a Spanish line for every one.
 - A file inside `<project>/footage/` is third-party footage and must have a record whose hash matches;
   any other `file` is the user's own clip.
 

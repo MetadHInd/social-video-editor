@@ -35,7 +35,7 @@ def test_busy_explainer_says_what_to_do_and_collapses_the_rest(workspace, capsys
     assert todo.count("→ record it again") == 1                    # the same options are not repeated
     assert "… +1 more decisions (--full)" in todo
     assert "b-roll cues without a clip → sve broll <project>" in todo
-    assert "3 clips in footage/ no plan uses (3.6 MB) → sve broll <project> --unused --yes" in todo
+    assert "3 clips in footage/ no plan uses (3.6 MB) → sve broll <project> --clean" in todo
     assert "check v2: 5 errors" in todo and "sve make <project>" in todo
     assert "script sentences not found" not in todo                # already one of the decisions
     assert "more sentences not found (--full)" in out and "more errors (--full)" in out

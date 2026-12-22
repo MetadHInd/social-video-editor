@@ -36,7 +36,7 @@ class PixabaySource:
     def ready(self) -> str | None:
         return None if os.environ.get(KEY_ENV) else f"{KEY_ENV} is not set (free key: https://pixabay.com/api/docs/)"
 
-    def search(self, query: str, limit: int, orientation: str, language: str = "en", brand: dict | None = None) -> list[dict]:
+    def search(self, query: str, limit: int, orientation: str | None, language: str = "en", brand: dict | None = None) -> list[dict]:
         key = os.environ.get(KEY_ENV)
         if not key:
             raise FootageError(self.ready())

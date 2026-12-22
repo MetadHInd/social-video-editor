@@ -356,6 +356,25 @@ class FfmpegEncoder:
         finally:
             tmp.unlink(missing_ok=True)
 
+    def frame_clip(self, src: Path, info: dict, W: int, H: int, out: Path, focus: tuple[float, float] | None = None,
+                   fit: float | None = None) -> Path:
+        """A whole video framed to W×H (picture only, x264, high quality, its own frame rate), framed by the
+        same filter as the shots; HDR is brought to SDR. `out` gets the .mp4 extension."""
+        out = Path(out).with_suffix(".mp4")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _tmp_for(out)
+        x, y = focus or (0.5, 0.5)
+        shot = {"focus_x": x, "focus_y": y, **({"fit": fit} if fit else {})}
+        cfg = {"framing": {"mode": "blur" if fit else "crop", "zoom_margin": 1.0}}
+        vf = ",".join(f for f in (filters.prescale(info, W, H, cfg, shot), filters.sdr_chain(info),
+                                  "format=yuv420p,setsar=1") if f)
+        try:
+            run(["ffmpeg", "-i", src, "-map", "0:v:0", "-an", "-vf", vf, "-c:v", "libx264", "-preset", "medium",
+                 "-crf", "16", "-movflags", "+faststart", tmp])
+            return _publish(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
+
     def extract_frame(self, video: Path, out_png: Path, at: float | None = None) -> Path:
         """One frame of an already rendered segment (at=None → the last frame)."""
         if at is None:

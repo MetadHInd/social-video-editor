@@ -134,7 +134,7 @@ def todo(r: dict) -> list[dict]:
     fo = r.get("footage")
     if fo and fo["unused"]:
         add(f"{fo['unused']} clips in footage/ no plan uses ({megabytes(fo['bytes'])})",
-            "sve broll <project> --unused --yes")
+            "sve broll <project> --clean")
     return out
 
 

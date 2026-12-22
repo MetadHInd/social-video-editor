@@ -281,3 +281,30 @@ class PillowComposer:
             sheet.save(path, quality=88)
             paths.append(path)
         return paths
+
+    def clip_sheet(self, clips: list[dict], out: Path, columns: int = 4, tile: int = 300) -> Path:
+        """One sheet of clips not downloaded yet: the still of each (whole, in a square cell; a dark cell
+        without one) and its lines of text, cut to the cell's width."""
+        font, step, gap = _label_font(16), 21, 10
+        rows = max((len(clips) + columns - 1) // columns, 1)
+        cell_h = tile + step * max((len(c["lines"]) for c in clips), default=0) + gap
+        sheet = Image.new("RGB", (columns * (tile + gap) + gap, rows * (cell_h + gap) + gap), (20, 20, 24))
+        d = ImageDraw.Draw(sheet)
+        for k, clip in enumerate(clips):
+            x, y = gap + (k % columns) * (tile + gap), gap + (k // columns) * (cell_h + gap)
+            d.rectangle([x, y, x + tile - 1, y + tile - 1], fill=(36, 36, 42))
+            try:
+                if clip.get("still"):
+                    with Image.open(clip["still"]) as im:
+                        im = im.convert("RGB")
+                        im.thumbnail((tile, tile), Image.LANCZOS)
+                        sheet.paste(im, (x + (tile - im.width) // 2, y + (tile - im.height) // 2))
+            except (OSError, ValueError):
+                pass
+            for n, line in enumerate(clip["lines"]):
+                while line and d.textlength(line, font=font) > tile:
+                    line = line[:-2].rstrip() + "…" if len(line) > 2 else ""
+                d.text((x, y + tile + 4 + n * step), line, font=font, fill=(255, 255, 255) if n == 0 else (185, 185, 195))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(out, quality=88)
+        return out

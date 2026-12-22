@@ -6,6 +6,7 @@ All data crossing a port uses English keys (legacy Spanish files are translated 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Protocol
 
@@ -82,6 +83,12 @@ class VideoEncoder(Protocol):
 
     def cut_clip(self, src: Path, start: float, end: float, out: Path) -> Path:
         """The piece [start, end] (seconds) of a video as its own .mp4 file, picture only → its path."""
+
+    def frame_clip(self, src: Path, info: dict, W: int, H: int, out: Path, focus: tuple[float, float] | None = None,
+                   fit: float | None = None) -> Path:
+        """A whole video framed to W×H as its own .mp4 file, picture only → its path. focus: (x, y), where
+        it is cropped (0–1; None = the middle). fit: instead, that share of it shown whole over a blurred
+        copy of itself."""
 
     def compose(self, segments: list[dict], segment_files: list[Path], layer: Path | None,
                 music: Path | None, sfx: Path | None, cfg: dict, W: int, H: int, total: float,
@@ -170,6 +177,10 @@ class ImageComposer(Protocol):
     def photo_sheets(self, photos: list[dict], out_dir: Path, name: str = "photos") -> list[Path]:
         """Grids of still photos (media infos with "path", optional "taken" and "index") → JPEG sheets."""
 
+    def clip_sheet(self, clips: list[dict], out: Path) -> Path:
+        """One JPEG sheet of clips that are not downloaded yet: [{"still": a picture's path or None,
+        "lines": [text under it, …]}]."""
+
 
 class SoundEffects(Protocol):
     def mix_track(self, events: list[tuple[str, float, float]], total: float, out: Path) -> Path:
@@ -242,6 +253,60 @@ class ProjectRepository(Protocol):
 
     def file_size(self, path: Path) -> int:
         """Bytes of a file, or of everything inside a folder; 0 when it does not exist."""
+        ...
+    def is_there(self, path: Path) -> bool:
+        """Whether the disk has something under that name (a link whose target is missing included)."""
+        ...
+    def is_gone(self, path: Path, folder: Path) -> bool:
+        """Whether it is certain that `folder` no longer has this file (never through a link)."""
+        ...
+    def delete_file(self, path: Path) -> None:
+        """Deletes one file; OSError when it cannot be."""
+
+    def locked(self, folder: Path) -> AbstractContextManager:
+        """`with`: no other process changes the records of `folder` meanwhile. Not to be nested."""
+        ...
+    def links_in(self, folder: Path) -> list[Path]:
+        """What the links inside a folder, at any depth, lead to, as real paths."""
+        ...
+    def project_data(self, project: Project) -> dict:
+        """The project's file as it is written, with the keys the engine does not know."""
+        ...
+    def used_plans(self, project: Project) -> dict[str, dict | None]:
+        """The plan each rendered version was made with, by its path in the project (None: it cannot be read)."""
+        ...
+    def is_plain_file(self, path: Path, folder: Path) -> bool:
+        """A regular file really inside `folder`, with no link on the way (what may be deleted there)."""
+        ...
+    def named_paths(self, project: Project, names: list[str]) -> list[Path]:
+        """What of `names` (any texts) exists on disk, as real paths (relative to the project, the current
+        folder or the workspace; links followed)."""
+        ...
+    def leads_to(self, project: Project, named: Path, file: str) -> bool:
+        """Whether a path the project names is this file of the project, or the folder that holds it."""
+        ...
+    def replace_json(self, path: Path, data) -> None:
+        """Like write_json, but whole or not at all (a record is never left half-written)."""
+
+    def temp_folder(self, parent: Path) -> Path:
+        """A new, empty folder inside `parent` that nobody else has."""
+        ...
+    def make_folder(self, path: Path) -> None:
+        """Creates it (and what is above it) if it is not there."""
+
+    def is_folder(self, path: Path) -> bool: ...
+
+    def names_in(self, folder: Path) -> set[str]:
+        """The name of everything directly inside `folder`; empty when it is missing."""
+        ...
+    def move_new(self, src: Path, dst: Path) -> Path:
+        """Moves a file to a name nobody uses; FileExistsError instead of replacing anything."""
+        ...
+    def rendered_version(self, folder: Path) -> Path | None:
+        """The rendered version folder that `folder` is or is inside of; None otherwise."""
+        ...
+    def same_file(self, a: Path, b: Path) -> bool:
+        """Whether two paths are one file on disk (a link, another spelling); False when either is missing."""
         ...
     def file_hash(self, path: Path) -> str | None:
         """SHA-256 of a file's content (hex), None if it does not exist."""
@@ -443,14 +508,15 @@ class FootageSource(Protocol):
 
     name: str            # "pexels", "wikimedia", "official"…
     kind: str            # "stock" | "official"
+    max_bytes: int       # heavier files are not downloaded; the use case sets it from broll.max_megabytes
 
     def ready(self) -> str | None:
         """None when it can be used; otherwise why not (a missing API key, a missing program)."""
 
-    def search(self, query: str, limit: int, orientation: str, language: str = "en",
+    def search(self, query: str, limit: int, orientation: str | None, language: str = "en",
                brand: dict | None = None) -> list[dict]:
         """Up to `limit` candidates for a query, most relevant first. orientation: portrait |
-        landscape | square (the output frame). brand: the listed brand the query names (an official
+        landscape | square (the output frame), None for any. brand: the listed brand the query names (an official
         source searches only that brand's channel and returns nothing without one)."""
 
     def preview(self, candidate: dict, dest: Path) -> Path | None:

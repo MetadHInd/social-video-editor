@@ -5,6 +5,7 @@ import hashlib
 import itertools
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -12,7 +13,9 @@ from ...domain.config import labels
 from ...domain.models import Project, UserError
 from ...log import log
 from . import legacy_es
+from .atomic import publish, temp_name
 from .jsonio import read_json, read_yaml, write_json, write_yaml
+from .lock import folder_lock
 from .recipes import YamlRecipeRepository
 from .workspace import subdir, subdirs, workspace
 
@@ -247,12 +250,173 @@ class YamlProjectRepository:
     def exists(self, path: Path) -> bool:
         return Path(path).exists()
 
+    def is_there(self, path: Path) -> bool:
+        """Whether the disk has something under that name, a link whose target is missing included. The disk is
+        asked, so capitals and the form of the accents count only where they do for it."""
+        return os.path.lexists(path)
+
+    def is_gone(self, path: Path, folder: Path) -> bool:
+        """Whether it is certain that `folder` no longer has this file. Not certain: something is there under
+        its name, or a link is on the way (what it leads to may be on a disk that is not connected)."""
+        path, folder = Path(path), Path(folder)
+        try:
+            steps = [folder, *(folder.joinpath(*path.relative_to(folder).parts[:n + 1])
+                               for n in range(len(path.relative_to(folder).parts) - 1))]
+            if not folder.is_dir() or any(p.is_symlink() for p in steps):
+                return False
+            path.lstat()
+        except FileNotFoundError:
+            return True
+        except (OSError, ValueError):
+            return False
+        return False
+
+    def delete_file(self, path: Path) -> None:
+        """Deletes one file; OSError when it cannot be (it is locked, open on Windows, in a read-only folder…)."""
+        Path(path).unlink(missing_ok=True)
+
+    def locked(self, folder: Path):
+        """`with`: no other process changes the records of `folder` meanwhile (adapters/files/lock.py)."""
+        return folder_lock(Path(folder))
+
     def file_size(self, path: Path) -> int:
         """Bytes of a file, or of everything inside a folder; 0 when it does not exist."""
         path = Path(path)
         if path.is_dir():
             return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
         return path.stat().st_size if path.is_file() else 0
+
+    def is_plain_file(self, path: Path, folder: Path) -> bool:
+        """A regular file really inside `folder`: neither it, nor `folder`, nor anything between them is a link."""
+        path, folder = Path(path), Path(folder)
+        try:
+            steps = [folder, *(folder.joinpath(*path.relative_to(folder).parts[:n + 1])
+                               for n in range(len(path.relative_to(folder).parts)))]
+            return ".." not in path.parts and path.is_file() and not any(p.is_symlink() for p in steps) \
+                and path.resolve().is_relative_to(folder.resolve())
+        except (OSError, ValueError):
+            return False
+
+    def named_paths(self, project: Project, names: list[str]) -> list[Path]:
+        """What of `names` (any texts) exists on disk, as real paths: absolute, or relative to the project,
+        the current folder or the workspace; links followed."""
+        bases = list(dict.fromkeys([Path(project.dir), Path.cwd(), workspace()]))
+        found: dict[Path, None] = {}
+        for name in dict.fromkeys(t for n in names for t in (n, n.replace("\\", "/"))):
+            if not name.strip() or len(name) > 1024 or "\n" in name or "\0" in name:
+                continue
+            try:
+                p = Path(name).expanduser()
+                for q in [p] if p.is_absolute() else [b / p for b in bases]:
+                    if q.exists():
+                        found[q.resolve()] = None
+            except (OSError, RuntimeError, ValueError):     # a sentence, "~nobody"…: not a path
+                continue
+        return list(found)
+
+    def leads_to(self, project: Project, named: Path, file: str) -> bool:
+        """Whether a path the project names is a file of it (relative to the project), or the folder that
+        holds it (footage/, a folder inside it, or the project's own folder)."""
+        target = Path(project.dir) / file
+        if self.same_file(named, target):
+            return True
+        try:
+            if not named.is_dir():
+                return False
+            inside: list[Path] = []         # the folders from the file up to the project's
+            for folder in target.resolve().parents:
+                inside.append(folder)
+                if self.same_file(folder, project.dir):
+                    break
+            else:
+                inside = inside[:1]         # it is somewhere else: only the folder that holds it
+            return any(self.same_file(named, folder) for folder in inside)     # asked to the disk: capitals, accents
+        except (OSError, RuntimeError, ValueError):
+            return True                     # cannot tell: it does
+
+    def links_in(self, folder: Path) -> list[Path]:
+        """What the links inside a folder, at any depth, lead to (what exists of it), as real paths."""
+        found: dict[Path, None] = {}
+        for base, dirs, files in os.walk(folder):
+            for p in (Path(base) / n for n in (*dirs, *files)):
+                try:
+                    if p.is_symlink() and p.exists():
+                        found[p.resolve()] = None
+                except (OSError, RuntimeError):
+                    continue
+        return list(found)
+
+    def project_data(self, project: Project) -> dict:
+        """The project's file as it is written: any key, known to the engine or not."""
+        data = read_yaml(project.file) if project.file else {}
+        return data if isinstance(data, dict) else {}
+
+    def used_plans(self, project: Project) -> dict[str, dict | None]:
+        """The plan each rendered version was made with: {"v3/plan_used.json": plan, or None when it cannot be
+        read}. Any folder of the project that has one counts, whatever its name (v3NoMusic, a renamed one)."""
+        names = ("plan_used.json", legacy_es.FILES["plan_used.json"])
+        paths = [Path(project.dir) / d / n for d in sorted(self.names_in(project.dir)) for n in names]
+        found = {p: self.read_json(p) for p in paths if self.is_there(p)}
+        return {f"{p.parent.name}/{p.name}": data if isinstance(data, dict) else None for p, data in found.items()}
+
+    def replace_json(self, path: Path, data) -> None:
+        """Writes a JSON whole or not at all: an interruption never leaves half of a record. Through a link,
+        the file it leads to is the one replaced."""
+        path = Path(os.path.realpath(path))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = temp_name(path)
+        try:
+            write_json(tmp, data)
+            publish(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def temp_folder(self, parent: Path) -> Path:
+        """A new, empty folder inside `parent` that nobody else has (to be removed with `remove`)."""
+        Path(parent).mkdir(parents=True, exist_ok=True)
+        return Path(tempfile.mkdtemp(prefix=".sve_", dir=parent))
+
+    def make_folder(self, path: Path) -> None:
+        Path(path).mkdir(parents=True, exist_ok=True)
+
+    def is_folder(self, path: Path) -> bool:
+        return Path(path).is_dir()
+
+    def names_in(self, folder: Path) -> set[str]:
+        """The name of everything directly inside `folder` (broken links too); empty when it is missing."""
+        return {p.name for p in Path(folder).iterdir()} if Path(folder).is_dir() else set()
+
+    def move_new(self, src: Path, dst: Path) -> Path:
+        """Moves a file to a name nobody uses; FileExistsError instead of replacing anything."""
+        src, dst = Path(src), Path(dst)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.link(src, dst)               # fails when dst exists, in one step
+        except FileExistsError:
+            raise
+        except OSError:                     # a disk without hard links
+            if os.path.lexists(dst):
+                raise FileExistsError(f"{dst} already exists") from None
+            os.rename(src, dst)
+            return dst
+        src.unlink()
+        return dst
+
+    def rendered_version(self, folder: Path) -> Path | None:
+        """The version folder of a project (v3, v3Draft…) that `folder` is or is inside of; None otherwise."""
+        marks = [n for name in ("summary.json", "plan_used.json", "config_used.json")
+                 for n in (name, legacy_es.FILES.get(name)) if n]
+        for d in (Path(folder), *Path(folder).parents):
+            version = d.name[:1] == "v" and d.name[1:2].isdigit()
+            if any((d / m).exists() for m in marks) or (version and self.project_file(d.parent) is not None):
+                return d
+        return None
+
+    def same_file(self, a: Path, b: Path) -> bool:
+        try:
+            return os.path.samefile(a, b)
+        except (OSError, ValueError):       # missing, or a name no file can have
+            return False
 
     def file_hash(self, path: Path) -> str | None:
         """SHA-256 of a file's content, None if it is not a file."""

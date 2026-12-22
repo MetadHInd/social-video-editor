@@ -23,7 +23,11 @@
   sve enhance <project> [--force]          (photo sources: upscale small ones / reduce big ones → cache/photos/)
   sve graphic [<project>] --proof | --shot N | --cue '…'   (preview animated graphics; --pack NAME, --video)
   sve broll   <project> [--dry-run] [--force]   (fetches a clip for every [broll query="…"] cue → footage/ + credits.json)
-  sve broll   <project> --unused [--yes]        (clips no plan uses + the search cache, with sizes; --yes deletes them)
+  sve broll   <project> --clean [--yes]         (clips no plan uses + the search cache, with sizes; --yes deletes them)
+  sve broll   --query "…" [--source pexels] [--count 12] [--vertical | --landscape] [--out DIR]
+                                           (no project: a sheet of the clips found, with their ids)
+  sve broll   --query "…" --pick id1,id2 [--vertical | --landscape] [--out DIR]
+                                           (downloads those, framed → the clips + credits.json + credits.txt)
   sve make    <project> [--final] [--force] [--short NAME | --shorts]   (everything: plan if missing,
               footage, render, review and its remedies — every recipe)
   sve transcribe <audio|video> [--model small] [--language es] [--out words.json] [--srt]
@@ -39,7 +43,8 @@
 
 Spanish aliases are accepted: nuevo, analizar, vistazo, planear, montar, ver, informe, recetas, musica, verificar,
 productos, mejorar, grafico, tomas, hacer, transcribir and --borrador, --perfil, --sin-musica, --forzar, --receta,
---fuentes, --fuente, --desde, --hasta, --cada, --simular, --sin-usar, --si, --completo, --corto, --cortos, --modelo,
+--fuentes, --fuente, --desde, --hasta, --cada, --simular, --sin-usar, --limpiar, --si, --consulta,
+--cuantas, --elegir, --horizontal, --completo, --corto, --cortos, --modelo,
 --idioma, --voz, --desfase, --musica, --estilo, --semilla, --guion, --secciones, --acentos, --efectos, --voz-presencia,
 --volumen, --musica-bajo-voz, --musica-bajo-pausa, --musica-intro, --contexto, --reemplazar, --margen-voz-ms, --en,
 --resumen, --textos, --partitura, --pistas, --plataforma (and the values ninguna, componer of --musica).
@@ -269,18 +274,64 @@ def cmd_graphic(svc, a):
 
 
 def cmd_broll(svc, a):
-    from .application.broll import broll_lines, fetch_broll
+    from .domain.models import UserError
 
+    try:
+        lines = _broll_query(svc, a) if a.query or a.pick else _broll(svc, a)
+    except OSError as e:                    # the disk says no: no permission, no space, a read-only folder…
+        where = f"{e.filename}: " if e.filename else ""
+        raise UserError(f"Could not finish: {where}{e.strerror or e}. Check the permissions of that folder and the free space "
+                        "of its disk") from e
+    print("\n".join(lines))
+
+
+def _broll(svc, a) -> list[str]:
+    from .domain.models import UserError
+
+    for flag, given in (("--source", a.source), ("--count", a.count is not None), ("--out", a.out),
+                        ("--vertical", a.vertical), ("--landscape", a.landscape), ("--language", a.language)):
+        if given:
+            raise UserError(f'{flag} only goes with --query (sve broll --query "a phone on a table" …)')
+    if not a.project:
+        raise UserError('Say what to fetch: sve broll <project>, or without a project sve broll --query "a phone on a table"')
+    if a.yes and not a.unused:
+        raise UserError("--yes only goes with --unused / --clean (sve broll <project> --clean --yes)")
+    project = _project(svc, a.project)
+    language = str(project.cfg.get("language", "es"))
     if a.unused:
         from .application.broll_unused import unused_footage, unused_lines
 
-        print("\n".join(unused_lines(unused_footage(svc, _project(svc, a.project), delete=a.yes))))
-        return
-    if a.yes:
-        from .domain.models import UserError
+        return unused_lines(unused_footage(svc, project, delete=a.yes), language=language)
+    from .application.broll import broll_lines, fetch_broll
 
-        raise UserError("--yes only goes with --unused (sve broll <project> --unused --yes)")
-    print("\n".join(broll_lines(fetch_broll(svc, _project(svc, a.project), dry_run=a.dry_run, force=a.force))))
+    return broll_lines(fetch_broll(svc, project, dry_run=a.dry_run, force=a.force), language)
+
+
+def _broll_query(svc, a) -> list[str]:
+    """sve broll --query "…": clips without a plan (a sheet to choose from, then --pick)."""
+    from .adapters.files.workspace import workspace
+    from .application import broll_query as bq
+    from .domain.footage import query_slug
+    from .domain.models import UserError
+
+    if a.unused or a.yes or a.dry_run or a.force:
+        raise UserError("--clean, --yes, --dry-run and --force are for the clips of a project (sve broll <project> …); "
+                        "they do not go with --query")
+    if a.pick and not a.query and not a.out:
+        raise UserError("--pick needs the search it chooses from: the same --query, or the --out folder of its sheet")
+    cfg = _project(svc, a.project).cfg if a.project else svc.recipes.load("base")
+    if a.language:
+        cfg = {**cfg, "language": a.language}
+    language = str(cfg.get("language", "es"))
+    root = workspace() / "cache" / "broll"
+    out = Path(a.out).expanduser().resolve() if a.out else root / query_slug(a.query)
+    shape = "vertical" if a.vertical else "landscape" if a.landscape else None
+    count = bq.COUNT if a.count is None else a.count
+    sources = [x.strip().lower() for part in a.source or [] for x in part.split(",") if x.strip()]
+    if not a.pick:
+        return bq.search_lines(bq.search_clips(svc, cfg, a.query, out, root, shape, sources, count), language)
+    picks = [x.strip() for part in a.pick for x in part.split(",") if x.strip()]
+    return bq.pick_lines(bq.pick_clips(svc, cfg, picks, out, root, a.query, shape, sources, count), language)
 
 
 def cmd_make(svc, a):
@@ -435,14 +486,26 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--video", action="store_true", help="with --proof: also a clip of every template in a row")
     s.add_argument("--out", "--salida", help="folder for the pictures (default: cache/graphics)")
     s.set_defaults(f=cmd_graphic)
-    s = sub.add_parser("broll", aliases=["tomas"], help="fetch third-party clips for the plan's broll cutaways, with a record")
-    s.add_argument("project")
+    s = sub.add_parser("broll", aliases=["tomas"], help="fetch third-party clips, with a record: for the plan's broll cutaways, or for a --query")
+    s.add_argument("project", nargs="?")
     s.add_argument("--dry-run", "--simular", action="store_true", dest="dry_run",
                    help="list what would be fetched; download nothing, change nothing")
     s.add_argument("--force", "--forzar", action="store_true", help="fetch again the cutaways that already have a clip")
-    s.add_argument("--unused", "--sin-usar", action="store_true",
+    s.add_argument("--unused", "--clean", "--sin-usar", "--limpiar", action="store_true",
                    help="list the clips no plan uses and the search cache, with their size (deletes nothing)")
-    s.add_argument("--yes", "--si", action="store_true", help="with --unused: delete them")
+    s.add_argument("--yes", "--si", action="store_true", help="with --clean: delete them")
+    s.add_argument("--query", "--consulta", help="no plan: search clips of this and make a sheet to choose from")
+    s.add_argument("--source", "--fuente", action="append", metavar="NAME",
+                   help="with --query: only these sources (pexels, pixabay, wikimedia; repeatable or with commas)")
+    s.add_argument("--count", "--cuantas", type=int, help="with --query: clips on the sheet (default 12)")
+    s.add_argument("--pick", "--elegir", action="append", metavar="IDS",
+                   help="download these clips of the sheet (pexels:123,pixabay:45) with credits.json and credits.txt")
+    shape = s.add_mutually_exclusive_group()
+    shape.add_argument("--vertical", action="store_true", help="with --query: 9:16, framed around the subject")
+    shape.add_argument("--landscape", "--horizontal", action="store_true", help="with --query: 16:9, framed around the subject")
+    s.add_argument("--language", "--idioma", choices=("es", "en"),
+                   help="with --query: language of the search and of credits.txt (default: the project's or base recipe's)")
+    s.add_argument("--out", "--salida", help="with --query: folder of the sheet and the clips (default: cache/broll/<query>/)")
     s.set_defaults(f=cmd_broll)
     s = sub.add_parser("make", aliases=["hacer"], help="the whole video: plan if missing, footage, render, review")
     s.add_argument("project")

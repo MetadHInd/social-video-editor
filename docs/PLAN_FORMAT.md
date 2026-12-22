@@ -942,7 +942,8 @@ is downloaded is looked at:
   piece with no text nearest its middle.
 - **How it fills the frame**: a clip of another shape (a wide clip in a vertical video keeps only a third
   of its width) is framed by **where its subject is** (strong edges and what differs from the colour of
-  its border): a subject that fits in the crop is cropped around (`focus_x` / `focus_y`); a wider one is
+  its border): a subject that fits whole in the crop is cropped around
+  (`focus_x` / `focus_y`); a wider one is
   shown **whole and large** over a blurred copy of the clip (`fit`: the share of the clip shown across the
   frame), never cut in half; a scene with detail everywhere (a landscape, a room) is cropped where the
   query shows best and there is no text, of five places from one side to the other. A clip that keeps
@@ -962,6 +963,11 @@ is downloaded is looked at:
   (an animated illustration: an app swiped away, a battery draining…); else a `title` with the
   illustration of what it names. The director never draws the same kind twice in a row, and a figure is
   shown directly (it is not searched for).
+
+A clip is never used twice in a video. Between clips that score nearly the same, one of an author the video does not
+show yet goes first (two clips of one author found with close searches are often the same shoot). That only changes
+the order or adds downloads: when none of those will do, the ones the scores put first are tried too. A file already in `footage/` is never replaced: the new clip gets another name (`…_2.mp4`). Each clip
+is written down in `credits.json` before it is put there.
 
 Only the piece that is used (plus half a second on each side) is stored: a stock clip is cut out of the
 download (picture only, re-encoded), an official one is downloaded again as that piece alone, in full
@@ -987,12 +993,55 @@ A cutaway that already has its file is left alone (`--force` fetches again). A f
 is your own clip: it needs no record.
 
 **Cleaning up.** Clips that were turned down or replaced stay in `footage/` (`"used": false` in
-`credits.json`), and search answers stay in `cache/footage_search.json`. `sve broll <project> --unused`
-(`--sin-usar`) lists them with their size and deletes nothing; with `--yes` (`--si`) it deletes them: the
-clip, its record and its cached frame (`cache/footage_frames/`), and the search cache. A clip that
-`plan.json` or `plan_previous.json` names (relative, absolute or with backslashes) is never deleted, whatever
-its `used` flag says; a file in `footage/` without a record is yours and is never touched. `sve report`
-shows the count and size of unused clips with this command.
+`credits.json`), and search answers stay in `cache/footage_search.json`. `sve broll <project> --clean`
+(`--limpiar`; `--unused` / `--sin-usar` is the same) lists them with their size and deletes nothing; with
+`--yes` (`--si`) it deletes them: the clip, its record and its cached frame (`cache/footage_frames/`), and the
+search cache. Only a regular file really inside `footage/` whose record says `"used": false`, and that is still
+the file that was downloaded (its `sha256`), is deleted. When in doubt it stays. Never touched, and listed with the reason:
+
+- a clip the project names anywhere: in `plan.json`, `plan_previous.json` or another `plan*.json` next to them, in
+  `project.yaml` (any key or value), or in the script or another `.md` of the project folder (`script.md` and `guion.md`
+  may both be there). Its file name in any folder or case is enough, and so is a path that leads to it (through a link,
+  also one inside a source folder, or to the folder that holds it). `used` in `credits.json` follows the same rule for
+  the current plan;
+- a clip a rendered version shows (`plan_used.json` of any folder of the project): without it that version could not
+  be rendered again. To let it go, delete the version first;
+- a file that is not the one downloaded (you put your own video under its name), or whose record has no `sha256` to
+  tell (records written by hand or by old versions): delete it by hand if you do not want it;
+- a clip nothing names whose record (or another record of the same file) does not say it is unused: `sve broll
+  <project>` brings the records up to date;
+- links and what is behind them, there or not (a link to a disk that is not connected keeps its record), and a record
+  that points outside `footage/`. A file without a record is yours.
+
+Nothing at all is deleted, not even the search cache, when there is no `plan.json` or when a plan (a rendered version's
+too), a script or `credits.json` cannot be read (`sve broll` does not write over such a `credits.json` either). A file
+that could not be deleted (locked, a read-only folder) is listed as such and keeps its record. **Other projects are not
+looked at**: before `--yes`, check that none of them names these clips by their path. `sve report` shows the count and size of unused clips.
+
+**Without a project.** `sve broll --query "…"` finds clips for any other use:
+
+```
+sve broll --query "a phone on a table" --vertical          # cache/broll/a_phone_on_a_table/sheet.jpg
+sve broll --query "a phone on a table" --pick pexels:123,pixabay:45
+```
+
+The first command downloads no video: it makes a sheet with the still of each clip, its id, length, size, license
+and author (the same list is printed), and writes `candidates.json` next to it. `--count` (12, at most 60) clips
+are taken from the sources in turns; `--source` keeps some of them (`pexels`, `pixabay`, `wikimedia`). `--pick`
+downloads the ones named (the number alone is enough when only one source has it) into the same
+folder, with `credits.json` (the same record as in a project; `file` is relative to that folder) and
+`credits.txt` for the video's description. With `--vertical` (1080×1920) or `--landscape` (1920×1080) — in either
+command — the whole clip is framed around its subject, by the same rules as a plan's clips, picture only;
+without them the file is kept as the source gives it. `--out` chooses the folder: nothing in it is replaced or deleted
+unless this command wrote it and nobody changed it since (another file gets another name, `sheet_2.jpg`; a
+`candidates.json` made by something else, or edited before a new search, stops the command), and the folder of a rendered
+version is refused. `--language es|en` the language of the
+search and of `credits.txt` (by default the base recipe's; with `sve broll <project> --query`, the project's settings
+are used). `broll.licenses`, `broll.min_height`, `broll.max_megabytes` and `broll.preview_minutes` apply; a clip
+without an accepted license or without its page is never downloaded. Several `sve` may work in one folder at once:
+each one adds its records to the others'. In `credits.txt`, a record without a license (written by hand) is listed as of
+unknown license. Official channels are not searched here: their
+footage is only used in the short pieces a plan decides.
 
 **Limits and checks.** No number of seconds makes other people's footage safe to use; short pieces,
 allowed sources and a record of every file lower the risk and leave a trail. `sve check` warns about:
@@ -1009,7 +1058,7 @@ allowed sources and a record of every file lower the risk and leave a trail. `sv
 | `broll.max_share` | `{official: 0.15}` | Share of the video a kind of footage may take (checked by `sve check`). |
 | `broll.credit` / `credit_seconds` | `true` / 3 | The credit caption and how long it stays. |
 | `broll.min_height` | 720 | Short side in pixels below which a clip is not used. |
-| `broll.max_megabytes` | 250 | Heavier files are not downloaded. |
+| `broll.max_megabytes` | 250 | Heavier files are not downloaded (for an official video: its preview). |
 | `broll.licenses` | `[cc0, pd, cc-by, cc-by-sa]` | Open licenses accepted from a commons. |
 | `broll.framing` | `crop` | How a clip of another shape fills the frame: `crop`, `blur` (blurred borders) or `auto`. |
 | `broll.text` | `false` | `true`: clips that show printed text may be used (otherwise they are avoided). |

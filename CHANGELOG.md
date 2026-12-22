@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `sve broll --query "…"` (no project): a sheet of the clips found, with id, length, size, license and author; `--pick`
+  downloads the chosen ones with `credits.json` and `credits.txt`, framed around the subject with `--vertical` or
+  `--landscape`. Options `--source`, `--count`, `--language`, `--out`. Nothing without an accepted license is downloaded,
+  and no file of the folder is replaced unless the command wrote it.
+- `sve broll <project> --clean` (same as `--unused`).
 - `domain/graphics/timeline.py`: choreography for graphics. Tweens and springs composed with chain / all_ / sequence /
   stagger / delay / loop and read at any instant (numbers, colors, tuples), with 31 easings and 8 spring
   presets ported from Motion Canvas (MIT, see THIRD_PARTY_NOTICES.md).
@@ -64,6 +69,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- What `sve broll` prints is in the project's language (es / en).
+- `--clean --yes` deletes only regular files inside `footage/` recorded as unused that are still the file downloaded
+  (`sha256`) and that no plan, rendered version, `project.yaml`, source folder or script names; when in doubt a clip stays,
+  with the reason. Without a readable plan, script and record it deletes nothing. Other projects are not looked at.
+- Between b-roll clips that score nearly the same, one of an author not shown yet goes first; if none of
+  those will do, the others are tried too.
+- Clip names: an id with capitals or other signs gets a short hash; an existing file is never replaced.
 - The package ships THIRD_PARTY_NOTICES.md next to LICENSE; building it needs setuptools 77 or newer.
 - Labels are matched whole, with or without an article, and as `A / B`.
 - Changing `transcription.context` or `vad_pad_ms` transcribes cached sources again (only the words). Older caches keep
@@ -91,12 +103,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **`SVE_OFFLINE` now also turns off Whisper downloads**: a model that is not downloaded is not even
   started (`model X is not downloaded and SVE_OFFLINE is set; using Y`), and the worker reaches the hub with
   `HF_HUB_OFFLINE`.
-### Changed
 - README demo: a third GIF, an explainer made from a script (`scripts/make_demo.py` builds a voice memo and a
   `script.md` whose cues become a title, an illustrated scene, bars, a list, a versus card and a number, with
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- A subject that fits whole in the crop is cropped instead of shown over blurred bars.
+- `broll.max_megabytes` is applied (it was always 250).
+- An API key is no longer quoted in an error nor sent on after a redirect; only http(s) addresses are opened.
+- Each clip is recorded before it is stored; one replaced with `--force` keeps its record; an unreadable `credits.json`
+  is not overwritten.
+- A cached search is asked again when more results are wanted.
+- Two `sve broll` at once in one folder lose no record.
+- What `--clean` could not delete (locked, read-only) is listed and not counted as deleted.
+- A `credits.json` entry without `file` is kept as it is; `credits.txt` says when a license is unknown.
+- `sve broll` reports a folder without permission or a full disk as a message, not a traceback.
 - Composed music: a short last section crashed or made sections overlap.
 - JSON and YAML files are written atomically: an interrupted write keeps the previous file.
 

@@ -152,7 +152,7 @@ def test_record_and_credits():
         "Video: The Collective of Very Many Volunteer Camera… / Wikimedia Commons, CC BY-SA 4.0 — https://commons.example/f")
     assert fg.credit_line({**brand, "brand": ""}, "es").startswith("Video: Acme TV (canal oficial)")
     assert fg.file_name({"source": "wikimedia", "id": "9/8", "title": "Cómo viaja un mensaje — parte 2 (final)"}, ".webm") == \
-        "wikimedia_98_como_viaja_un_mensaje.webm"
+        "wikimedia_98-68dbb1_como_viaja_un_mensaje.webm"          # its id does not fit whole: a bit of its hash
 
 
 def test_check_findings_for_third_party_footage():
@@ -509,16 +509,16 @@ def test_broll_from_cue_to_video_with_record_credits_and_checks(workspace, monke
     # a dry run lists the candidates and leaves the project as it was
     main(["broll", "demo", "--dry-run"])
     listed = capsys.readouterr().out
-    assert "dry run, nothing downloaded" in listed and "stock 11 “Phone on a table” · Ana · Stock License · 1080×1920 · 6 s" in listed
+    assert "simulación, no se descargó nada" in listed and "stock 11 “Phone on a table” · Ana · Stock License · 1080×1920 · 6 s" in listed
     assert "official aa “Rocket Phone: the film”" in listed and "zz" not in listed
     assert json.loads((d / "plan.json").read_text(encoding="utf-8")) == plan0 and not (d / "footage").exists()
     assert stock.downloads == [] and brand.downloads == []
 
     main(["broll", "demo"])
     said = capsys.readouterr().out
-    assert "B-roll: 2 cues · 2 fetched · 0 already had a clip · 0 without a clip" in said
-    assert "nokey: NOKEY_API_KEY is not set" in said and "stock 10: the download failed (test)" in said
-    assert "held to 1 s (broll.max_seconds.official)" in said
+    assert "Tomas externas: 2 marcas · 2 descargadas · 0 ya tenían toma · 0 sin toma" in said   # language: es
+    assert "nokey: NOKEY_API_KEY is not set" in said and "stock 10: falló la descarga (test)" in said
+    assert "limitada a 1 s (broll.max_seconds.official)" in said
     plan = json.loads((d / "plan.json").read_text(encoding="utf-8"))
     first, second = plan["cutaways"]
     assert first["file"] == "footage/stock_11_phone_on_a_table.mp4" and "seconds" not in first
@@ -544,7 +544,7 @@ def test_broll_from_cue_to_video_with_record_credits_and_checks(workspace, monke
     # running it again fetches nothing
     downloads = len(stock.downloads) + len(brand.downloads)
     main(["broll", "demo"])
-    assert "0 fetched · 2 already had a clip" in capsys.readouterr().out
+    assert "0 descargadas · 2 ya tenían toma" in capsys.readouterr().out
     assert len(stock.downloads) + len(brand.downloads) == downloads
 
     main(["render", "demo", "--draft"])
@@ -596,8 +596,8 @@ def test_nothing_found_leaves_the_cue_without_a_clip_and_the_render_says_so(work
     capsys.readouterr()
     cli.main(["broll", "demo"])
     out = capsys.readouterr().out
-    assert "0 fetched" in out and "1 without a clip" in out and "⚠ no clip" in out
-    assert "stock: nothing usable among 1 results (license not accepted: CC BY-NC 2.0)" in out and "gone: unknown source" in out
+    assert "0 descargadas" in out and "1 sin toma" in out and "⚠ sin toma" in out
+    assert "stock: nada que sirva entre 1 resultados (licencia no aceptada: CC BY-NC 2.0)" in out and "gone: fuente desconocida" in out
     assert closed.downloads == [] and not (d / "footage" / "credits.json").exists()
     cli.main(["render", "demo", "--draft"])
     summary = json.loads((next(p for p in d.glob("v1*") if p.is_dir()) / "summary.json").read_text(encoding="utf-8"))
@@ -614,7 +614,7 @@ def test_no_clip_becomes_an_illustrated_card_and_the_director_cuts_in(workspace,
     capsys.readouterr()
     cli.main(["broll", "demo"])
     out = capsys.readouterr().out
-    assert "no clip passed: an illustrated card instead (scene “Every time you send one”)" in out
+    assert "ninguna toma pasó: en su lugar, un gráfico ilustrado (scene “Every time you send one”)" in out
     (cut,) = json.loads((d / "plan.json").read_text(encoding="utf-8"))["cutaways"]
     assert cut == {"type": "graphic", "template": "scene", "action": "send", "text": "Every time you send one",
                    "subject": "phone", "target": "globe", "at_sentence": 1, "until_sentence": 1, "_auto": "card"}
@@ -634,7 +634,7 @@ def test_a_card_without_a_text_is_drawn_too(workspace, monkeypatch, capsys):
     (d / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     capsys.readouterr()
     cli.main(["broll", "demo"])
-    assert "an illustrated card instead (list “Bread; Milk; Eggs”)" in capsys.readouterr().out
+    assert "un gráfico ilustrado (list “Bread; Milk; Eggs”)" in capsys.readouterr().out
     (cut,) = json.loads((d / "plan.json").read_text(encoding="utf-8"))["cutaways"]
     assert cut["template"] == "list" and cut["items"] == "Bread; Milk; Eggs"
 
@@ -733,7 +733,7 @@ def test_the_vision_model_picks_the_clip_and_the_piece(workspace, monkeypatch, c
     assert rec["piece"][0] == 2.5                                         # seconds 3–5 show the query (± 0.5 s kept)
     kept = build_services().probe.duration(d / cut["file"])
     assert kept == pytest.approx(rec["piece"][1] - rec["piece"][0], abs=0.1) and kept < 6.0   # only the piece is stored
-    assert "match 1.00" in capsys.readouterr().out
+    assert "parecido 1.00" in capsys.readouterr().out
 
 
 @pytest.mark.integration
@@ -751,7 +751,7 @@ def test_stills_decide_what_is_downloaded_and_dull_clips_become_drawings(workspa
     cli.main(["broll", "demo"])
     out = capsys.readouterr().out
     assert stock.stills == ["off", "dull", "good"]                       # every still looked at…
-    assert "1 of 3 left out by their still" in out                      # …the one off the subject is never downloaded
+    assert "1 de 3 descartadas por su foto" in out                      # …the one off the subject is never downloaded
     assert [x[0] for x in stock.downloads] == ["good"]                   # the best still first: one download is enough
     (cut,) = json.loads((d / "plan.json").read_text(encoding="utf-8"))["cutaways"]
     assert cut["file"] == "footage/stock_good_good_one.mp4"
@@ -761,7 +761,7 @@ def test_stills_decide_what_is_downloaded_and_dull_clips_become_drawings(workspa
     (d / "cache" / "footage_search.json").unlink()                       # search answers are cached a day
     cli.main(["broll", "demo", "--force"])
     out = capsys.readouterr().out
-    assert "looks dull (interest" in out and "an illustrated card instead" in out
+    assert "se ve aburrida (interés" in out and "un gráfico ilustrado" in out
     (cut,) = json.loads((d / "plan.json").read_text(encoding="utf-8"))["cutaways"]
     assert cut["type"] == "graphic" and cut["_auto"] == "card"
 
@@ -828,7 +828,7 @@ def test_clips_with_printed_text_are_skipped_and_wide_clips_are_cropped(workspac
     capsys.readouterr()
     cli.main(["broll", "demo"])
     out = capsys.readouterr().out
-    assert "stock t: shows printed text (titles, captions) in 100% of its best piece; not used (broll.text)" in out
+    assert "stock t: muestra texto impreso (títulos, letreros) en el 100% de su mejor parte; no se usa (broll.text)" in out
     (cut,) = json.loads((d / "plan.json").read_text(encoding="utf-8"))["cutaways"]
     assert cut["file"] == "footage/stock_w_wide.mp4" and (cut["focus_x"], cut["focus_y"]) == (0.5, 0.5)
     assert sorted(p.name for p in (d / "footage").iterdir()) == ["credits.json", "stock_w_wide.mp4"]
@@ -891,6 +891,42 @@ def test_the_subject_is_framed_whole(x0, x1, cloth, mode):
     assert fg.framing(1280, 720, 1080, 1920, (0.0, 0.95))["mode"] == "scene"
     assert fg.framing(1280, 720, 1080, 1920, None)["mode"] == "scene"
     assert fg.detail_profile(np.zeros((4, 4)), 1) == [] and fg.subject_span([]) is None
+
+
+def rounded(c: float, w: float, W: int = 1280, H: int = 720):
+    """A round subject: its thin sides hold little of its detail."""
+    img = np.full((H, W, 3), 235, np.uint8)
+    cv2.ellipse(img, (int(c * W), H // 2), (int(w * W / 2), int(H * 0.42)), 0, 0, 360, (60, 40, 40), -1)
+    return img
+
+
+def with_arms(c: float, w: float, W: int = 1280, H: int = 720):
+    """A body with a thin arm at each side."""
+    img = np.full((H, W, 3), 235, np.uint8)
+    img[int(H * .15):int(H * .9), int((c - w * .2) * W):int((c + w * .2) * W)] = (60, 30, 30)
+    img[int(H * .4):int(H * .5), int((c - w / 2) * W):int((c + w / 2) * W)] = (90, 60, 60)
+    return img
+
+
+@pytest.mark.parametrize("tall", [False, True])                           # 16:9 in 9:16, and 9:16 in 16:9
+@pytest.mark.parametrize("draw", [rounded, with_arms, lambda c, w: subject_picture(c - w / 2, c + w / 2)])
+def test_a_crop_never_cuts_a_subject_that_fits(draw, tall):
+    """All of a subject that fits in the crop is inside it. One a little wider may be cropped by the usual rule
+    (most of its detail fits, with a margin): then only the tips of its thin sides are left out."""
+    keep, modes = (9 / 16) ** 2, {}
+    size = (1080, 1920, 1920, 1080) if tall else (1920, 1080, 1080, 1920)
+    for w in np.arange(0.2, 0.42, 0.01):
+        for c in (0.3, 0.5, 0.62):
+            pic = draw(c, w)
+            profile = [fg.detail_profile(pic.transpose(1, 0, 2) if tall else pic, 0 if tall else 1)]
+            shape = fg.framing(*size, fg.subject_span(profile), fg.subject_span(profile, fg.WHOLE_MASS))
+            modes.setdefault(shape["mode"], []).append(w)
+            if shape["mode"] == "crop":
+                x0 = (1 - keep) * shape["focus"]
+                lost = max(x0 - (c - w / 2), 0) + max(c + w / 2 - x0 - keep, 0)
+                assert lost <= (0.001 if w <= keep else 0.05 * w), (w, c)
+    assert max(modes["crop"]) > 0.26                                      # it fits, though not with the usual margin…
+    assert min(modes["fit"]) < 0.36                                       # …and what does not fit is shown whole
 
 
 def test_a_fitted_clip_is_drawn_larger_over_its_blurred_copy():

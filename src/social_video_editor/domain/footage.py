@@ -15,11 +15,13 @@ A candidate (what a source returns, and what is ranked here):
 """
 from __future__ import annotations
 
+import hashlib
 import html
+import itertools
 import re
 import unicodedata
 
-from .models import PlanError
+from .models import PlanError, UserError
 
 STOCK, OFFICIAL = "stock", "official"
 FOLDER = "footage"                      # inside the project folder
@@ -130,6 +132,8 @@ def rejection(c: dict, s: dict, brand: dict | None = None) -> str | None:
     """Why a candidate cannot be used (None: it can)."""
     if not c.get("url"):
         return "no file to download"
+    if not re.match(r"https?://", str(c["url"]), re.I):
+        return "its address is not a web one (http, https)"
     if c.get("kind") == OFFICIAL and (brand is None or c.get("channel_id") != brand["channel_id"]):
         return "not from a listed official channel"
     if float(c.get("duration") or 0) > float(s["preview_minutes"]) * 60:
@@ -172,6 +176,90 @@ def rank(candidates: list[dict], W: int, H: int, seconds: float, s: dict,
         else:
             kept.append((fit(c, W, H, seconds) - 0.04 * k, -k, c))
     return [c for _, _, c in sorted(kept, key=lambda x: (x[0], x[1]), reverse=True)], rejected
+
+
+def author_key(c: dict) -> tuple[str, str] | None:
+    """Who filmed a stock clip (a candidate or a record); None when nobody is named, or for a brand's
+    channel (all its clips have the same author)."""
+    name = " ".join(words(c.get("author")))
+    return (str(c.get("source")), name) if name and c.get("kind") != OFFICIAL else None
+
+
+def new_authors_first(candidates: list[dict], shown, scores: list[float], close: float) -> list[dict]:
+    """The candidates (best first, with their scores) with the ties settled by who filmed them: a clip of an
+    author the video already shows lets one of another author go before it when that one's score is at most
+    `close` lower. Two clips of one author found with close searches are often the same shoot (the same
+    hands, the same phone), and look like one clip repeated. The best clip is always first or second,
+    so it is always tried. This is only the order: when none of the clips it puts first will do, the ones
+    the scores put first are tried too (application/broll.py), so it never costs a phrase its clip."""
+    known = set(shown) - {None}             # a clip without an author says nothing about who filmed it
+    left = list(zip(scores, candidates))
+    out: list[dict] = []
+    while left:
+        top = left[0][0]
+        k = 0
+        if author_key(left[0][1]) in known and not (out and left[0][1] is candidates[0]):
+            k = next((n for n, (x, c) in enumerate(left) if (x >= top - close) and author_key(c) not in known), 0)
+        out.append(left.pop(k)[1])
+    return out
+
+
+def ref(c: dict) -> str:
+    """How a candidate is named on the sheet and in --pick: "pexels:123" (two libraries may use the same number)."""
+    return f"{c.get('source')}:{c.get('id')}"
+
+
+def well_formed(c) -> bool:
+    """Whether something read from a candidates file is a candidate at all: texts and numbers in their places."""
+    def number(x) -> bool:
+        return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x < 1e9)
+
+    return isinstance(c, dict) and all(isinstance(c.get(k), str) and c[k] for k in ("source", "id", "url")) \
+        and all(isinstance(c.get(k), (str, type(None))) for k in ("kind", "title", "page", "author", "license", "license_code",
+                                                                "thumb", "query")) \
+        and all(number(c.get(k)) for k in ("width", "height", "duration"))
+
+
+def recordable(c: dict) -> bool:
+    """Whether a candidate says what its record needs: its license and the page it comes from."""
+    return bool(str(c.get("license") or "").strip() and str(c.get("page") or "").strip())
+
+
+def spread(lists: list[list[dict]], n: int) -> list[dict]:
+    """The first n candidates of several sources, taken in turns, so every source is on the sheet."""
+    turns = [x for row in itertools.zip_longest(*lists) for x in row if x is not None]
+    return turns[:n]
+
+
+def pick(asked: list[str], candidates: list[dict]) -> list[dict]:
+    """The candidates named by --pick ("pexels:123", or "123" when only one source has it), once each."""
+    out: list[dict] = []
+    for name in asked:
+        found = [c for c in candidates if name in (ref(c), str(c.get("id")))]
+        if not found:
+            raise UserError(f"--pick: '{name}' is not one of the clips found. Choose among: "
+                            f"{', '.join(ref(c) for c in candidates) or 'none'}")
+        if len(found) > 1:
+            raise UserError(f"--pick: '{name}' is in several sources; write which one: {', '.join(ref(c) for c in found)}")
+        if found[0] not in out:
+            out.append(found[0])
+    return out
+
+
+def query_slug(query: str) -> str:
+    """The folder name of a search."""
+    return "_".join(words(query))[:60].strip("_") or "search"
+
+
+def max_bytes(s: dict) -> int:
+    """broll.max_megabytes in bytes."""
+    try:
+        megabytes = float(s["max_megabytes"])
+    except (TypeError, ValueError):
+        megabytes = 0.0
+    if not 0 < megabytes < 1e6:
+        raise PlanError(f"broll.max_megabytes must be a number above 0, got {s['max_megabytes']!r}")
+    return int(megabytes * (1 << 20))
 
 
 def limit(kind: str, s: dict) -> float:
@@ -266,6 +354,8 @@ def pick_crop(sims, texts) -> int:
 
 
 SUBJECT_MASS = 0.85         # share of the picture's detail that counts as "the subject"
+WHOLE_MASS = 0.95           # …and as "all of it" (thin arms, soft edges), to know if a crop would cut it
+WHOLE_MARGIN = 0.015        # room kept on each side of all of it (measured: no synthetic subject is cut)
 SUBJECT_MARGIN = 0.05       # room kept on each side of the subject (share of the clip)
 SCENE = 0.8                 # detail spread over more than this share of the clip: a scene, not one subject
 POOLED = 160                # a frame is looked at this many blocks wide when measuring where its detail is
@@ -320,12 +410,15 @@ def subject_span(profiles: list[list[float]], mass: float = SUBJECT_MASS) -> tup
     return max(lo, 0.0), min(hi, 1.0)
 
 
-def framing(src_w: float, src_h: float, W: int, H: int, span: tuple[float, float] | None) -> dict:
+def framing(src_w: float, src_h: float, W: int, H: int, span: tuple[float, float] | None,
+            whole: tuple[float, float] | None = None) -> dict:
     """How a clip of another shape fills the frame, from where its subject is (subject_span along the
     side that would be cropped) → {"mode": "whole" | "crop" | "fit" | "scene", "focus": share,
-    "fit": share of the clip shown across the frame (fit only)}.
+    "fit": share of the clip shown across the frame (fit only)}. whole: where all of the subject is
+    (subject_span with WHOLE_MASS).
 
-    whole: it keeps most of itself, centered. crop: the subject fits in the crop: centered on it. fit:
+    whole: it keeps most of itself, centered. crop: the subject fits in the crop — with its margin, or all of it (`whole`) with
+    hardly any —: centered on it. fit:
     the subject is wider than the crop would be: the clip is shown large, zoomed to the subject (with a
     margin), over a blurred copy of itself, so nothing is cut in half. scene: detail everywhere (a
     landscape, a room): cropped where it shows best (pick_crop)."""
@@ -340,6 +433,10 @@ def framing(src_w: float, src_h: float, W: int, H: int, span: tuple[float, float
     a, b = span
     need = min(b - a + 2 * SUBJECT_MARGIN, 1.0)
     center = (a + b) / 2
+    if whole is not None and whole[1] - whole[0] <= keep:    # a crop can hold all of it: centered on all of it
+        center = (whole[0] + whole[1]) / 2
+        if whole[1] - whole[0] + 2 * WHOLE_MARGIN <= keep:   # the usual margin does not fit, but all of it does:
+            need = min(need, keep)                           # no blurred bars
     if need > SCENE:
         return {"mode": "scene", "focus": 0.5}
     if need <= keep:
@@ -394,9 +491,14 @@ def best_window(times, scores, seconds: float, duration: float) -> tuple[float, 
 
 
 def file_name(c: dict, ext: str = ".mp4") -> str:
-    """footage/<source>_<id>_<a few words>.mp4 — readable, and the same clip always gets the same name."""
+    """footage/<source>_<id>_<a few words>.mp4 — readable; the same clip always gets the same name, and two
+    clips never do: an id that a file name cannot carry whole (other signs, capitals: they do not count
+    on every disk) gets a few letters of its hash."""
     slug = "_".join(words(c.get("title") or c.get("query") or "")[:4])[:40]
-    ident = re.sub(r"[^\w-]", "", str(c.get("id") or "clip"))[:40]
+    given = str(c.get("id") or "clip")
+    ident = re.sub(r"[^\w-]", "", given)[:40]
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", given):
+        ident += "-" + hashlib.sha1(given.encode()).hexdigest()[:6]
     return "_".join(x for x in (str(c.get("source") or "clip"), ident, slug) if x) + ext
 
 
@@ -439,10 +541,11 @@ def credit_label(rec: dict) -> str:
 CREDIT_AUTHOR_CHARS = 48                # an author's name in credits.txt (the full name stays in the record)
 # credits.txt goes into the video's description: it is written in the project's language
 CREDIT_WORDS = {
-    "es": {"official": "canal oficial", "unknown": "autor desconocido",
+    "es": {"official": "canal oficial", "unknown": "autor desconocido", "no_license": "licencia desconocida",
            "licenses": {"pexels license": "Licencia de Pexels", "pixabay content license": "Licencia de contenido de Pixabay",
                         "public domain": "Dominio público"}},
-    "en": {"official": "official channel", "unknown": "unknown author", "licenses": {}},
+    "en": {"official": "official channel", "unknown": "unknown author", "no_license": "unknown license",
+           "licenses": {}},
 }
 
 
@@ -450,15 +553,15 @@ def credit_line(rec: dict, language: str = "es") -> str:
     """One line for the video's description (credits.txt), in the project's language. The author is
     shortened like the caption (a commons' "X derivative work of / …" keeps "X"), a little longer."""
     w = CREDIT_WORDS.get(language, CREDIT_WORDS["es"])
+    page = f" — {rec['url']}" if rec.get("url") else ""
     if rec.get("kind") == OFFICIAL:
         who = str(rec.get("brand") or short_author(rec.get("author"), CREDIT_AUTHOR_CHARS) or w["official"])
-        return f"Video: {who} ({w['official']}) — {rec.get('url')}"
+        return f"Video: {who} ({w['official']}){page}"
     library = SOURCE_NAMES.get(str(rec.get("source")), str(rec.get("source") or "").title())
     author = short_author(rec.get("author"), CREDIT_AUTHOR_CHARS) or w["unknown"]
     lic = str(rec.get("license") or "").strip()
-    lic = w["licenses"].get(lic.lower(), lic)
-    licensed = f", {lic}" if lic else ""
-    return f"Video: {author} / {library}{licensed} — {rec.get('url')}"
+    lic = w["licenses"].get(lic.lower(), lic) or w["no_license"]
+    return f"Video: {author}{f' / {library}' if library else ''}, {lic}{page}"
 
 
 def credits_text(records: list[dict], language: str = "es") -> str:
@@ -499,32 +602,57 @@ def issues(used: list[dict], total: float, s: dict) -> list[tuple[str, str]]:
     return out
 
 
-def plan_files(plan) -> set[str]:
-    """Every clip of footage/ a plan names, anywhere in it (a cutaway's `file`, a shot's…), as
-    "footage/<name>" — written relative, absolute or with backslashes."""
-    out: set[str] = set()
-
-    def walk(x) -> None:
-        if isinstance(x, dict):
-            for v in x.values():
-                walk(v)
-        elif isinstance(x, list):
-            for v in x:
-                walk(v)
-        elif isinstance(x, str):
-            t = x.replace("\\", "/")
-            if t.startswith(f"{FOLDER}/") or f"/{FOLDER}/" in t:
-                out.add(f"{FOLDER}/" + t.rsplit(f"{FOLDER}/", 1)[1])
-    walk(plan)
-    return out
+REFUSED_KEY = "_rejected"                # a cue's clips turned down for it: named by the plan, but not shown
 
 
-def unused_clips(records: list[dict], referenced: set[str]) -> tuple[list[dict], list[dict]]:
-    """(the records no plan names — whatever their `used` flag says, it may be older than the plan —,
-    the records marked `"used": false` that a plan still names: those are never deleted)."""
-    unused = [r for r in records if str(r.get("file")) not in referenced]
-    kept = [r for r in records if str(r.get("file")) in referenced and r.get("used") is False]
-    return unused, kept
+def has_file(rec: dict) -> bool:
+    """Whether an entry of credits.json says which file it is about."""
+    return isinstance(rec.get("file"), str) and bool(rec["file"])
+
+
+def strings_in(data, skip: tuple[str, ...] = ()) -> list[str]:
+    """Every text inside a plan or a project's settings, the keys included (skip: keys left out)."""
+    if isinstance(data, str):
+        return [data]
+    if isinstance(data, dict):
+        return [t for k, v in data.items() if k not in skip for t in (str(k), *strings_in(v, skip))]
+    if isinstance(data, (list, tuple)):
+        return [t for v in data for t in strings_in(v, skip)]
+    return []
+
+
+_WRITTEN = re.compile(r"[\"“”']([^\"“”'\n]+)[\"“”']|=\s*([^\s\]\"“”']+)")
+
+
+def values_in(text: str) -> list[str]:
+    """What a script writes in quotes or after "=": the values of its cues (file="clips/a.mp4")."""
+    return [a or b for a, b in _WRITTEN.findall(text)]
+
+
+def same_letters(text: str) -> str:
+    """A name as disks that ignore capitals and the form of the accents compare it."""
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+def mentions(texts: list[str], file: str) -> bool:
+    """Whether a text names a clip by its file name, in any folder, case or form of its accents. On purpose
+    it says yes too often rather than too seldom: a clip that is named is kept."""
+    name = same_letters(file.replace("\\", "/").rsplit("/", 1)[-1])
+    if not name:
+        return False
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?!\w)", same_letters("\n".join(texts))) is not None
+
+
+def possible_name(file: str) -> bool:
+    """Whether a file can have this name at all (a null character or half a letter in a record: it cannot)."""
+    return "\0" not in file and file.encode("utf-8", "ignore").decode("utf-8") == file
+
+
+def inside_folder(file: str) -> bool:
+    """Whether a record's file is written as a clip of footage/ ("footage/<name>"): not absolute, no "..",
+    not the record itself."""
+    parts = str(file).replace("\\", "/").split("/")
+    return len(parts) > 1 and parts[0] == FOLDER and not any(p in ("", ".", "..") for p in parts) and parts[1:] != [RECORD]
 
 
 def megabytes(n: int | float) -> str:

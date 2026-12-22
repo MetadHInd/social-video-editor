@@ -39,7 +39,12 @@ def read_json(path: str | Path):
 
 
 def write_json(path: str | Path, data) -> None:
-    write_whole(path, json.dumps(data, ensure_ascii=False, indent=2))
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:              # half a letter ("\ud800") that a file brought: written as it came
+        text = json.dumps(data, indent=2)
+    write_whole(path, text)
 
 
 def read_yaml(path: str | Path) -> dict:

@@ -99,6 +99,11 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `--salida` | `--out` |
 | `--simular` | `--dry-run` |
 | `--sin-usar` | `--unused` |
+| `--limpiar` | `--clean` |
+| `--consulta` | `--query` |
+| `--cuantas` | `--count` |
+| `--elegir` | `--pick` |
+| `--horizontal` | `--landscape` |
 | `--si` | `--yes` |
 | `--completo` | `--full` |
 | `--corto` | `--short` |

@@ -2,6 +2,7 @@
 with a message that never contains the request URL: an API key may travel in it."""
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -14,21 +15,36 @@ from ...domain.footage import FootageError
 from ..files.atomic import publish, temp_name
 
 USER_AGENT = f"social-video-editor/{__version__} (https://github.com/MetadHInd/social-video-editor)"
+NOT_WEB = "its address is not a web one (http, https)"
 CHUNK = 1 << 16
 TOTAL_SECONDS = 180          # a whole download never takes longer than this
 STATUS = {401: "the API key was not accepted", 403: "access refused (check the API key)",
           429: "too many requests for now (rate limit); try again later"}
 
 
+def _is_web(url: str) -> bool:
+    return str(url).lower().startswith(("http://", "https://"))
+
+
 def _open(url: str, headers: dict | None, timeout: float):
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    if not _is_web(url):                                    # file://, ftp://…: an edited list of candidates
+        raise FootageError(NOT_WEB)
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    for name, value in (headers or {}).items():             # an API key: never sent again to where a redirect leads
+        request.add_unredirected_header(name, value)
     try:
-        return urllib.request.urlopen(request, timeout=timeout)     # noqa: S310  (https URLs built by the adapters)
+        response = urllib.request.urlopen(request, timeout=timeout)     # noqa: S310  (checked above)
     except urllib.error.HTTPError as e:
         raise FootageError(STATUS.get(e.code, f"the server answered {e.code}")) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         reason = getattr(e, "reason", e)
         raise FootageError(f"no connection ({reason})") from None
+    except (ValueError, http.client.HTTPException):         # its text may quote the header or the URL: the key
+        raise FootageError("the request could not be sent (does the API key have a line break or a space in it?)") from None
+    if not _is_web(getattr(response, "url", None) or url):
+        response.close()
+        raise FootageError(NOT_WEB)
+    return response
 
 
 def get_json(url: str, params: dict | None = None, headers: dict | None = None, timeout: float = 30):
@@ -40,6 +56,8 @@ def get_json(url: str, params: dict | None = None, headers: dict | None = None, 
             return json.loads(response.read().decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             raise FootageError("the server's answer was not JSON") from None
+        except (http.client.HTTPException, OSError):
+            raise FootageError("the connection was cut before the answer was complete") from None
 
 
 def fetch(url: str, dest: Path, headers: dict | None = None, max_bytes: int | None = None, timeout: float = 60,
@@ -62,11 +80,13 @@ def fetch(url: str, dest: Path, headers: dict | None = None, max_bytes: int | No
                     break
                 size += len(block)
                 if max_bytes and size > max_bytes:
-                    raise FootageError(f"the file is larger than {max_bytes // (1 << 20)} MB (broll.max_megabytes)")
+                    raise FootageError(f"the file is larger than {max_bytes / (1 << 20):g} MB (broll.max_megabytes)")
                 out.write(block)
         if size == 0:
             raise FootageError("the download was empty")
         return publish(tmp, dest)
+    except http.client.HTTPException:
+        raise FootageError("the connection was cut before the answer was complete") from None
     except (TimeoutError, OSError) as e:
         raise FootageError(f"the download failed ({e})") from None
     finally:
