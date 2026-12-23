@@ -244,7 +244,8 @@ class Compositor:
     def _lit_place(self, t: float) -> np.ndarray:
         place = self._base
         if self._own_place:
-            place = self._state(SCENERY, self._once_a_loop(*self.scene.frame_state(t), self._loops), self.scene.scenery, self._draw_place)
+            state = (("settled", 0), 0.0) if self.scene.still_place else None
+            place = self._state(SCENERY, state or self._once_a_loop(*self.scene.frame_state(t), self._loops), self.scene.scenery, self._draw_place)
         if not self._lights:
             return place
         step = math.floor(t * LIGHT_FPS + 1e-6)

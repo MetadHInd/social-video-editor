@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ..domain.graphics import TEMPLATES, build_theme, make_scene, parse_cue
 from ..domain.graphics.scene import Scene, vary_cameras
-from ..domain.graphics.spec import split_list
+from ..domain.graphics.spec import split_list, spoken
 from ..domain.models import UserError
 from ..log import log
 from .services import Services
@@ -57,6 +57,17 @@ SAMPLES = {
         {"template": "diagram", "title": "Adónde va una foto", "nodes": "Celular, Caché, Servidor, Nube",
          "edges": "Celular>Caché:guarda; Caché>Servidor:si es nueva; Caché>Nube:copia; Servidor>Celular:listo", "dur": 6,
          "caption": "Y el celular se entera al final."},
+        {"template": "device", "title": "Tus ajustes a mano", "image": "@screen", "area": "0.02, 0.52, 0.7, 0.2", "label": "Apágalo aquí",
+         "source": "Captura de ejemplo", "caption": "Está a un toque."},
+        {"template": "stamps", "title": "¿Mito o verdad?", "items": "Cerrar apps ahorra batería; El calor la daña; Reiniciar ayuda; Cargar de noche la mata",
+         "marks": "mito,verdad,verdad,mito", "caption": "Dos de cuatro son mitos."},
+        {"template": "flip_counter", "title": "Faltan para el viaje", "from": 30, "to": 7, "step": 1, "unit": "días", "label": "y ya está todo listo", "icon": "globe",
+         "caption": "Solo una semana."},
+        {"template": "options", "title": "¿Dónde guardas tus fotos?", "items": "En el teléfono; En la nube", "highlight": 2, "caption": "Gana la nube."},
+        {"template": "options", "title": "¿Qué gasta más?", "items": "Pantalla; Música; Mapas; Correo", "highlight": "Pantalla", "caption": "La pantalla, siempre."},
+        {"template": "pile", "title": "¿A dónde se va el dinero?", "items": "Renta:$800; Comida:$320; Teléfono:$45; Cine:$30", "total": True, "caption": "Todos los meses."},
+        {"template": "radar", "title": "Una señal, toda la casa", "hub": "Router", "items": "Celular; Laptop; Televisor; Bocina; Cámara", "caption": "Todos a la vez."},
+        {"template": "kinetic_title", "text": "Tu celular no necesita más memoria", "highlight": "memoria", "caption": "De verdad."},
     ],
     "en": [
         {"template": "title", "text": "How does a message travel?", "kicker": "Chapter 1", "icon": "phone"},
@@ -92,6 +103,17 @@ SAMPLES = {
         {"template": "diagram", "title": "Where a photo goes", "nodes": "Phone, Cache, Server, Cloud",
          "edges": "Phone>Cache:saves; Cache>Server:if new; Cache>Cloud:backup; Server>Phone:done", "dur": 6,
          "caption": "And the phone hears back at the end."},
+        {"template": "device", "title": "Your settings at hand", "image": "@screen", "area": "0.02, 0.52, 0.7, 0.2", "label": "Turn it off here",
+         "source": "Sample screenshot", "caption": "It is one tap away."},
+        {"template": "stamps", "title": "Myth or true?", "items": "Closing apps saves battery; Heat harms it; Restarting helps; Charging overnight kills it",
+         "marks": "myth,true,true,myth", "caption": "Two of four are myths."},
+        {"template": "flip_counter", "title": "Until the trip", "from": 30, "to": 7, "step": 1, "unit": "days", "label": "and everything is packed", "icon": "globe",
+         "caption": "Only one week left."},
+        {"template": "options", "title": "Where do you keep your photos?", "items": "On the phone; In the cloud", "highlight": 2, "caption": "The cloud wins."},
+        {"template": "options", "title": "What uses more?", "items": "Screen; Music; Maps; Mail", "highlight": "Screen", "caption": "The screen, always."},
+        {"template": "pile", "title": "Where the money goes", "items": "Rent:$800; Food:$320; Phone:$45; Movies:$30", "total": True, "caption": "Every month."},
+        {"template": "radar", "title": "One signal, the whole house", "hub": "Router", "items": "Phone; Laptop; TV; Speaker; Camera", "caption": "All at once."},
+        {"template": "kinetic_title", "text": "Your phone does not need more memory", "highlight": "memory", "caption": "Really."},
     ],
 }
 
@@ -123,6 +145,8 @@ def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dic
     spec = with_neighbours(spec)
     stage = svc.graphics.stage(W, H, theme or graphics_theme(svc, cfg), cfg.get("language", "es"))
     scene = make_scene(spec, stage)
+    for told in scene.warnings():
+        log(f"WARNING graphic '{scene.name}': {told}")
     if scene.pulse() > 0:
         scene.beats = list(beats or [])
     return scene
@@ -179,7 +203,7 @@ def proof(svc: Services, cfg: dict, out_dir: Path, video: bool = False) -> list[
     out_dir = Path(out_dir)
     theme = graphics_theme(svc, cfg)
     sample = svc.graphics.sample_image(out_dir / "_sample_product.png")
-    language = cfg.get("language", "es")
+    language = spoken(cfg.get("language", "es"))
     screenshot = sample_screenshot(svc, out_dir / "_sample_screen.png", language)
     said = CAPTIONS.get(language, CAPTIONS["en"])
     files = {"@sample": str(sample), "@screen": str(screenshot)}
@@ -216,6 +240,7 @@ def sample_screenshot(svc: Services, out: Path, language: str = "en") -> Path:
     for a screenshot in the style proof."""
     items = {"es": "Ahorro de batería; Modo oscuro; Actualizar en segundo plano",
              "en": "Battery saver; Dark mode; Background refresh"}
+    language = spoken(language)
     stage = svc.graphics.stage(1600, 1000, build_theme(), language)
     page = make_scene({"template": "list", "title": "Ajustes" if language == "es" else "Settings",
                        "items": items.get(language, items["en"])}, stage)

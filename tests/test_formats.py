@@ -15,6 +15,7 @@ from social_video_editor.domain import shorts
 from social_video_editor.domain.backdrop import Backdrop, has_picture
 from social_video_editor.domain.explainer import build_plan
 from social_video_editor.domain.graphics import TEMPLATES, RecordingCanvas, Stage, build_theme
+from social_video_editor.domain.graphics.probe import ProbeCanvas
 from social_video_editor.domain.models import PlanError
 from social_video_editor.domain.script import parse_script, short_name
 
@@ -177,6 +178,45 @@ def test_caption_track_keeps_the_timing_and_stays_in_the_safe_zone(W, H):
     cv = RecordingCanvas(W, H)
     track.draw(cv, 0.5)
     assert any(c[0] == "text" for c in cv.calls)
+
+
+@pytest.mark.parametrize("W, H", [(1080, 1920), (1920, 1080)])
+@pytest.mark.parametrize("words", [["how", "does", "it"], ["incomprehensibilities"] * 3, ["travel?"], ["a"] * 14])
+def test_kinetic_subtitles_come_word_by_word_and_stay_in_the_safe_zone(W, H, words):
+    group = {"words": [{"word": w, "start": 0.4 * i, "end": 0.4 * i + 0.3} for i, w in enumerate(words)], "start": 0.0, "end": 0.4 * len(words) + 0.2}
+    cfg = {"subtitles": {"y": 0.95, "size": 82, "uppercase": True, "style": "Kinetic"}, "check": {}}
+    spec = cs.track_spec([group], cfg, W, H, 9.0)
+    track = cs.track(spec, Stage(W, H, build_theme()))
+    left, top, right, bottom = cs.safe_band(cfg, W, H)
+
+    def drawn(t):
+        cv = ProbeCanvas(W, H, track.st.measure)
+        track.draw(cv, t)
+        return cv.text_boxes
+    for i in range(len(words)):
+        for t in (0.4 * i + 0.02, 0.4 * i + 0.12, 0.4 * i + 0.35):
+            boxes = drawn(t)
+            assert [w for w, _ in boxes] == [w.upper() for w in words[:i + 1]]            # only what was already said
+            for _, b in boxes:
+                assert b[0] >= left - 2 and b[2] <= right + 2 and b[1] >= top - 2 and b[3] <= bottom + 2
+    last = drawn(group["end"] - 0.05)
+    for i, (_, a) in enumerate(last):
+        assert all(min(a[2], b[2]) <= max(a[0], b[0]) + 1 or min(a[3], b[3]) - max(a[1], b[1]) < 0.2 * (a[3] - a[1]) for _, b in last[i + 1:])
+    size = track.sizes[0]                                    # a gap that is seen, edges included, also while a word is past its size
+    for t in [0.02 * k for k in range(int(group["end"] / 0.02))]:
+        boxes = [b for _, b in drawn(t)]
+        for a, b in zip(boxes, boxes[1:]):
+            assert abs((a[1] + a[3]) - (b[1] + b[3])) > size * 1.3 or b[0] - a[2] > size * (cs.EDGE + 0.02), (t, a, b)
+    assert not drawn(group["end"] + 0.1)
+    assert track.frame_state(0.32)[0] == track.frame_state(0.38)[0] != track.frame_state(0.05)[0]       # drawn again only while it moves
+
+
+def test_the_two_drawn_styles_never_share_a_clip():
+    kinds = [cs.track_spec(GROUPS, {"subtitles": {"style": k}}, 1080, 1920, 2.0) for k in ("caption", "kinetic")]
+    assert kinds[0] != kinds[1] and "style" not in kinds[0]
+    stage = Stage(1080, 1920, build_theme())
+    assert type(cs.track(kinds[0], stage)) is cs.SubtitleTrack and type(cs.track(kinds[1], stage)) is cs.KineticTrack
+    assert legacy_es.config({"subtitulos": {"estilo": "Cinético"}})["subtitles"]["style"] == "kinetic"
 
 
 def test_caption_style_is_off_by_default_and_has_a_spanish_name():

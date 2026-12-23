@@ -32,7 +32,7 @@ BESIDE = 0.05               # what is next to a graphic is what is on screen thi
 PHOTO_MOTION = "zoom_in"
 CLIP_MIN_SPEED = 0.5        # a clip shorter than its time on screen is slowed down, at most to this
 CLIP_KEYS = ("focus_x", "focus_y", "zoom", "color", "fit")     # shot keys a clip cutaway may carry
-FILE_KEYS = ("image",)      # graphic keys that name a file: relative to the project folder, like a photo's
+FILE_KEYS = ("image", "image2")      # graphic keys that name a file: relative to the project folder, like a photo's
 
 
 @dataclass

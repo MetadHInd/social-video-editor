@@ -39,7 +39,7 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 - `dur` is the seconds on screen (each template has a default). `color` is an ink of the theme, a theme
   color name or `#RRGGBB`. `caption` draws what is being said in the narration box under the graphic.
 - `camera` and `camera_amount` choose the camera move of a full-frame graphic ([Camera and depth](#camera-and-depth)).
-- Spanish keys and template names are accepted (`barras`, `datos`, `unidad`…): [LEGACY_KEYS.md](LEGACY_KEYS.md).
+- Spanish keys and template names are accepted, with or without accents and capitals (`barras`, `datos`, `Título`…): [LEGACY_KEYS.md](LEGACY_KEYS.md).
 
 ## Templates
 
@@ -56,11 +56,66 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | `versus` | Two things face to face (an illustration when the name is known) around a VS stamp; one row at a time, both figures as bars that meet in the middle; the better side gets the color and a check, the side that wins more rows is crowned with the score | **`left`**, **`right`**, **`rows`** (`"Battery:20 h\|9 h; Price:900*\|1200"`: `Label:left\|right`; a `*` marks the better value, else the higher number wins; text values win only with a `*`), `icons` (two; `-` = none), `title`, `source`, `color` | 5.0 |
 | `code` | A terminal (a prompt before each command, the output printed under them) or an editor (line numbers, the output on a paper slip below): the lines are typed one by one with a cursor, colored by token; one line can be marked. Long lines wrap in a vertical frame | **`lines`** (`"npm install; npm run build"`; or `text` with line breaks — `\n` in a cue — when a line has `;`), `lang` (empty / `bash` / `zsh`… = terminal; `python`, `js`… = editor), `prompt` (`$` in a terminal), `output` (lines), `highlight` (line number or words of a line), `file` (name on the window bar), `title`, `color` | 5.0 |
 | `screen` | A screenshot in a device or browser frame with a ring on the part that matters, then zoomed to it — or, when the frame leaves a band empty (a wide screenshot in a vertical video, a phone screenshot in a landscape one), that part magnified in a loupe joined to the ring | **`image`** (file, relative to the project like a photo), `focus_x`, `focus_y` (0–1; default the middle), `zoom` (1–8; default 2.2), `frame` (`browser`, `phone`, `window`, `none`; default by the picture's shape), `url`, `label` (a note by the ring), `title`, `source`, `color` | 4.5 |
+| `device` | A **screen recording** or a screenshot on the screen of a solid phone, tablet or laptop that turns, comes closer and settles; the recording plays while it moves. One area of the screen can rise from it as a slab; finger taps; a second screen beside it ([Screens on a device](#screens-on-a-device)) | **`image`** (a picture or a video, relative to the project), `device` (`phone`, `tablet`, `laptop`; default by its shape), `clip_start` (second of the video it starts at), `area` (`"x, y, width, height"`, 0–1), `area_at` (second), `taps` (`"x, y, second; …"`), `image2`, `device2`, `clip_start2`, `label` (a note: on a strip that hangs from the area that rises), `title`, `kicker`, `source`, `color` | 5.0 |
+| `stamps` | A grid of thick cards (illustration and name) that get a tilted **stamp** one after another: a rubber stamp comes down, presses and leaves "MYTH", "TRUE", "APPROVED", a check, a cross or a word of yours ([Stamps, choices and piles](#stamps-choices-and-piles)) | **`items`** (`"Item; Item"`, 1 to 9), **`marks`** (one for all the items, or exactly one per item: `myth`, `true`, `false`, `correct`, `incorrect`, `approved`, `check`, `cross` or any short word; `-` or a blank = no stamp), `icons` (one per item, `-` = none; default by its words), `times` (seconds, one per item), `title`, `kicker`, `source`, `color` | 5.0 |
+| `flip_counter` | A number that **turns like a split-flap calendar** until it lands: days that are left, hours, money. It comes in already turning and each leaf waits a little more than the one before; a count down keeps its zeros (07) | **`to`** (what is written with it is shown too: `$1,250`, `80%`), `from` (default 0), `step` (how much each leaf changes; it turns 16 leaves at most and skips the rest evenly), `prefix` (`$`), `unit` (large, on a tag: "days"), `label`, `times` (the second it lands), `icon`, `title`, `kicker`, `source`, `color` | 4.5 |
+| `options` | 2 to 8 **choices, one lit when it is said**: two split the whole screen along a diagonal that moves towards the loser; more are thick tiles in a staggered grid, the chosen one comes forward with a check and the others go out | **`items`** (`"Option; Option"`), `highlight` (the chosen one: its label or its number; none = nobody wins), `at` (second it is said), `icons` (one per item, `-` = its letter; default by its words), `title`, `kicker`, `source`, `color` | 4.5 |
+| `pile` | Receipts or cards that **fall, turn in the air and stack**, each one leaving the name of the one before in sight; the total counts up as they land | **`items`** (`"Rent:$800; Food:$300"` or only names, 1 to 8), `total` (`yes` or `1` = their sum, counting up; `no` or `0` = none; or a text shown at the end: `$0`, `Too much`), `label` (beside the total; default "Total"), `look` (`receipt`, `card`; default: receipts when there are values), `icons` (one per item, `-` = none), `times` (second each one lands), `title`, `kicker`, `source`, `color` | 5.0 |
+| `radar` | A **hub that sends waves** over a tilted floor: the nodes around it light up when a wave reaches them and get a check | **`items`** (`"Node; Node"`, 1 to 8), `hub` (what sends them), `hub_icon` (default by its name; a router without a name), `icons` (one per item, `-` = its letter), `times` (second each one lights up), `title`, `kicker`, `source`, `color` | 5.0 |
+| `kinetic_title` | Solid **words that spring in one by one**, in rows as wide as the frame, with the size each row allows; the chosen one stands on a thick slab of color. What is still to come is seen as a faint outline | **`text`** (up to 14 words; `\|` starts a row, else the rows are chosen so that the words are large), `highlight` (the word or words on the slab, or a number), `times` (second each word is said), `kicker`, `source`, `color` | 3.0 |
 | `lower_third` | A small caption box **over the video** (transparent background), in the bottom-left corner of the safe zone so it covers little of the picture: who, what, or where a clip comes from. In a landscape frame it ends at 0.74·H, clear of the subtitles (which start at 0.77·H in the explainer recipe) | **`text`**, `kicker`, `color` | 3.0 |
 | `callouts` | **Over the video**: 1–6 notes that pop up around the presenter, each an illustration on a round stamp with its label, a figure on the accent color, or a word on paper underlined by hand | **`items`** (list), `times` (second each one appears; default one every 0.6 s), `icons` (one per item; `-` = label alone; default: by label), `link=true` (up to 4, in a row joined by arrows: a small diagram that builds up), `color` | 4.0 |
 | `bullets` | **Over the video**: 1–4 short lines stacked at the presenter's side, one by one | **`items`** (list), `times`, `color` | 4.5 |
 | `scene` | An **illustrated scene**: a thing doing what the sentence says, played once and then alive in a loop — an app swiped away (`swipe`), opened (`open`), asleep (`sleep`), a battery that drains or charges (`drain`, `charge`), a packet that travels (`send`), something stored (`store`), frozen (`freeze`), cleaned (`clean`), working hard (`work`), waiting (`wait`), faster or slower (`faster`, `slower`), two things compared on a balance (`compare`), a magnifier that finds (`search`), a cable that plugs in (`connect`), something thrown in the trash (`delete`), pieces downloaded into a device (`download`), one stream shared among many (`share`), a line waiting at a gate (`queue`). The engine's director draws one when no footage is good enough | **`action`**, `subject` (an illustration; default by action), `target` (send / store / connect / delete / download: where it goes; compare: the other thing; share / queue: who receives or waits), `text` (a short poster above), `kicker`, `color` | 3.5 |
 | `pip_frame` | **Over the video**: the paper frame of the presenter's window (picture-in-picture). The engine draws it by itself; a pack can replace it | **`rect`** (`"x, y, w, h"` as shares of the frame), `label`, `color` | 3.0 |
+
+### Screens on a device
+
+```
+[device image="footage/app.mp4" clip_start=2 title="Every expense in one place" taps="0.82, 0.93, 1.5"]
+[device image="orders.png" device=laptop area="0.34, 0.12, 0.32, 0.22" area_at=1.4 label="318 orders this week"]
+[device image="before.mp4" image2="after.mp4" title="Before and after"]
+```
+
+- `image` may be a video (`.mp4 .mov .m4v .mkv .webm .avi .gif …`): it plays at its own speed from `clip_start`, each output
+  frame showing the frame of the recording that belongs to that second, also when its frame rate varies or the phone was
+  held sideways or its pixels are not square. When it ends its last frame stays. It is silent, and it is read as it goes: a long one takes no more memory.
+- `taps` and `area` are fractions of the screen as it is seen (0, 0 = its top left corner). `area_at` and the seconds of
+  the taps count from the start of the graphic. Without a second, the taps come one after another.
+- A picture much taller than the screen (a whole page) goes down through it; then `area` is a fraction of the whole
+  picture, and it stops there.
+- Replacing the file draws the graphic again (its size and date are part of the key of the cached clip).
+- `screen` is the flat one: it zooms to a detail of a screenshot. Use `device` to present an app or a page, and for videos.
+
+### Stamps, choices and piles
+
+```
+[stamps title="Is it true about your phone?" items="Closing apps saves battery; Heat hurts the battery; Restarting helps" marks="myth, true, true" times="1.2, 2.6, 3.9"]
+```
+
+- `marks` are never filled in or repeated by the engine, because a stamp says that something is true or false: write one for
+  all or one per item (`marks="myth, -, true"`: the second card gets no stamp).
+- `marks` in Spanish work too (`mito`, `verdad`, `verdadero`, `falso`, `falsa`, `correcto`, `incorrecto`, `aprobado`, `si`, `no`); the word on the stamp is in the language of
+  the project. The good ones are green (the color `good` of the theme or its ink `green`), the bad ones in the color `alert`;
+  a word of your own takes the color of the graphic.
+- Without `times` everything happens in order in the time there is, also in a graphic of a second and a half. `times` count
+  from the start of the graphic: write the second each thing is said. Fewer times than things: the rest follow.
+
+```
+[options title="Where do you keep your photos?" items="On the phone; In the cloud" highlight=2 at=1.8]
+```
+
+```
+[pile title="Where the money goes" items="Rent:$800; Food:$320; Phone:$45; Movies:$30" total=yes]
+```
+
+```
+[radar title="One signal, the whole house" hub="Router" items="Phone; Laptop; TV; Speaker; Camera"]
+```
+
+```
+[kinetic_title text="Your phone does not need more memory" highlight="memory"]
+```
 
 ### Illustrations
 
@@ -368,6 +423,16 @@ A pack may also draw places and decide how a card is dressed:
 
 Two modules help a template (built in or of a pack) go beyond a flat drawing. Both are pure functions of
 time, so the frames can be drawn in any order.
+
+A third one, **`sets`**, is what the built-in templates with volume share: `Placed` (a scene in the element `"place"`: a wall lit
+from the horizon and a floor in perspective; register your own `"place"` in a pack and all of them move there (take `**_`: it is
+told `color`, `kind` and `floor`, how much more light falls on it when nothing is written at the foot of the frame); it is
+drawn once, with `t = 0`, and kept for the whole graphic, so nothing in it can move), `plate` (a
+thick card turned in the air; it returns the corners of its face) with `on_quad` (draw on it as on a flat page),
+`heading`, `times`, `palette`, `floaters`. A `scenery()` that never changes says so with `still_place = True` and is drawn once;
+a template that writes its own `scenery(cv, t)` without saying so is drawn at each instant, also over one of these.
+`canvas.image(sets.moment("clip.mp4", 1.25), …)` draws the frame a video shows at that second, and `stage.clip(file)` tells its
+width, height and seconds; a template that plays one returns a new state for each frame (`frame_state`), as `device` does.
 
 **`timeline`** composes tweens and reads them at any instant: `tween`, `spring`, `hold` and `wait` are the
 pieces; `chain` (one after another), `all_` (at once), `sequence(step, …)` (each a little later),

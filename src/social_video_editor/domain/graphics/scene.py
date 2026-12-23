@@ -15,7 +15,7 @@ from . import camera as cameras
 from . import motion
 from .canvas import Canvas, fake_measure
 from .probe import ProbeCanvas, union
-from .spec import seconds
+from .spec import seconds, spoken
 
 # safe zone as fractions (x0, y0, x1, y1): vertical keeps clear of the apps' buttons on the right and
 # leaves the band below for the narration box (kit.caption) and the apps' own texts; landscape leaves
@@ -37,12 +37,14 @@ class Stage:
     measure: Callable[[str, str, float], float] = fake_measure
     language: str = "es"
     image_size: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # None = unreadable
+    clip: Callable[[str], tuple[int, int, float] | None] = lambda file: None      # a video: width, height, seconds
     varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)
     vertical: bool = field(init=False)
     safe: tuple[float, float, float, float] = field(init=False)
 
     def __post_init__(self):
+        self.language = spoken(self.language)
         self.u = min(self.W, self.H) / 1080
         self.vertical = self.H > self.W
         f = self.theme.get("safe", {}).get("vertical" if self.vertical else "landscape") or (
@@ -78,7 +80,16 @@ class Scene(ABC):
     beat_share = 1.0           # how much of the theme's pulse it takes: less where small letters or figures are read
     parallax: tuple[float, float, float] | None = None     # depths of scenery, draw and foreground (None: the theme's)
 
+    still_place = False        # True: its scenery() never changes, so the renderer draws it once
+
     scales: tuple[float, ...] | None = None      # sizes tried, largest first (None: from the theme)
+
+    def __init_subclass__(cls, **kwargs):
+        """A template that draws a place of its own says itself whether it stands still: what it inherits is about the
+        place it replaces, and one that moves would be frozen."""
+        super().__init_subclass__(**kwargs)
+        if "scenery" in vars(cls) and "still_place" not in vars(cls):
+            cls.still_place = False
 
     def __init__(self, spec: dict, stage: Stage):
         self.spec, self.st = spec, stage
@@ -205,7 +216,8 @@ class Scene(ABC):
         for t in sorted({self.settle * 0.6, self.settle, (self.settle + self.dur) / 2, max(self.dur - 0.04, 0.0)}):
             cv = ProbeCanvas(st.W, st.H, st.measure)
             self.draw(cv, t)
-            words += [box for _, box in cv.text_boxes]
+            # a word still flying in from outside is not where the words are
+            words += [b for _, b in cv.text_boxes if t >= self.settle or (st.safe[0] - 1 <= b[0] and st.safe[1] - 1 <= b[1] and b[2] <= st.safe[2] + 1 and b[3] <= st.safe[3] + 1)]
             drawn += [box for _, box in cv.text_boxes + cv.shapes]
             now = set()
             for _, (x0, y0, x1, y1) in cv.shapes:
@@ -238,6 +250,10 @@ class Scene(ABC):
     def sounds(self) -> list[tuple[str, float]]:
         """(sound effect, seconds from the start of the graphic)."""
         return [("whoosh", 0.0)]
+
+    def warnings(self) -> list[str]:
+        """What is not a mistake but looks like one: told to the user when the graphic is made."""
+        return []
 
     def lines(self) -> list[str]:
         """The words on screen once everything has appeared (to check there is time to read them)."""

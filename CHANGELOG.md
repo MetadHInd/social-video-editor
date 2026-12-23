@@ -23,6 +23,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `sve graphic <project> --shot N` draws such a graphic with the same spec as the render.
 - For packs: `Scene.entrance`, when a scene that never settles can be read, and `Scene.caption_level(t)`, to fade the caption
   before the end.
+- Graphic templates `device` (a screen recording or screenshot on a solid phone, tablet or laptop), `stamps` (cards stamped one
+  by one; a mark nobody wrote is never filled in), `flip_counter`, `options` (A or B, or a grid with one lit), `pile` (receipts
+  that fall while the total counts up), `radar` and `kinetic_title`: each with its own composition for vertical, landscape and
+  square, sounds, and Spanish names.
+- Videos inside graphics, in step with the output, including variable frame rate, rotated clips and non-square pixels.
+- `subtitles.style: kinetic`: the spoken words spring in one by one, readable over any picture and inside the safe zone.
+- Amounts in `pile` and `flip_counter` are read whole by language (`$1,250`, `12,50 €`, `-$50`); an ambiguous value or mixed
+  units are an error, and a written total that does not match its items gives a warning.
 - `sve broll --query "…"` (no project): a sheet of the clips found, with id, length, size, license and author; `--pick`
   downloads the chosen ones with `credits.json` and `credits.txt`, framed around the subject with `--vertical` or
   `--landscape`. Options `--source`, `--count`, `--language`, `--out`. Nothing without an accepted license is downloaded,
@@ -85,6 +93,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- Spanish names of templates and keys accept accents and capitals; `en-US` or `EN` count as `en`.
+- A background that never changes is drawn once per graphic (a template with its own `scenery` is drawn at each instant unless
+  it sets `still_place = True`); words still flying in do not widen the room of the camera.
 - Diagram labels stand beside their arrows. The theme's numbers are checked when a graphic is made, with an error that names
   the key.
 - What `sve broll` prints is in the project's language (es / en).

@@ -43,7 +43,7 @@ def translate(data, ctx: Ctx):
         return {ctx.entry_names.get(k, k): translate(v, ctx.entry) for k, v in data.items()}
     out = {}
     for k, v in data.items():
-        ek = ctx.keys.get(k, k)
+        ek = _value(k, ctx.keys)
         if k in ctx.removed or ek in ctx.removed:
             continue
         if ek in ctx.values:
@@ -55,14 +55,22 @@ def translate(data, ctx: Ctx):
 
 
 class AsSaid(dict):
-    """A table of values that are found with accents and capitals too ("Órbita")."""
+    """A table of values (or keys) that are found with accents and capitals too ("Órbita", "Título"), however the table writes them."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.plain = {plain(k): v for k, v in self.items()}
+
+
+def plain(text: str) -> str:
+    return "".join(c for c in normalize("NFD", text.strip().lower()) if not combining(c))
 
 
 def _value(v, table: dict):
     if isinstance(v, list):
         return [_value(x, table) for x in v]
     if isinstance(v, str) and v not in table and isinstance(table, AsSaid):
-        return table.get("".join(c for c in normalize("NFD", v.strip().lower()) if not combining(c)), v)
+        return table.plain.get(plain(v), v)
     return table.get(v, v) if isinstance(v, str) else v
 
 
@@ -77,11 +85,17 @@ EFFECT_TYPES = {"zoom_golpe": "zoom_punch", "empuje": "push_in", "alejar": "pull
 # unchanged: flash
 SHOT_TYPES: dict[str, str] = {"grafico": "graphic"}  # polaroid, collage: same in both languages
 # graphic shots / cues (docs/GRAPHICS.md): template names and their keys
-GRAPHIC_TEMPLATES = {"barras": "bars", "cifra": "number", "ficha": "product_card", "cartel": "title",
+GRAPHIC_TEMPLATES = AsSaid({"barras": "bars", "cifra": "number", "ficha": "product_card", "cartel": "title",
                      "titular": "headline", "lista": "list", "rotulo": "lower_third", "diagrama": "diagram",
                      "apuntes": "callouts", "vinetas": "bullets", "marco_ventana": "pip_frame", "escena": "scene",
-                     "lineas": "line_chart", "frente_a_frente": "versus", "codigo": "code", "pantalla": "screen"}
-GRAPHIC_KEYS = {"plantilla": "template", "titulo": "title", "datos": "data", "unidad": "unit", "prefijo": "prefix",
+                     "lineas": "line_chart", "frente_a_frente": "versus", "codigo": "code", "pantalla": "screen",
+                     "dispositivo": "device",
+                     "sellos": "stamps",
+                     "contador": "flip_counter",
+                     "opciones": "options",
+                     "monton": "pile",
+                     "titulo_cinetico": "kinetic_title"})
+GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "data", "unidad": "unit", "prefijo": "prefix",
                 "resaltar": "highlight", "maximo": "max", "valor": "value", "etiqueta": "label", "icono": "icon",
                 "debajo": "sub", "desde": "from", "contar": "count", "nombre": "name", "imagen": "image",
                 "caracteristicas": "specs", "precio": "price", "antetitulo": "kicker", "medio": "outlet",
@@ -91,11 +105,19 @@ GRAPHIC_KEYS = {"plantilla": "template", "titulo": "title", "datos": "data", "un
                 "datos2": "data2", "minimo": "min", "izquierda": "left", "derecha": "right", "filas": "rows",
                 "lineas": "lines", "salida": "output", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
                 "marco": "frame", "direccion": "url", "disposicion": "layout",
-                "camara": "camera", "cantidad_camara": "camera_amount"}
+                "camara": "camera", "cantidad_camara": "camera_amount",
+                "dispositivo": "device", "inicio_clip": "clip_start", "imagen2": "image2", "dispositivo2": "device2",
+                "inicio_clip2": "clip_start2", "área": "area", "area_en": "area_at", "toques": "taps",
+                "hasta": "to", "paso": "step",
+                "momento": "at",
+                "aspecto": "look",
+                "centro": "hub", "icono_centro": "hub_icon"})
 # values of graphic keys
 CAMERA_MOVES = AsSaid({**{es: en for en, es in SPANISH.items()}, "ninguno": "none"})
 DIAGRAM_LAYOUTS = {"cadena": "chain", "flujo": "flow"}
 SCREEN_FRAMES = {"navegador": "browser", "celular": "phone", "ventana": "window", "ninguno": "none"}
+DEVICES = AsSaid({"celular": "phone", "telefono": "phone", "tableta": "tablet", "portatil": "laptop", "computadora": "laptop"})
+PILE_LOOKS = AsSaid({"recibo": "receipt", "tarjeta": "card"})
 # script cues (script.md): the cue names that are not graphic templates, and their keys
 CUE_KINDS = {"camara": "camera", "foto": "photo", "toma": "broll"}
 CUE_KEYS = {"segundos": "seconds", "archivo": "file", "consulta": "query", "ventana": "pip", "marca": "brand",
@@ -104,7 +126,7 @@ PIP_CORNERS = {"abajo_derecha": "bottom_right", "abajo_izquierda": "bottom_left"
                "arriba_izquierda": "top_left"}
 SCRIPT_TAKES = {"ultima": "last", "mejor": "best"}
 SCRIPT_SUBTITLES = {"guion": "script", "voz": "speech"}
-SUBTITLE_STYLES = {"caja": "caption", "recuadro": "caption", "normal": "pillow"}
+SUBTITLE_STYLES = AsSaid({"caja": "caption", "recuadro": "caption", "cinetico": "kinetic", "normal": "pillow"})
 ROLES = {"gancho": "hook", "historia": "story", "revelacion": "reveal", "cierre": "outro",
          "apertura": "opening", "producto": "product", "estrella": "star"}
 # unchanged: polaroid, collage; any other role (free text) is kept
@@ -299,17 +321,17 @@ EFFECT = Ctx(keys={"tipo": "type", "escala": "scale", "cantidad": "amount", "amp
              values={"type": EFFECT_TYPES})
 SEARCH = Ctx(keys={"en": "range", "criterio": "criterion", "texto": "text"}, values={"criterion": CRITERIA})
 SHOT = Ctx(
-    keys={"fuente": "source", "ini": "start", "fin": "end", "velocidad": "speed", "rol": "role",
+    keys=AsSaid({"fuente": "source", "ini": "start", "fin": "end", "velocidad": "speed", "rol": "role",
           "transicion": "transition", "efectos": "effects", "golpes": "beats", "continua": "continuous",
           "buscar": "search", "_buscado": "_searched", "tipo": "type", "de_toma": "from_shot",
           "de_tomas": "from_shots", "fondo_de": "background_from", "texto": "text", "giro": "tilt",
           "columnas": "columns", "enfoque_x": "focus_x", "enfoque_y": "focus_y", "volumen_db": "volume_db",
           "silenciar": "mute", "congelar": "freeze", "nota": "note", "puntaje": "score", "pico": "peak",
           "voz": "voice", "grupo": "group", "_golpes": "_beats", "duracion": "duration",
-          "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone", **GRAPHIC_KEYS},
+          "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone", **GRAPHIC_KEYS}),
     # unchanged: dur, zoom, subdivision, color (its keys use the color table)
     values={"role": ROLES, "transition": TRANSITIONS, "type": SHOT_TYPES, "template": GRAPHIC_TEMPLATES,
-            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "camera": CAMERA_MOVES},
+            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
     children={"effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
     removed=frozenset({"_apariciones"}),
 )
@@ -321,14 +343,14 @@ TEXT = Ctx(
 )
 # a cutaway (plan "cutaways") or a script cue: a graphic's keys plus where / how long it shows
 CUTAWAY = Ctx(
-    keys={"tipo": "type", "en_frase": "at_sentence", "hasta_frase": "until_sentence", "ini": "start", "fin": "end",
+    keys=AsSaid({"tipo": "type", "en_frase": "at_sentence", "hasta_frase": "until_sentence", "ini": "start", "fin": "end",
           "nota": "note", "texto": "text", "movimiento": "motion", "cantidad_movimiento": "motion_amount",
           "desde_palabra": "from_word", "encaje": "fit", "dicho": "said", "consulta_local": "query_local",
           "idioma_consulta": "query_lang", "reserva": "fallback",
-          "enfoque_x": "focus_x", "enfoque_y": "focus_y", **CUE_KEYS, **GRAPHIC_KEYS},
-    values={"type": {**SHOT_TYPES, **CUE_KINDS}, "template": {**GRAPHIC_TEMPLATES, **CUE_KINDS}, "framing": FRAMING_MODES,
+          "enfoque_x": "focus_x", "enfoque_y": "focus_y", **CUE_KEYS, **GRAPHIC_KEYS}),
+    values={"type": {**SHOT_TYPES, **CUE_KINDS}, "template": AsSaid({**GRAPHIC_TEMPLATES, **CUE_KINDS}), "framing": FRAMING_MODES,
             "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES,
-            "camera": CAMERA_MOVES},
+            "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
 )
 PLAN = Ctx(keys={"nota": "note", "tomas": "shots", "textos": "texts", "candidatos_extra": "extra_candidates",
                  "guion": "script", "frases": "sentences", "tomas_encima": "cutaways"},

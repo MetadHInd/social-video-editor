@@ -50,6 +50,13 @@ def from_oklab(lightness: float, a: float, b: float, alpha: float | None = None)
     return "#" + "".join(f"{c:02X}" for c in out)
 
 
+@lru_cache(maxsize=1024)
+def contrast(a: str, b: str) -> float:
+    """How well one is read on the other: 1 (the same) to 21; letters need 4.5 (WCAG 2)."""
+    x, y = (sum(k * _linear(int(c[i:i + 2], 16) / 255) for k, i in ((0.2126, 1), (0.7152, 3), (0.0722, 5))) for c in (a, b))
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+
 @lru_cache(maxsize=4096)
 def mix(a: str, b: str, p: float) -> str:
     """`a` at p = 0, `b` at p = 1. Outside 0…1 (an easing that overshoots) it goes on past them."""

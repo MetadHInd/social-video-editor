@@ -26,6 +26,7 @@ from .canvas import Canvas, saved
 from .icons import ICONS, draw_icon, icon_ink, label_icon
 from .paths import circle, cut, poly, rect, round_rect, smooth_points
 from .scene import Scene, template
+from .spec import spoken
 
 DEFAULTS = {         # action → (default subject, default target)
     "swipe": ("app", "phone"), "open": ("app", "phone"), "sleep": ("app", None), "drain": ("battery", None),
@@ -160,7 +161,7 @@ EXACT = {name: set(words) for name, (_, _, words) in SAID.items()}
 def action_text(action: str, language: str = "es") -> str:
     """A short description of an action ("none" too) in the video's language, for a model that picks one."""
     pair = ACTION_TEXTS.get(action, NO_ACTION)
-    return pair[0] if language == "es" else pair[1]
+    return pair[0] if spoken(language) == "es" else pair[1]
 
 
 def _read(word: str) -> tuple[str, str, bool] | None:

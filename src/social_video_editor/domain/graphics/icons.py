@@ -24,6 +24,7 @@ from . import motion
 from .canvas import Canvas, saved
 from .paths import Path, circle, oval, poly, rect, round_rect, smooth
 from .scene import Stage
+from .spec import spoken
 from .theme import ink as resolve_ink
 
 ICONS: dict[str, Callable] = {}
@@ -176,7 +177,7 @@ NO_ICON = ("ninguna de estas cosas", "none of these things")
 def describe_icon(name: str, language: str = "es") -> str:
     """A short description of an illustration ("none" too) in the video's language; its name when it has none."""
     pair = NO_ICON if name == "none" else DESCRIPTIONS.get(name, (name, name))
-    return pair[0] if language == "es" else pair[1]
+    return pair[0] if spoken(language) == "es" else pair[1]
 
 
 def match_icon(label: str) -> tuple[str, bool] | None:

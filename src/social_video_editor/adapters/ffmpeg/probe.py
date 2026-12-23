@@ -30,6 +30,15 @@ def _heif_support() -> bool:
 HEIF_SUPPORTED = _heif_support()
 
 
+def _pixel_aspect(text) -> float:
+    """"4:3" → 1.333; 1 when the file does not say (also "0:1") or says nonsense."""
+    try:
+        a, b = (float(x) for x in str(text).split(":"))
+        return a / b if a > 0 and b > 0 and 0.1 < a / b < 10 else 1.0
+    except ValueError:
+        return 1.0
+
+
 def is_image(path: str | Path) -> bool:
     """A still photo this engine can read (HEIC/HEIF only with pillow-heif installed)."""
     if not is_image_name(path):
@@ -126,6 +135,9 @@ class FfprobeMediaProbe:
                 hdr=transfer in ("arib-std-b67", "smpte2084"),
                 hlg=transfer == "arib-std-b67",
             )
+            pixel = _pixel_aspect(v.get("sample_aspect_ratio"))
+            if pixel != 1.0:                 # only when its pixels are not square: how wide one is for its height, as watched
+                info["pixel_aspect"] = 1 / pixel if abs(rot) in (90, 270) else pixel
         return info
 
     def duration(self, path: str | Path) -> float:

@@ -82,10 +82,16 @@ def decimals_of(value) -> int:
     return len(m.group().partition(".")[2]) if m else 0
 
 
+def spoken(language) -> str:
+    """"es" for Spanish of anywhere ("es", "ES", "es-MX"), "en" for anything else ("en-US", "EN"): the engine's own words
+    and the way it writes numbers are in these two."""
+    return "es" if re.split(r"[-_]", str(language or "es").strip().lower())[0] == "es" else "en"
+
+
 def format_number(v: float, language: str = "es", decimals: int = 0) -> str:
     """1234567.5 → "1.234.567,5" (es) / "1,234,567.5" (en)."""
     text = f"{v:,.{max(decimals, 0)}f}"
-    if language == "en":
+    if spoken(language) == "en":
         return text
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
 

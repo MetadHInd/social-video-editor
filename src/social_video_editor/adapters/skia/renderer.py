@@ -24,6 +24,7 @@ from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
 from ..system import fonts as system_fonts
 from ..system.fonts import find_font_file, split_face
+from .clips import ClipStore
 from .compositor import CACHE_MB, Compositor, PictureCache
 
 MISSING = "skia-python is not installed (pip install \"social-video-editor[graphics]\")"
@@ -133,8 +134,11 @@ class ImageStore:
     def __init__(self, skia):
         self.skia = skia
         self._images: dict = {}
+        self.clips = ClipStore(skia)
 
     def get(self, file: str):
+        if "#t=" in file:                                # a moment of a video: never kept here
+            return self.clips.get(file)
         if file not in self._images:
             p = FilePath(file).expanduser()
             self._images[file] = self._trimmed(self.skia.Image.open(str(p))) if p.is_file() else None
@@ -473,7 +477,8 @@ class SkiaGraphicRenderer:
 
     def stage(self, W: int, H: int, theme: dict, language: str = "es") -> Stage:
         book = self._book(theme)
-        return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size)
+        return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size,
+                     clip=self._images.clips.about)
 
     def _canvas(self, st: Stage, margin: int = 0, pixels: np.ndarray | None = None) -> SkiaCanvas:
         return SkiaCanvas(self._sk(), st.W, st.H, self._book(st.theme), self._images, margin, pixels)
@@ -539,10 +544,13 @@ class SkiaGraphicRenderer:
             pictures = ((layers.frame(i / fps), i / fps) for i in range(n))
         else:
             pictures = ((body, t) for body, t, _ in self._states(scene, fps, n, opaque=True))
-        for body, t in pictures:
-            if grain is not None:
-                body = self._add_grain(body, grain[int(t * gfps + 1e-6) % GRAIN_PHASES])
-            yield body.tobytes()
+        try:
+            for body, t in pictures:
+                if grain is not None:
+                    body = self._add_grain(body, grain[int(t * gfps + 1e-6) % GRAIN_PHASES])
+                yield body.tobytes()
+        finally:
+            self._images.clips.close()                   # the videos inside it are not decoded any further
 
     def overlay_frames(self, scene: Scene, fps: int, n: int) -> Iterator[np.ndarray]:
         """n RGBA pictures (H×W×4, straight alpha) of the scene on a transparent background."""
@@ -552,15 +560,18 @@ class SkiaGraphicRenderer:
     def still(self, scene: Scene, t: float) -> np.ndarray:
         """The frame at `t` as an RGB array (H×W×3)."""
         st = scene.st
-        if scene.layered():
-            body = self.compositor(scene).frame(t)
-        else:
-            cv = self._canvas(st)
-            cv.begin()
-            if scene.overlay:
-                kit.scenery(cv, st, t)
-            scene.paint(cv, scene.frame_state(t)[1])
-            body = cv.rgb()
+        try:
+            if scene.layered():
+                body = self.compositor(scene).frame(t)
+            else:
+                cv = self._canvas(st)
+                cv.begin()
+                if scene.overlay:
+                    kit.scenery(cv, st, t)
+                scene.paint(cv, scene.frame_state(t)[1])
+                body = cv.rgb()
+        finally:
+            self._images.clips.close()                   # no decoder is left waiting for the next one
         grain = self._grain_fields(st)
         return body if grain is None else self._add_grain(body, grain[0])
 

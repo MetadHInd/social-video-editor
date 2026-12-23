@@ -216,10 +216,10 @@ def poster(cv: Canvas, st: Stage, lines: list[str], cx: float, cy: float, size: 
 
 
 def source_line(cv: Canvas, st: Stage, txt: str, x: float, y: float, anchor: str = "left", p: float | None = None,
-                size: float | None = None) -> None:
-    """Where a figure comes from: small and quiet. `size` in pixels."""
+                size: float | None = None, color: str | None = None) -> None:
+    """Where a figure comes from: small and quiet. `size` in pixels; `color` when what is behind asks for another."""
     if txt:
-        text(cv, st, txt, x, y, "label", size or st.px(27), st.theme["colors"]["muted"], anchor, p=p)
+        text(cv, st, txt, x, y, "label", size or st.px(27), color or st.theme["colors"]["muted"], anchor, p=p)
 
 
 # ── connectors ───────────────────────────────────────────────────────────────
@@ -619,6 +619,16 @@ def split_lines(st: Stage, text: str, font: str, size: float, n: int) -> list[st
     if len(words) <= 14:
         split(0, n, [])
     return best
+
+
+def caption_box(st: Stage, txt: str) -> tuple[float, float, float, float]:
+    """(x, y, w, h) of the narration box at its usual place: a template that goes down to it asks here."""
+    size = st.px(58 if st.vertical else 46)
+    pad = size * 0.62
+    rows = wrap(st, txt, "label", size, st.W * (0.76 if st.vertical else 0.6) - 2 * pad)[:2]
+    w = max(st.measure(r, "label", size) for r in rows) + 2 * pad
+    h = len(rows) * size * 1.24 + 2 * pad - size * 0.28
+    return (st.px(72), st.H * 0.792, w, h) if st.vertical else ((st.W - w) / 2, st.H * 0.975 - h, w, h)
 
 
 def caption(cv: Canvas, st: Stage, txt: str, t: float = 0.0, index: int = 0, *, highlight: str | int | None = None,

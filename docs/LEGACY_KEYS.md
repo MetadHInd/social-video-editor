@@ -531,6 +531,7 @@ Removed (dropped on load) in `config.transitions`: `sonido`
 |---|---|
 | `caja` | `caption` |
 | `recuadro` | `caption` |
+| `cinetico` | `kinetic` |
 | `normal` | `pillow` |
 
 ### Keys of `config.texts`
@@ -901,6 +902,20 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `disposicion` | `layout` |
 | `camara` | `camera` |
 | `cantidad_camara` | `camera_amount` |
+| `dispositivo` | `device` |
+| `inicio_clip` | `clip_start` |
+| `imagen2` | `image2` |
+| `dispositivo2` | `device2` |
+| `inicio_clip2` | `clip_start2` |
+| `área` | `area` |
+| `area_en` | `area_at` |
+| `toques` | `taps` |
+| `centro` | `hub` |
+| `icono_centro` | `hub_icon` |
+| `aspecto` | `look` |
+| `momento` | `at` |
+| `hasta` | `to` |
+| `paso` | `step` |
 
 Values of `camera` (any full-frame graphic), with or without accents and capitals (`Órbita`):
 
@@ -930,6 +945,25 @@ Values of `frame` (screen):
 | `ventana` | `window` |
 | `ninguno` | `none` |
 
+Values of `device` and `device2` (device):
+
+| Spanish | English |
+|---|---|
+| `celular` | `phone` |
+| `telefono` | `phone` |
+| `tableta` | `tablet` |
+| `portatil` | `laptop` |
+| `computadora` | `laptop` |
+
+Values of `look` (pile):
+
+| Spanish | English |
+|---|---|
+| `recibo` | `receipt` |
+| `tarjeta` | `card` |
+
+The names of templates and of the keys above are found with accents and capitals too (`Título`, `Cámara`).
+
 ### Values of `plan.shots.type`
 
 | Spanish | English |
@@ -956,6 +990,12 @@ Values of `frame` (screen):
 | `frente_a_frente` | `versus` |
 | `codigo` | `code` |
 | `pantalla` | `screen` |
+| `dispositivo` | `device` |
+| `sellos` | `stamps` |
+| `contador` | `flip_counter` |
+| `opciones` | `options` |
+| `monton` | `pile` |
+| `titulo_cinetico` | `kinetic_title` |
 
 ### Values of `plan.shots.role`
 
