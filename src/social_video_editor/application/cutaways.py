@@ -86,7 +86,7 @@ def entrance_of(svc: Services, cfg: dict, W: int, H: int, theme: dict | None = N
             return PHOTO_ENTRANCE
         if not ready:
             return DEFAULT_ENTRANCE
-        spec = project_files(svc, base, {k: v for k, v in spec_of(cutaway).items() if k != "dur"})
+        spec = project_files(svc, base, {k: v for k, v in spec_of(cutaway).items() if k not in ("dur", "duration")})
         real = (told or {}).get(id(cutaway)) or {}
         spec = with_neighbours(spec, tuple(real.get("around") or (None, None)), real.get("before"))
         key = json.dumps(spec, sort_keys=True, default=str)

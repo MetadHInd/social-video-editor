@@ -63,7 +63,7 @@ def test_new_graphics_fit_draw_and_keep_moving(name, size, theme, image):
     scene.draw(first, 0.0)
     assert first.calls, f"{name} draws nothing on its first frame"
     last = drawn(scene, scene.dur - 1 / 30)
-    assert last.count("save") == last.count("restore")
+    assert last.count("save") + last.count("push_blur") + last.count("push_alpha") == last.count("restore")
     said = " ".join(last.texts())
     for line in scene.lines():
         assert re.search(r"\w+|\S", line)[0] in said, (name, line)          # code is drawn token by token
@@ -206,15 +206,16 @@ def test_long_commands_wrap_in_a_vertical_frame_instead_of_shrinking():
 
 def test_screen_zooms_inside_the_frame_or_shows_a_loupe_in_the_empty_band():
     bare = {"template": "screen", "image": "shot.png", "focus_x": 0.3, "focus_y": 0.7}
-    wide_in_landscape = make_scene(bare, stage(LANDSCAPE, image=(1920, 1080)))
+    flat = {"decor": {"style": "flat"}}
+    wide_in_landscape = make_scene(bare, stage(LANDSCAPE, flat, image=(1920, 1080)))
     assert wide_in_landscape.loupe is None
     x0, y0, w0, h0 = wide_in_landscape._image_box(0.0)
     x1, y1, w1, h1 = wide_in_landscape._image_box(wide_in_landscape.settle)
     assert w1 > w0 * 1.4                                          # it zoomed in…
     vx, vy, vw, vh = wide_in_landscape.view
     assert x1 <= vx + 0.01 and x1 + w1 >= vx + vw - 0.01           # …and no edge of the screen is left empty
-    assert make_scene(SPECS["screen"], stage(VERTICAL, image=(1920, 1080))).loupe[0] == "below"
-    tall = make_scene(SPECS["screen"], stage(LANDSCAPE, image=(900, 1950)))
+    assert make_scene(SPECS["screen"], stage(VERTICAL, flat, image=(1920, 1080))).loupe[0] == "below"
+    tall = make_scene(SPECS["screen"], stage(LANDSCAPE, flat, image=(900, 1950)))
     assert tall.loupe[0] == "beside" and tall.frame == "phone"
 
 

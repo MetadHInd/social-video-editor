@@ -895,6 +895,7 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `filas` | `rows` |
 | `lineas` | `lines` |
 | `salida` | `output` |
+| `resultado` | `result` |
 | `lenguaje` | `lang` |
 | `indicador` | `prompt` |
 | `aumento` | `zoom` |
@@ -945,6 +946,15 @@ Values of `frame` (screen):
 | `navegador` | `browser` |
 | `celular` | `phone` |
 | `ventana` | `window` |
+| `ninguno` | `none` |
+
+Values of `result` (code):
+
+| Spanish | English |
+|---|---|
+| `bien` | `ok` |
+| `mal` | `error` |
+| `fallo` | `error` |
 | `ninguno` | `none` |
 
 Values of `device` and `device2` (device):

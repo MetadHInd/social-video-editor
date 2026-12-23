@@ -132,7 +132,11 @@ class ProbeCanvas(RecordingCanvas):
 
     def fill_radial(self, path, center, radius, stops, alpha=1.0):
         super().fill_radial(path, center, radius, stops, alpha)
-        self._shape("fill", path and path.bounds(), alpha=alpha)
+        box = path and path.bounds()
+        if box and stops[-1][2] == 0:                 # it fades to nothing: only its heart is something one sees
+            (x, y), r = center, 0.6 * radius
+            box = (max(box[0], x - r), max(box[1], y - r), min(box[2], x + r), min(box[3], y + r))
+        self._shape("fill", box, alpha=alpha)
 
     def image(self, file, x, y, w, h, alpha=1.0):
         super().image(file, x, y, w, h, alpha)

@@ -156,7 +156,7 @@ def test_every_template_lays_out_inside_the_safe_zone_and_draws(size, theme, lan
             assert first.count("fill") + first.count("stroke") > 5                     # scenery from the first frame
         for line in scene.lines():                                                       # everything it says ends up drawn
             assert all(word in " ".join(last.texts()) for word in line.split()[:1]), (scene.name, line)
-        assert last.count("save") == last.count("restore")
+        assert last.count("save") + last.count("push_blur") + last.count("push_alpha") == last.count("restore")
         for t in (0.1, scene.settle * 0.5, scene.settle, scene.dur):
             drawn(scene, t)
     assert seen == set(TEMPLATES)
@@ -172,7 +172,7 @@ def test_first_frame_is_never_empty():
 
 
 def test_a_graphic_grows_until_it_fills_the_safe_zone():
-    st = stage(VERTICAL)
+    st = stage(VERTICAL, {"decor": {"style": "flat"}})
     few = make_scene({"template": "list", "items": "one; two"}, st)
     many = make_scene({"template": "list", "items": "one; two; three; four; five; six", "title": "A long list of things"}, st)
     assert few.k > many.k >= 0.8

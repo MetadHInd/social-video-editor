@@ -27,14 +27,16 @@ KEYWORDS = frozenset("""
     sudo cd ls echo export git npm npx pip pip3 python python3 brew apt curl wget cat grep mkdir rm cp mv
     chmod docker kubectl node yarn cargo go make ssh
 """.split())
-_TOKEN = re.compile(r"""(?P<comment>\#.*$|//.*$)|(?P<string>"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)"""
+_TOKEN = re.compile(r"""(?P<comment>(?<![^\s;,(){}\[\]])\#.*$|(?<!:)//.*$)|(?P<string>"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)"""
                     r"""|(?P<number>\b\d+(?:\.\d+)?\b)|(?P<flag>(?<![\w-])--?[A-Za-z][\w-]*)|(?P<word>[A-Za-z_][\w.-]*)"""
                     r"""|(?P<space>\s+)|(?P<other>.)""")
+_NO_SLASHES = re.compile(_TOKEN.pattern.replace("|(?<!:)//.*$", ""))
+HASH_LANGS = {"python", "py", "ruby", "rb", "perl", "r", "yaml", "yml", "toml"}        # "//" is not a comment in them
 
 
 def code_lines(value) -> list[str]:
     """Lines of code: a list as given; a text is split on line breaks (real ones or a written "\\n"),
-    else on ";" (so a one-line cue can hold several commands)."""
+    else on ";" (so a one-line cue can hold several commands). Lines keep their indentation."""
     if value is None:
         return []
     if isinstance(value, (list, tuple)):
@@ -46,14 +48,18 @@ def code_lines(value) -> list[str]:
         lines.pop()
     while lines and not lines[0].strip():
         lines.pop(0)
-    return [line.strip() if "\n" not in text else line for line in lines]
+    if "\n" in text:
+        return lines
+    # the space after a ";" separates; what is beyond it (indents are even) is the line's own
+    return [lines[0].strip()] + [p[(len(p) - len(p.lstrip(" "))) % 2:] for p in lines[1:]] if lines else []
 
 
-def tokens(line: str, shell: bool) -> list[tuple[str, str]]:
+def tokens(line: str, shell: bool, slashes: bool = True) -> list[tuple[str, str]]:
     """(text, kind) pieces of a line for coloring: comment, string, number, flag, keyword, command,
-    word, space, other. In a shell the first word is the command."""
+    word, space, other. In a shell the first word is the command. slashes: whether "//" opens a comment
+    (not in a shell nor in Python, and never the one of "http://")."""
     out, first = [], True
-    for m in _TOKEN.finditer(line):
+    for m in (_TOKEN if slashes and not shell else _NO_SLASHES).finditer(line):
         kind, txt = m.lastgroup or "other", m.group()
         if kind == "word":
             if shell and first:
@@ -109,8 +115,9 @@ class Code(Scene):
     beat_share = 0.5
     scales = (1.0,)                      # it sizes itself: letters as large as the longest line allows
 
-    def layout(self) -> None:
-        st, sp, z = self.st, self.spec, self.z
+    def _read(self) -> None:
+        """What was asked for, checked."""
+        st, sp = self.st, self.spec
         given = sp.get("lines") if sp.get("lines") not in (None, "", []) else sp.get("text")
         if given in (None, "", []):
             raise PlanError("Graphic 'code' needs 'lines' (or 'text')")
@@ -126,13 +133,17 @@ class Code(Scene):
         self.color, self.ink = ink(st.theme, sp.get("color"))
         self.file = str(sp.get("file") or (self.lang if self.lang and not self.shell else "terminal"))
         self.hi = self._highlight(sp.get("highlight"))
+        self.inline_out = self.shell and bool(self.output)       # a shell prints under the commands
+
+    def layout(self) -> None:
+        st, sp, z = self.st, self.spec, self.z
+        self._read()
         x0, y0, x1, y1 = st.safe
         self.title_size = z(84 if st.vertical else 60)
         self.title_rows = kit.balanced(st, str(sp["title"]), "display", self.title_size, st.safe_w) if sp.get("title") else []
         title_h = len(self.title_rows) * self.title_size * 1.1 + z(60) if self.title_rows else 0
-        inline_out = self.shell and bool(self.output)            # a shell prints under the commands
+        inline_out = self.inline_out
         panel = bool(self.output) and not inline_out             # an editor's output goes on a paper slip below
-        self.inline_out = inline_out
         self.bar_h = z(66)
         self.pad = z(34)
         # the letters: as large as the longest line allows; below a readable size long lines wrap instead
@@ -211,7 +222,7 @@ class Code(Scene):
     def _typed_line(self, cv: Canvas, line: str, x: float, y: float, a: int, b: int) -> float:
         """Characters a…b of a line, colored by token. → where the text ends."""
         st, pos = self.st, 0
-        for txt, kind in tokens(line, self.shell):
+        for txt, kind in tokens(line, self.shell, self.lang not in HASH_LANGS):
             lo, hi = max(a, pos), min(b, pos + len(txt))
             pos += len(txt)
             if hi <= lo:
@@ -364,8 +375,9 @@ class Screen(Scene):
     default_dur = 4.5
     scales = (1.0,)                      # it sizes itself: the frame as large as the picture's shape allows
 
-    def layout(self) -> None:
-        st, sp, z = self.st, self.spec, self.z
+    def _read(self) -> None:
+        """What was asked for, checked."""
+        st, sp = self.st, self.spec
         self.image = str(required(sp, "image", "screen"))
         size = st.image_size(self.image)
         if size is None:
@@ -385,6 +397,11 @@ class Screen(Scene):
         self.label = str(sp.get("label") or "")
         self.source = str(sp.get("source") or "")
         self.color, self.ink = ink(st.theme, sp.get("color"))
+
+    def layout(self) -> None:
+        st, sp, z = self.st, self.spec, self.z
+        self._read()
+        frame = self.frame
         x0, y0, x1, y1 = st.safe
         self.title_size = z(84 if st.vertical else 64)
         self.title_rows = kit.balanced(st, str(sp["title"]), "display", self.title_size, st.safe_w) if sp.get("title") else []

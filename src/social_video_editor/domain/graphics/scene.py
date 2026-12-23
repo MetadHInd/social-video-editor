@@ -37,6 +37,7 @@ class Stage:
     measure: Callable[[str, str, float], float] = fake_measure
     language: str = "es"
     image_size: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # None = unreadable
+    gray: Callable[[str], object] = lambda file: None    # a small gray copy of a picture (rows × columns, 0-255) or None
     clip: Callable[[str], tuple[int, int, float] | None] = lambda file: None      # a video: width, height, seconds
     varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)
@@ -94,7 +95,7 @@ class Scene(ABC):
 
     def __init__(self, spec: dict, stage: Stage):
         self.spec, self.st = spec, stage
-        self.dur = seconds(spec, "dur", self.default_dur)
+        self.dur = seconds(spec, "duration" if spec.get("dur") in (None, "") else "dur", self.default_dur)
         self.beats: list = []              # the music under it: [[second from its start, downbeat], …]
         self.laps = 1                      # ambient loops before the settled picture repeats (motion.LAPS at most)
         self.exit_at: float | None = None  # when a closing animation starts (None: it just stays)

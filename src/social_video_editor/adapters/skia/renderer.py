@@ -134,6 +134,7 @@ class ImageStore:
     def __init__(self, skia):
         self.skia = skia
         self._images: dict = {}
+        self._stickers: dict = {}                 # finished stickers (SkiaCanvas.sticker, in perspective)
         self.clips = ClipStore(skia)
 
     def get(self, file: str):
@@ -158,6 +159,20 @@ class ImageStore:
     def size(self, file: str) -> tuple[int, int] | None:
         img = self.get(file)
         return (img.width(), img.height()) if img is not None else None
+
+    def gray(self, file: str, side: int = 1280) -> np.ndarray | None:
+        """A small gray copy (rows × columns, 0-255; its long side `side` at most): to find where its words are."""
+        img = self.get(file)
+        if img is None:
+            return None
+        k = min(side / max(img.width(), img.height()), 1.0)
+        w, h = max(round(img.width() * k), 1), max(round(img.height() * k), 1)
+        out = np.zeros((h, w, 4), np.uint8)
+        small = self.skia.Surface(out, self.skia.kRGBA_8888_ColorType, self.skia.kPremul_AlphaType)
+        small.getCanvas().clear(self.skia.ColorWHITE)
+        small.getCanvas().drawImageRect(img, self.skia.Rect.MakeWH(w, h), self.skia.SamplingOptions(self.skia.FilterMode.kLinear, self.skia.MipmapMode.kLinear))
+        small.flushAndSubmit()
+        return (out[..., :3] @ np.array([0.299, 0.587, 0.114])).astype(np.float32)
 
 
 KEPT = 4                                  # whole-frame pictures a canvas keeps (SkiaCanvas.kept): about 8 MB each,
@@ -422,6 +437,10 @@ class SkiaCanvas:
 
     def sticker(self, file, x, y, w, h, border, border_color, outline, outline_color):
         sk, img = self.sk, self._image(file)
+        if self.cv.getTotalMatrix().hasPerspective():             # it turns: a new view every frame of the same sticker
+            flat = self._flat_sticker(file, w, h, border, border_color, outline, outline_color)
+            self.cv.drawImageRect(flat, sk.Rect.MakeXYWH(x, y, w, h), self._sampling, sk.Paint(AntiAlias=True))
+            return
         dst = self._fit(img, x + border + outline, y + border + outline, w - 2 * (border + outline), h - 2 * (border + outline))
         if img.isOpaque():                       # no silhouette: a framed photo
             if border > 0:
@@ -442,6 +461,23 @@ class SkiaCanvas:
                         sk.ImageFilters.Dilate(radius, radius)))
                     self.cv.drawImageRect(img, dst, self._sampling, p)
         self.cv.drawImageRect(img, dst, self._sampling, sk.Paint(AntiAlias=True))
+
+
+    def _flat_sticker(self, file, w, h, *look):
+        """A finished sticker as a picture (its borders grow around a silhouette: the slow part), a few kept."""
+        kept, key = self.images._stickers, (file, round(w), round(h), *look)
+        if key not in kept:
+            surface = self.sk.Surface(max(round(w), 1), max(round(h), 1))
+            surface.getCanvas().clear(self.sk.ColorTRANSPARENT)
+            whole, self.cv = self.cv, surface.getCanvas()
+            try:
+                self.sticker(file, 0, 0, w, h, *look)
+            finally:
+                self.cv = whole
+            while len(kept) >= 12:
+                kept.pop(next(iter(kept)))
+            kept[key] = surface.makeImageSnapshot()
+        return kept[key]
 
 
 class SkiaGraphicRenderer:
@@ -478,7 +514,7 @@ class SkiaGraphicRenderer:
     def stage(self, W: int, H: int, theme: dict, language: str = "es") -> Stage:
         book = self._book(theme)
         return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size,
-                     clip=self._images.clips.about)
+                     gray=self._images.gray, clip=self._images.clips.about)
 
     def _canvas(self, st: Stage, margin: int = 0, pixels: np.ndarray | None = None) -> SkiaCanvas:
         return SkiaCanvas(self._sk(), st.W, st.H, self._book(st.theme), self._images, margin, pixels)

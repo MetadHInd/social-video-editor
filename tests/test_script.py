@@ -292,6 +292,15 @@ def test_plan_marks_missing_sentences_and_fails_when_nothing_was_said():
         _plan(said("completely different words"))
 
 
+def test_a_graphic_that_says_dur_and_duration_lasts_its_dur():
+    from social_video_editor.domain.graphics import Stage, build_theme, make_scene
+
+    both = parse_script('One.\n[title text="Hi" dur=2 duration=5]\nTwo.', None, TEMPLATES).cues[0]
+    assert both.seconds is None and both.spec["dur"] == "2" and "duration" not in both.spec
+    assert parse_script('One.\n[title text="Hi" duration=5]\nTwo.', None, TEMPLATES).cues[0].seconds == 5
+    assert make_scene({"template": "title", "text": "Hi", "dur": 2, "duration": 5}, Stage(1080, 1920, build_theme())).dur == 2
+
+
 def test_cue_seconds_and_kinds_reach_the_plan():
     text = "One two three.\n[photo file=\"a.jpg\" seconds=2]\nFour five six. Seven eight nine.\n"
     plan = _plan(said("One two three.", 1, "Four five six.", 0.1, "Seven eight nine."), text)

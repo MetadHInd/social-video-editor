@@ -65,11 +65,26 @@ class Picture:
     y: int = 0
 
 
+def _slanted(end: np.ndarray) -> np.ndarray:
+    """Which rows belong to an edge that runs at a slant (or bends): row after row it moves by a pixel at most, and
+    no single column holds half of it. The short pieces beside one belong to it (the corner of a sheet under it)."""
+    slants = []
+    cuts = np.flatnonzero((np.abs(np.diff(end)) > 1) | ((end[1:] == 0) != (end[:-1] == 0))) + 1
+    for a, b in zip([0, *cuts], [*cuts, len(end)]):
+        if end[a]:
+            slants.append([a, b, np.unique(end[a:b], return_counts=True)[1].max() < 0.5 * (b - a)])
+    out, some = np.zeros(len(end), dtype=bool), any(slanted for _, _, slanted in slants)
+    for a, b, slanted in slants:
+        out[a:b] = slanted or some and b - a < 0.05 * len(end)
+    return out
+
+
 def continue_past(pixels: np.ndarray, margin: int, edges: tuple[str, ...], near: int, inside: int = 3) -> None:
     """Continues, in the margin around the frame, a drawing cut straight at the edges of the frame (a table, a
     wall that ends there): the margin mirrors what is just inside, so a camera that uncovers a few pixels of it
     finds more of the same. near, inside: how far beyond and inside the frame that cut may be. What bends or ends by itself out
-    there is left as it is."""
+    there is left as it is, and so is what crosses the edge at a slant (a tilted page): its mirror would be a
+    piece of it out of place."""
     sides = {"left": pixels, "right": pixels[:, ::-1], "top": pixels.transpose(1, 0, 2),
              "bottom": pixels[::-1].transpose(1, 0, 2)}
     for edge in ("left", "right", "top", "bottom"):               # the last two also fill the corners
@@ -78,6 +93,7 @@ def continue_past(pixels: np.ndarray, margin: int, edges: tuple[str, ...], near:
         side = sides[edge]
         solid = side[:, :margin + inside, 3] >= 250
         end = np.where(solid[:, -1], solid.argmax(axis=1), 0)     # per row: where the drawing ends (0: beyond the margin)
+        end[_slanted(end)] = 0
         ends, rows = np.unique(end[end >= max(margin - near, 1)], return_counts=True)
         at_frame = np.abs(ends - margin) <= 2                     # there even a thin thing is a cut, not its own end
         for e in ends[(rows > 0.05 * len(side)) | (at_frame & (rows >= 3))]:

@@ -178,7 +178,10 @@ def _cue(body: str, line: int, index: int, translate, templates) -> Cue:
     if translate is not None:
         spec = translate(spec)
     name = str(spec.get("template") or "").lower()
-    seconds = spec.pop("seconds", None)
+    said = spec.pop("duration", None)
+    if spec.get("dur") not in (None, ""):                   # both said: `dur` wins, as in a plan
+        said = None
+    seconds = spec.pop("seconds", said)
     if seconds is not None:
         try:
             seconds = float(seconds)

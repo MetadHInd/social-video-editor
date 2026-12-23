@@ -36,26 +36,29 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 - **Pairs** are `label:value` items of a list (`"A:15, B:40"`; use `;` between pairs when a value has a
   comma) — or a JSON list of `[label, value]`.
 - **Numbers** are written plainly (`14900`, `2.5`) and shown for the language (`14.900` / `14,900`).
-- `dur` is the seconds on screen (each template has a default). `color` is an ink of the theme, a theme
+- `dur` (or `duration`; in Spanish `duracion`) is the seconds on screen (each template has a default). `color` is an ink of the theme, a theme
   color name or `#RRGGBB`. `caption` draws what is being said in the narration box under the graphic.
 - `camera` and `camera_amount` choose the camera move of a full-frame graphic ([Camera and depth](#camera-and-depth)).
 - Spanish keys and template names are accepted, with or without accents and capitals (`barras`, `datos`, `Título`…): [LEGACY_KEYS.md](LEGACY_KEYS.md).
+- A key that the template does not read is reported with the one it looks like (`durr`: did you mean `dur`?): an error in
+  `sve graphic --cue`, a warning in a script or a plan, which still render. A pack's template declares keys of its own
+  with `keys = ("speed", "route")` in its class.
 
 ## Templates
 
 | Template | Shows | Keys (required in **bold**) | Default `dur` |
 |---|---|---|---|
-| `title` | A section title or hook as a poster, as large as the frame allows | **`text`** (`\|` forces line breaks), `kicker`, `icon`, `color` | 2.2 |
+| `title` | A section title or hook phrase as thick words that stand on a stage. Its illustration falls on them (beside them in a landscape frame) and the knock runs from word to word; without one the marker does it, and rays of light open behind | **`text`** (`\|` forces line breaks), `kicker` (a hanging sign, never cut), `icon` (default: what the text names, only when it is sure; `none`), `color` | 2.2 |
 | `bars` | 1–8 values as solid columns that rise from zero, on one scale, while their numbers count up; the one that is the point is the last to grow and leaves a line at its height to compare the others with. Values below zero hang from it. In a landscape frame the words have a column of their own on the left. With long names or figures the bars lie on their side | **`data`** (pairs, one measure), `unit`, `prefix`, `title`, `source`, `highlight` (label or row number; default the last), `icon` (the thing that is measured; default the illustration of the labels or of the title, `-` = none), `max`, `color` | 3.5 |
 | `number` | One heavy figure that counts while it comes down, lands on its step and makes what is around it jump; the thing it is about (`icon`) rides on it in a vertical frame and stands beside it in a landscape one. A long unit goes under the figure, a value of several words takes up to three rows. In a vertical frame a figure of many digits is said in millions or billions when none of them is lost (`37400000000` → `37.4 billion`) | **`value`** (a number counts up; other text is shown as is), `label` (above it), `unit`, `prefix`, `sub` (under it), `source`, `icon`, `from`, `count=false`, `color` | 3.0 |
-| `product_card` | A product photo as a sticker with up to 4 facts | **`name`**, `image` (file; a PNG cut-out looks best), `specs` (pairs), `price`, `source`, `color` | 4.0 |
-| `headline` | A headline or quote as a taped paper clipping with a phrase marked | **`text`**, `outlet`, `date`, `highlight` (words of the text), `color` | 4.0 |
-| `list` | 1–6 points, one by one, each on a strip with a round mark | **`items`** (list), `title`, `marks` (`n` numbers, `+` checks, `-` crosses, or one per item: `"+,+,-"`), `color` | 4.5 |
+| `product_card` | A product that turns slowly on a lit stand before a curtain; each fact (up to 4, each in an ink of the theme) lights a point of it and comes out on a plate. A long value goes in two rows and the source is never cut | **`name`**, `image` (file; a PNG cut-out looks best), `icon` (an illustration when there is no image; default: by the name, else a parcel), `specs` (pairs), `price`, `source`, `color` | 4.0 |
+| `headline` | The front page of a newspaper on a table: a marker pen goes over the key words (without `highlight` it underlines the headline) and its picture is alive. The paper is light and its ink dark on any stage; one to three words are printed very large | **`text`**, `outlet` (the name of the paper, up to two rows; without it the page only says "News", or "Noticias" in Spanish), `date`, `highlight` (words of the text), `icon` (what its picture shows; default: by the text; `none` = no picture), `color` | 4.0 |
+| `list` | 1–6 points thrown to their places by a large illustration that jumps for the good ones and shakes for the bad ones; then they light up in turns | **`items`** (list), `title`, `marks` (`n` numbers, `+` checks, `-` crosses, or one per item: `"+,+,-"`), `icon` (who throws them; default: by the title or the points, a warning when all the marks are `-`; `none` = the points alone, wide and in the middle), `color` | 4.5 |
 | `diagram` | 2–8 things on lit plinths on a board seen from above, and the cables between them; the camera follows what travels, step by step, and opens at the end so everything is read at once. A thing with two arrows out to things after it makes it a **flow** (laid out in steps: a branch opens into two; an arrow back to an earlier thing is a loop around the outside); otherwise a chain (a row, or a zigzag in vertical; rows from 6 things on, each one turning back so the path is clear). What a cable says goes beside its own cable and over nothing; what has no such place in a low frame is left out and the engine says so | **`nodes`** (list; `Name:ink` colors one), `edges` (`A>B` or `A>B:label`, in the order they happen; without it a chain joins its things in order, and `-` is no arrows: the things are then read in rows, like a text), `icons` (one per node; `-` = plain box), `title`, `layout` (`chain` / `flow`; default by the edges) | 5.0 |
 | `line_chart` | Values over time as ground that rises: the line draws itself with the marker on its tip and builds the ground under it, the highlighted value comes out on a sign, the others stand on the ground. Nothing is drawn where the line has not arrived yet. Years are spaced by their value. Every figure stays beside its own point, in the ink of its line when there are two; where they do not fit they are said in fewer letters (`$1.2M`, only when no digit is lost) or left out, except the first, the last, the highest, the lowest and the highlighted one as far as they fit | **`data`** (pairs: `"2015:12, 2018:30, 2024:75"`; one measure: `2 h` and `35 min` are converted, `3 km` and `2 h` are an error), `data2` (a second line, same labels), `series` (their names), `unit`, `prefix`, `title`, `source`, `highlight` (label or point number; default the last), `min`, `max` (the ends of the axis, which grows if a value is outside them; see [The axis of `line_chart`](#the-axis-of-line_chart)), `color` | 4.0 |
 | `versus` | Two things face to face on their podiums (an illustration when the name is known) and the VS between them; one row at a time, both figures as solid bars that grow from the middle on one scale; with a single row the podiums are the bars. The better side of a row, when there is one, gets the check, and the side that wins more rows is crowned while the VS turns into the score | **`left`**, **`right`**, **`rows`** (`"Battery:20 h\|9 h; Price:900*\|1200"`: `Label:left\|right`; a `*` marks the better value; see "Who wins in `versus`" below), `icons` (two; `-` = none), `title`, `source`, `color` | 5.0 |
-| `code` | A terminal (a prompt before each command, the output printed under them) or an editor (line numbers, the output on a paper slip below): the lines are typed one by one with a cursor, colored by token; one line can be marked. Long lines wrap in a vertical frame | **`lines`** (`"npm install; npm run build"`; or `text` with line breaks — `\n` in a cue — when a line has `;`), `lang` (empty / `bash` / `zsh`… = terminal; `python`, `js`… = editor), `prompt` (`$` in a terminal), `output` (lines), `highlight` (line number or words of a line), `file` (name on the window bar), `title`, `color` | 5.0 |
-| `screen` | A screenshot in a device or browser frame with a ring on the part that matters, then zoomed to it — or, when the frame leaves a band empty (a wide screenshot in a vertical video, a phone screenshot in a landscape one), that part magnified in a loupe joined to the ring | **`image`** (file, relative to the project like a photo), `focus_x`, `focus_y` (0–1; default the middle), `zoom` (1–8; default 2.2), `frame` (`browser`, `phone`, `window`, `none`; default by the picture's shape), `url`, `label` (a note by the ring), `title`, `source`, `color` | 4.5 |
+| `code` | A laptop on a desk with a terminal (a prompt before each command, the output printed under them) or an editor (line numbers, the output on a slip that comes out below): the lines are typed one by one with a cursor, colored by token; one line can be marked. Long lines wrap in a vertical frame | **`lines`** (`"npm install; npm run build"`; or `text` with line breaks — `\n` in a cue — when a line has `;`; both keep the indentation), `lang` (empty / `bash` / `zsh`… = terminal; `python`, `js`… = editor), `prompt` (`$` in a terminal), `output` (lines), `highlight` (line number or words of a line), `result` (`ok`, `error`, `none`: the coin at the end; without it there is one only when the output leaves no doubt, see below), `file` (name on the window bar), `title`, `color` | 5.0 |
+| `screen` | A screenshot on a real monitor, phone or board that stands on a desk; the marker touches the part that matters and that part comes out as a thick, magnified plate. It takes whole rows or cards, with their switch (the marker presses it), and whole lines of text; running text without a gap comes out at its full width. A point with nothing around it goes to the nearest content | **`image`** (file, relative to the project like a photo), `focus_x`, `focus_y` (0–1; default the middle), `zoom` (1–8; default 2.2), `frame` (`browser`, `phone`, `window`, `none`; default by the picture's shape), `url`, `label` (a note by the ring), `title`, `source`, `color` | 4.5 |
 | `device` | A **screen recording** or a screenshot on the screen of a solid phone, tablet or laptop that turns, comes closer and settles; the recording plays while it moves. One area of the screen can rise from it as a slab; finger taps; a second screen beside it ([Screens on a device](#screens-on-a-device)) | **`image`** (a picture or a video, relative to the project), `device` (`phone`, `tablet`, `laptop`; default by its shape), `clip_start` (second of the video it starts at), `area` (`"x, y, width, height"`, 0–1), `area_at` (second), `taps` (`"x, y, second; …"`), `image2`, `device2`, `clip_start2`, `label` (a note: on a strip that hangs from the area that rises), `title`, `kicker`, `source`, `color` | 5.0 |
 | `stamps` | A grid of thick cards (illustration and name) that get a tilted **stamp** one after another: a rubber stamp comes down, presses and leaves "MYTH", "TRUE", "APPROVED", a check, a cross or a word of yours ([Stamps, choices and piles](#stamps-choices-and-piles)) | **`items`** (`"Item; Item"`, 1 to 9), **`marks`** (one for all the items, or exactly one per item: `myth`, `true`, `false`, `correct`, `incorrect`, `approved`, `check`, `cross` or any short word; `-` or a blank = no stamp), `icons` (one per item, `-` = none; default by its words), `times` (seconds, one per item), `title`, `kicker`, `source`, `color` | 5.0 |
 | `flip_counter` | A number that **turns like a split-flap calendar** until it lands: days that are left, hours, money. It comes in already turning and each leaf waits a little more than the one before; a count down keeps its zeros (07) | **`to`** (what is written with it is shown too: `$1,250`, `80%`), `from` (default 0), `step` (how much each leaf changes; it turns 16 leaves at most and skips the rest evenly), `prefix` (`$`), `unit` (large, on a tag: "days"), `label`, `times` (the second it lands), `icon`, `title`, `kicker`, `source`, `color` | 4.5 |
@@ -63,21 +66,29 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | `pile` | Receipts or cards that **fall, turn in the air and stack**, each one leaving the name of the one before in sight; the total counts up as they land | **`items`** (`"Rent:$800; Food:$300"` or only names, 1 to 8), `total` (`yes` or `1` = their sum, counting up; `no` or `0` = none; or a text shown at the end: `$0`, `Too much`), `label` (beside the total; default "Total"), `look` (`receipt`, `card`; default: receipts when there are values), `icons` (one per item, `-` = none), `times` (second each one lands), `title`, `kicker`, `source`, `color` | 5.0 |
 | `radar` | A **hub that sends waves** over a tilted floor: the nodes around it light up when a wave reaches them and get a check | **`items`** (`"Node; Node"`, 1 to 8), `hub` (what sends them), `hub_icon` (default by its name; a router without a name), `icons` (one per item, `-` = its letter), `times` (second each one lights up), `title`, `kicker`, `source`, `color` | 5.0 |
 | `kinetic_title` | Solid **words that spring in one by one**, in rows as wide as the frame, with the size each row allows; the chosen one stands on a thick slab of color. What is still to come is seen as a faint outline | **`text`** (up to 14 words; `\|` starts a row, else the rows are chosen so that the words are large), `highlight` (the word or words on the slab, or a number), `times` (second each word is said), `kicker`, `source`, `color` | 3.0 |
-| `lower_third` | A small caption box **over the video** (transparent background), in the bottom-left corner of the safe zone so it covers little of the picture: who, what, or where a clip comes from. In a landscape frame it ends at 0.74·H, clear of the subtitles (which start at 0.77·H in the explainer recipe) | **`text`**, `kicker`, `color` | 3.0 |
-| `callouts` | **Over the video**: 1–6 notes that pop up around the presenter, each an illustration on a round stamp with its label, a figure on the accent color, or a word on paper underlined by hand | **`items`** (list), `times` (second each one appears; default one every 0.6 s), `icons` (one per item; `-` = label alone; default: by label), `link=true` (up to 4, in a row joined by arrows: a small diagram that builds up), `color` | 4.0 |
-| `bullets` | **Over the video**: 1–4 short lines stacked at the presenter's side, one by one | **`items`** (list), `times`, `color` | 4.5 |
+| `lower_third` | A small thick plate **over the video** (transparent background), in the bottom-left corner of the safe zone so it covers little of the picture: who, what, or where a clip comes from. In a landscape frame it ends at 0.74·H, clear of the subtitles (which start at 0.77·H in the explainer recipe) | **`text`**, `kicker`, `color` | 3.0 |
+| `callouts` | **Over the video**: 1–6 solid notes that spring up around the presenter, clear of the face, each an illustration on a thick token with its label, a figure on the accent color, or a word underlined by hand | **`items`** (list), `times` (second each one appears; default one every 0.6 s), `icons` (one per item; `-` = label alone; default: by label), `link=true` (up to 4, in a row joined by arrows: a small diagram that builds up), `color` | 4.0 |
+| `bullets` | **Over the video**: 1–4 short lines on thick plates that slide in one by one at the presenter's side (all their words are shown: long ones get smaller) | **`items`** (list), `times`, `color` | 4.5 |
 | `scene` | An **illustrated scene**: a thing doing what the sentence says, played once and then alive in a loop — an app swiped away (`swipe`), opened (`open`), asleep (`sleep`), a battery that drains or charges (`drain`, `charge`), a packet that travels (`send`), something stored (`store`), frozen (`freeze`), cleaned (`clean`), working hard (`work`), waiting (`wait`), faster or slower (`faster`, `slower`), two things compared on a balance (`compare`), a magnifier that finds (`search`), a cable that plugs in (`connect`), something thrown in the trash (`delete`), pieces downloaded into a device (`download`), one stream shared among many (`share`), a line waiting at a gate (`queue`). The engine's director draws one when no footage is good enough | **`action`**, `subject` (an illustration; default by action), `target` (send / store / connect / delete / download: where it goes; compare: the other thing; share / queue: who receives or waits), `text` (a short poster above), `kicker`, `color` | 3.5 |
 | `pip_frame` | **Over the video**: the paper frame of the presenter's window (picture-in-picture). The engine draws it by itself; a pack can replace it | **`rect`** (`"x, y, w, h"` as shares of the frame), `label`, `color` | 3.0 |
+
+### What `code` says about a result
+
+A check or a cross is a claim, so without `result` the engine gives one only when the output is unambiguous: `12 passed,
+0 failed`, `No errors found` or `sin errores` are good, `Error: disk not found` or `hubo 3 errores` are bad, and `Sat Mar 12`
+or a bare `ls` get nothing. Write `result="ok"`, `result="error"` or `result="none"` (`resultado` with `bien`, `error`,
+`ninguno` in Spanish) to decide it yourself.
 
 ### Solid or flat
 
 The data graphics (`diagram`, `versus`, `line_chart`, `bars` and `number`) are drawn **solid**: things with volume, light and shadow in a place that fills the
 frame. The fronts whose sizes are compared always face the camera, from the same zero and on the same scale, so depth
 never changes a comparison. `theme: {decor: {style: flat}}` (or `plano`) brings back the drawings without a place, on the
-theme's stage; the engine also uses them by itself for what would not be read in the solid one. The other templates do
-not change with this key.
+theme's stage; the engine also uses them by itself for what would not be read in the solid one. The same key works for the
+graphics that show an object in a room (`code`, `screen`, `list`, `product_card`, `headline`, `title`) and for the ones over the
+video (`callouts`, `bullets`, `lower_third`). The other templates do not change with it.
 
-The five share the title of the templates over a place (large, with its outline and a shadow of the accent), and nothing that is
+The five data graphics share the title of the templates over a place (large, with its outline and a shadow of the accent), and nothing that is
 read in them is smaller than 34 px in a frame 1080 wide (28 px in a landscape one).
 
 ### The axis of `line_chart`
@@ -116,7 +127,7 @@ the score come at the end only when one side wins more rows and most of the rows
 - A picture much taller than the screen (a whole page) goes down through it; then `area` is a fraction of the whole
   picture, and it stops there.
 - Replacing the file draws the graphic again (its size and date are part of the key of the cached clip).
-- `screen` is the flat one: it zooms to a detail of a screenshot. Use `device` to present an app or a page, and for videos.
+- `screen` brings one detail of a screenshot out to read it. Use `device` to present an app or a page, and for videos.
 
 ### Stamps, choices and piles
 
@@ -350,7 +361,7 @@ line, the drained battery leaves room for its drops, and halftone dots keep thei
 
 ```yaml
 motion: {camera: none, pulse: 0, trail: none}
-decor: {lights: 0, particles: 0, entrance_light: 0}
+decor: {lights: 0, particles: 0, entrance_light: 0, style: flat}
 ```
 
 ## Packs
@@ -434,6 +445,11 @@ A pack may also draw places and decide how a card is dressed:
 
 - a template's `scenery(cv, t)` (default: the theme's stage) can be overridden to draw a room or a
   street instead;
+- an element `studio` (`fn(cv, st, x, y, t, color=…, kind=…, shelf=…)`) is the room of the graphics that show an object:
+  `kind` is `desk`, `stage` (under a string of lamps), `curtain`, `rays` or `table` (seen from above), `x` where its lamp is and `y` where the desk or the floor
+  starts. It is drawn once per graphic;
+- a pack's class that extends a built-in one (`class Mine(templates.Title)`) keeps the drawing it extended, whatever
+  `decor.style` says;
 - an element `backdrop` (`fn(cv, st, x, y, t, **options)`) is drawn as the picture of a voice memo;
 - `@dresser def fn(spec, words, language) -> dict | None` completes the graphic the engine chose for a
   sentence with what the whole sentence says (the director calls `dress(spec, words, language)` on
@@ -540,5 +556,5 @@ A graphic says which frames look the same: each state of a layer is drawn once a
 twos when the theme says so (half the drawings), and after the entrance each layer is a loop of 32 states (≈2.1 s); the
 camera, the lights, the particles, the data pulses and the sparkles do not repeat with it: they are drawn over those
 pictures. A frame only moves and blends the kept pictures, at the full frame rate. They take at most 256 MB per graphic: what does not fit is
-drawn again. A 4 s graphic at 1080 × 1920 takes about 2 s to draw and encode; its segment is cached, so only a
+drawn again. A 4 s graphic at 1080 × 1920 takes about 2 to 4 s to draw (the ones with a place and an object, the most); its segment is cached, so only a
 graphic whose data or theme changed is drawn again.

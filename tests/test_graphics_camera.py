@@ -29,7 +29,7 @@ SMALL_V, SMALL_L = (270, 480), (480, 270)
 MOVES = [m for m in cam.MOVES if m != "none"]
 FLAT = {"decor": {"style": "flat"}}          # the drawings without a place or volume
 OFF = {"motion": {"camera": "none", "pulse": 0, "trail": "none"},
-       "decor": {"lights": 0, "particles": 0, "entrance_light": 0}}
+       "decor": {"style": "flat", "lights": 0, "particles": 0, "entrance_light": 0}}
 BEATS = [[0.1 + 0.5 * i, i % 4 == 0] for i in range(8)]
 
 
@@ -449,6 +449,26 @@ def test_only_what_is_cut_at_the_frame_is_continued():
     continue_past(pixels, m, ("left",), near=8)
     assert (pixels[40:100, :m, 3] == 255).all() and (pixels[50, m - 7:m - 5, 1] == 200).any()      # mirrored
     assert (pixels[:, m:] == before[:, m:]).all() and (pixels[101:] == before[101:]).all()
+
+
+def test_what_crosses_the_frame_at_a_slant_is_not_continued():
+    pytest.importorskip("cv2")
+    from social_video_editor.adapters.skia.compositor import continue_past
+
+    m, pixels = 60, np.zeros((900, 500, 4), np.uint8)
+    yy, xx = np.mgrid[:900, :500]
+    pixels[(xx > m - 20 + 0.045 * yy) & (yy > 50) & (yy < 850)] = (255, 255, 255, 255)      # a page tilted 2.6 degrees
+    before = pixels.copy()
+    continue_past(pixels, m, ("left",), near=40)
+    assert (pixels == before).all()
+
+
+@pytest.mark.parametrize("move", ["push", "orbit"])
+def test_a_newspaper_that_lands_tilted_leaves_no_piece_of_it_beside(renderer, move):
+    scene = make_scene({"template": "headline", "text": "Memory prices rise for the third quarter in a row", "outlet": "Hardware news", "camera": move},
+                       renderer.stage(1080, 1080, build_theme()))
+    beside = renderer.still(scene, 0.0)[40:860, 1070:].min(axis=2)              # the table, to the right of the page
+    assert (beside > 200).mean() < 0.002
 
 
 def test_the_caption_is_fixed_while_everything_else_moves(renderer):

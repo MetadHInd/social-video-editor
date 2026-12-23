@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Solid look for `code`, `screen`, `list`, `product_card`, `headline`, `title`, `callouts`, `bullets` and `lower_third`: thick
+  things in a lit place, in action from the first frame; the ones over the video land with a spring, clear of the face.
+- `code` takes `result` (`ok`, `error`, `none`); without it a check or a cross appears only when the output leaves no doubt.
+- `screen` brings out whole rows, cards and lines, with their switch. `title` takes its illustration from its words, and
+  `icon: none` works in `title`, `list`, `product_card` and `headline`. `duration` is accepted for `dur`.
 - Solid look for `diagram`, `versus`, `line_chart`, `bars` and `number`: thick things in a lit place with a camera, composed for
   vertical, landscape and low frames. `theme.decor.style: flat` (Spanish `plano`) brings back the previous drawings.
 - `bars` takes 1–8 values and an `icon`; values below zero go to the other side of a real zero.
@@ -97,6 +102,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- A key a graphic does not read is reported with the one it looks like (an error in `sve graphic --cue`, a warning elsewhere).
 - `versus` names a winner only with `*`, or when both figures share a measure and the label says which way is better; the score
   is shown in the VS emblem.
 - Charts convert compatible units (`1h 20m` and `45 min`) and refuse to mix measures; the axis of `line_chart` includes zero
@@ -147,6 +153,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- Sources and kickers are never cut; code lines separated with `;` keep their indentation; `//` in a web address is no longer
+  colored as a comment; no white fragments where a tilted page crosses the edge of the frame.
 - A value of 0 no longer draws a sliver of a bar; titles and sources over a place are readable on light themes.
 - `explainer`: words the transcription missed at the start or the end of a sentence are found in the sound of the recording, so
   the shot no longer begins or ends in the middle of the sentence, and its subtitles show them as the script says them.

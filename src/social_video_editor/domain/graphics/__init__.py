@@ -30,6 +30,7 @@ a `dresser` completes the graphic chosen for a sentence):
 """
 from . import (charts, device, flip_counter, kinetic_title, kit, motion, options, overlays, paths, pile, radar, scenes, screens, sets, stamps, templates)  # noqa: F401  (they register the built-in templates)
 from . import data_bars, data_diagram, data_line, data_number, data_versus  # noqa: F401  (after the flat ones, whose names they take)
+from . import solid_cards, solid_overlays, solid_screens, solid_title  # noqa: F401  (after the flat ones: the same names, with volume)
 from .canvas import Canvas, RecordingCanvas, fake_measure, saved
 from .scene import DRESSERS, ELEMENTS, TEMPLATES, Scene, Stage, dress, dresser, element, make_scene, template
 from .spec import parse_cue

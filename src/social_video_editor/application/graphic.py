@@ -13,13 +13,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..domain.graphics import TEMPLATES, build_theme, make_scene, parse_cue
+from ..domain.graphics.keys import complaint, misspelled
 from ..domain.graphics.scene import Scene, vary_cameras
 from ..domain.graphics.spec import split_list, spoken
-from ..domain.models import UserError
+from ..domain.models import PlanError, UserError
 from ..log import log
 from .services import Services
 
-LOOK_VERSION = 2         # change it when the engine draws the same graphic differently: cached ones are drawn again
+LOOK_VERSION = 3         # change it when the engine draws the same graphic differently: cached ones are drawn again
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 
 SAMPLES = {
@@ -137,11 +138,27 @@ def graphics_theme(svc: Services, cfg: dict) -> dict:
     return build_theme(pack, g.get("theme"))
 
 
+_told: set[str] = set()
+
+
+def tell_unknown_keys(spec: dict, where: str = "", strict: bool = False) -> None:
+    """Says, once each, which keys of a graphic nothing reads. `strict` (a cue being typed now): one that looks
+    misspelled is an error. In a plan or a script it is a warning: what drew before still draws."""
+    for key, meant in misspelled(spec):
+        text = complaint(spec, key, meant)
+        if strict and meant:
+            raise PlanError(text)
+        if text not in _told:
+            _told.add(text)
+            log(f"  ⚠ {where}{text}")
+
+
 def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict | None = None,
                 beats: list | None = None) -> Scene:
     """beats: the music under the graphic, [[seconds from its start, downbeat], …] (domain/music.beats_within).
     A template that asks for its neighbours always finds `around`, even where nobody knows them."""
     require_graphics(svc)
+    tell_unknown_keys(spec)
     spec = with_neighbours(spec)
     stage = svc.graphics.stage(W, H, theme or graphics_theme(svc, cfg), cfg.get("language", "es"))
     scene = make_scene(spec, stage)
@@ -236,12 +253,12 @@ def proof(svc: Services, cfg: dict, out_dir: Path, video: bool = False) -> list[
 
 
 def sample_screenshot(svc: Services, out: Path, language: str = "en") -> Path:
-    """A made-up settings page (drawn with the engine's own list graphic, default look) to stand in
+    """A made-up settings page (drawn with the engine's own list graphic, flat look) to stand in
     for a screenshot in the style proof."""
     items = {"es": "Ahorro de batería; Modo oscuro; Actualizar en segundo plano",
              "en": "Battery saver; Dark mode; Background refresh"}
     language = spoken(language)
-    stage = svc.graphics.stage(1600, 1000, build_theme(), language)
+    stage = svc.graphics.stage(1600, 1000, build_theme({"decor": {"style": "flat"}}), language)
     page = make_scene({"template": "list", "title": "Ajustes" if language == "es" else "Settings",
                        "items": items.get(language, items["en"])}, stage)
     return svc.graphics.save_picture(svc.graphics.still(page, page.dur - 0.05), out)

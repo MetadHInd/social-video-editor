@@ -1152,12 +1152,13 @@ def printer(pen: Pen) -> None:
       labels=("asistente", "assistant", "modelo de lenguaje"))
 def robot(pen: Pen) -> None:
     tilt = _swing(pen, 2.5)
-    wave = _swing(pen, 14, 2)
+    wave, sorry = _swing(pen, 14, 2), pen.active < 0              # (something went wrong: it does not wave nor smile)
+    hand = (38, 40) if sorry else (43 + wave * 0.12, 7)
     left = smooth([(-23, 24), (-36, 28), (-38, 40)], closed=False)
-    right = smooth([(23, 24), (36, 22), (43 + wave * 0.12, 8)], closed=False)
+    right = smooth([(23, 24), (36, 28), hand] if sorry else [(23, 24), (36, 22), (hand[0], 8)], closed=False)
     pen.cable(left, 6, pen.muted)
     pen.cable(right, 6, pen.muted)
-    for x, y in ((-38, 40), (43 + wave * 0.12, 7)):
+    for x, y in ((-38, 40), hand):
         pen.part(circle(x, y, 5.6), pen.color, thin=False)
     neck = rect(-7, 8, 14, 9)
     torso = smooth([(-24, 17), (24, 17), (27, 32), (20, 47), (-20, 47), (-27, 32)], tension=0.28)
@@ -1189,7 +1190,7 @@ def robot(pen: Pen) -> None:
             else:
                 pen.fill(round_rect(x - 4 + look, -18.5, 8, 11.5, 4), pen.ink)
                 pen.fill(circle(x - 1.4 + look, -15.6, 1.6), pen.paper)
-        pen.stroke(_arc(0, -10.5, 9, 48, 132, 12), pen.ink, 2.3)
+        pen.stroke(_arc(0, 4.5, 9, 228, 312, 12) if sorry else _arc(0, -10.5, 9, 48, 132, 12), pen.ink, 2.3)
         pen.flash(face)
 
 

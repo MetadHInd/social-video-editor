@@ -103,7 +103,7 @@ GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "dat
                 "flechas": "edges", "subtitulo": "caption", "tiempos": "times", "enlazar": "link",
                 "accion": "action", "sujeto": "subject", "destino": "target",
                 "datos2": "data2", "minimo": "min", "izquierda": "left", "derecha": "right", "filas": "rows",
-                "lineas": "lines", "salida": "output", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
+                "lineas": "lines", "salida": "output", "resultado": "result", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
                 "marco": "frame", "direccion": "url", "disposicion": "layout",
                 "camara": "camera", "cantidad_camara": "camera_amount",
                 "dispositivo": "device", "inicio_clip": "clip_start", "imagen2": "image2", "dispositivo2": "device2",
@@ -115,6 +115,7 @@ GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "dat
 # values of graphic keys
 CAMERA_MOVES = AsSaid({**{es: en for en, es in SPANISH.items()}, "ninguno": "none"})
 DIAGRAM_LAYOUTS = {"cadena": "chain", "flujo": "flow"}
+CODE_RESULTS = {"bien": "ok", "mal": "error", "fallo": "error", "ninguno": "none"}
 SCREEN_FRAMES = {"navegador": "browser", "celular": "phone", "ventana": "window", "ninguno": "none"}
 DEVICES = AsSaid({"celular": "phone", "telefono": "phone", "tableta": "tablet", "portatil": "laptop", "computadora": "laptop"})
 PILE_LOOKS = AsSaid({"recibo": "receipt", "tarjeta": "card"})
@@ -331,7 +332,7 @@ SHOT = Ctx(
           "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone", **GRAPHIC_KEYS}),
     # unchanged: dur, zoom, subdivision, color (its keys use the color table)
     values={"role": ROLES, "transition": TRANSITIONS, "type": SHOT_TYPES, "template": GRAPHIC_TEMPLATES,
-            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
+            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
     children={"effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
     removed=frozenset({"_apariciones"}),
 )
@@ -345,11 +346,11 @@ TEXT = Ctx(
 CUTAWAY = Ctx(
     keys=AsSaid({"tipo": "type", "en_frase": "at_sentence", "hasta_frase": "until_sentence", "ini": "start", "fin": "end",
           "nota": "note", "texto": "text", "movimiento": "motion", "cantidad_movimiento": "motion_amount",
-          "desde_palabra": "from_word", "encaje": "fit", "dicho": "said", "consulta_local": "query_local",
+          "duracion": "duration", "desde_palabra": "from_word", "encaje": "fit", "dicho": "said", "consulta_local": "query_local",
           "idioma_consulta": "query_lang", "reserva": "fallback",
           "enfoque_x": "focus_x", "enfoque_y": "focus_y", **CUE_KEYS, **GRAPHIC_KEYS}),
     values={"type": {**SHOT_TYPES, **CUE_KINDS}, "template": AsSaid({**GRAPHIC_TEMPLATES, **CUE_KINDS}), "framing": FRAMING_MODES,
-            "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES,
+            "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS,
             "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
 )
 PLAN = Ctx(keys={"nota": "note", "tomas": "shots", "textos": "texts", "candidatos_extra": "extra_candidates",

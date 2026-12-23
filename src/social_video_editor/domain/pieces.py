@@ -336,7 +336,7 @@ class PhotoShot(Shot):
 class GraphicShot(DrawnShot):
     """An animated graphic drawn from data (domain/graphics): bars, a big number, a diagram…
 
-    Plan keys: "template" plus the template's own keys, and "dur" (seconds; each template has a default)."""
+    Plan keys: "template" plus the template's own keys, and "dur" (or "duration": seconds; each template has a default)."""
 
     kind = "graphic"
     DEFAULT_SECONDS = 3.5
@@ -348,7 +348,7 @@ class GraphicShot(DrawnShot):
         return str(self.data["template"])
 
     def base_duration(self) -> float:
-        return float(self.data.get("dur") or self.DEFAULT_SECONDS)
+        return float(self.data.get("dur") or self.data.get("duration") or self.DEFAULT_SECONDS)
 
     def spec(self) -> dict:
         """What the graphic shows: the shot without the keys that only place it in the video."""

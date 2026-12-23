@@ -261,6 +261,8 @@ def cmd_graphic(svc, a):
         paths = graphic.proof(svc, cfg, out / "proof", video=a.video)
     elif a.cue:
         spec = legacy_es_graphic(graphic.cue_spec(a.cue))
+        graphic.graphics_theme(svc, cfg)        # loads the pack: its templates may have keys of their own
+        graphic.tell_unknown_keys(spec, strict=True)
         paths = graphic.preview(svc, cfg, project_files(svc, project and project.dir, spec), out, name="cue")
     elif a.shot is not None:
         if project is None:

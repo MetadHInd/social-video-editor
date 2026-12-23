@@ -14,7 +14,7 @@ from ..domain.timeline import compute_timeline
 from ..log import log
 from .cutaways import place_cutaways, project_files
 from .decide import run_decided
-from .graphic import build_scene, graphics_theme
+from .graphic import build_scene, graphics_theme, tell_unknown_keys
 from .services import Services
 
 MAX_LOG_LINES = 12
@@ -155,6 +155,7 @@ def _check_graphics(svc: Services, cfg: dict, script, theme: dict, base=None) ->
     for cue in script.cues:
         if cue.kind != GRAPHIC:
             continue
+        tell_unknown_keys(cue.spec, f"Script line {cue.line}: ")
         try:
             build_scene(svc, cfg, project_files(svc, base, cue.spec), W, H, theme)
         except PlanError as e:
