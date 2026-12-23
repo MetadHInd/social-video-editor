@@ -63,6 +63,11 @@ class ProbeCanvas(RecordingCanvas):
         x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
         return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
 
+    def page(self, key, w, h, quad, draw):
+        super().page(key, w, h, quad, draw)
+        xs, ys = zip(*quad)
+        self._shape("page", self._box(min(xs), min(ys), max(xs), max(ys)))
+
     def _shape(self, name: str, box, grow: float = 0.0, alpha: float = 1.0) -> None:
         if box is not None and alpha * self._alpha > VISIBLE:
             seen = self._seen(self._box(box[0] - grow, box[1] - grow, box[2] + grow, box[3] + grow))

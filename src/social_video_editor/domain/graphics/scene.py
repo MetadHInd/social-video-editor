@@ -40,6 +40,8 @@ class Stage:
     gray: Callable[[str], object] = lambda file: None    # a small gray copy of a picture (rows × columns, 0-255) or None
     clip: Callable[[str], tuple[int, int, float] | None] = lambda file: None      # a video: width, height, seconds
     photo: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # the size of any photo (a phone's too); None: unreadable
+    read: Callable[[str], str | None] = lambda file: None      # a text file (a route), or None when it is not there
+    atlas: Callable[[], object] | None = None                  # the countries and cities (domain/atlas.Atlas), read when asked
     varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)
     vertical: bool = field(init=False)

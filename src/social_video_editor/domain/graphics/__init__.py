@@ -15,6 +15,7 @@ diagrams) described as data and drawn locally.
       templates.py  the built-in templates
       charts.py     line_chart and versus
       data_*.py     the solid look of diagram, versus, line_chart, bars and number (the flat one stays in the two above)
+      data_map.py   the map: its board, its camera and its pins (the places and borders come from domain/atlas.py)
       solids.py     what those share: the lit place, the step, blocks, thick illustrations, heavy letters
       measures.py   which figures can be compared, and which way is better
       screens.py    code (a terminal / editor) and screen (a screenshot in a frame)
@@ -31,6 +32,7 @@ a `dresser` completes the graphic chosen for a sentence):
 from . import (charts, device, flip_counter, kinetic_title, kit, motion, options, overlays, paths, pile, radar, scenes, screens, sets, stamps, templates)  # noqa: F401  (they register the built-in templates)
 from . import data_bars, data_diagram, data_line, data_number, data_versus  # noqa: F401  (after the flat ones, whose names they take)
 from . import solid_cards, solid_overlays, solid_screens, solid_title  # noqa: F401  (after the flat ones: the same names, with volume)
+from . import data_map  # noqa: F401
 from .canvas import Canvas, RecordingCanvas, fake_measure, saved
 from .scene import DRESSERS, ELEMENTS, TEMPLATES, Scene, Stage, dress, dresser, element, make_scene, template
 from .spec import parse_cue

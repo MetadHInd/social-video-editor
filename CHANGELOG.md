@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Graphic `map`: one place, a list, a trip, your own route (GeoJSON or GPX) or a country that rises with its figure, on a relief
+  board with a camera that goes along. It names the country it shows, measures distances and says how, and shows tiny countries
+  within their surroundings. Flat version with `decor.style: flat`. Works offline.
+- Map data: 251 countries and territories, 4,596 regions and 2,920 cities of Natural Earth (public domain, 0.9 MB), with about 140
+  wrong or awkward names corrected (`docs/ATLAS.md`, `scripts/build_atlas.py`).
+- The director proposes a `map` for a trip said word by word, with all its stops; never for one that did not happen or is in
+  doubt, and a figure is its distance only when the sentence says so (`script.auto_map`).
 - Real footage behind a graphic: `backdrop` (a video, a photo, `footage`, `none`, or `{footage, start, focus_x, focus_y}`) and
   `backdrop_query`, which `sve broll` resolves with its license record. `graphics.backdrop: footage` does it for a whole project,
   only with licensed stock or the project's own photos and recordings where nobody talks; `diagram` takes it only when asked.

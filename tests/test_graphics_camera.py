@@ -11,6 +11,7 @@ import yaml
 
 from conftest import requires_ffmpeg
 from social_video_editor import cli
+from social_video_editor.adapters.files.atlas import PackagedAtlas
 from social_video_editor.adapters.files import legacy_es
 from social_video_editor.application.graphic import SAMPLES, look_signature
 from social_video_editor.domain.backdrop import Backdrop
@@ -34,7 +35,7 @@ BEATS = [[0.1 + 0.5 * i, i % 4 == 0] for i in range(8)]
 
 
 def stage(size=VERTICAL, theme=None) -> Stage:
-    return Stage(*size, build_theme(theme), language="en")
+    return Stage(*size, build_theme(theme), language="en", atlas=PackagedAtlas().load)
 
 
 def spec_of(name, **more):

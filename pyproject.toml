@@ -37,7 +37,7 @@ social-video-editor = "social_video_editor.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-social_video_editor = ["recipes/*.yaml", "data/vocabulary/*.txt"]
+social_video_editor = ["recipes/*.yaml", "data/vocabulary/*.txt", "data/atlas/*.npz"]
 
 [tool.ruff]
 target-version = "py311"

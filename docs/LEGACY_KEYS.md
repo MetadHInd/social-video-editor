@@ -234,6 +234,7 @@ Removed (dropped on load) in `config.output`: `perfiles`
 | `codigo_auto` | `auto_code` |
 | `capturas_auto` | `auto_screen` |
 | `diagramas_auto` | `auto_diagram` |
+| `mapas_auto` | `auto_map` |
 | `cifras_en_contexto` | `figure_context` |
 | `escenas_ajustadas` | `scene_fit` |
 | `barras_con_verbos` | `verb_bars` |
@@ -934,6 +935,9 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `paso` | `step` |
 | `fondo` | `backdrop` |
 | `consulta_fondo` | `backdrop_query` |
+| `lugares` | `places` |
+| `ruta` | `route` |
+| `distancia` | `distance` |
 
 Values of `backdrop` (any other text is a file):
 
@@ -1041,6 +1045,7 @@ The names of templates and of the keys above are found with accents and capitals
 | `contador` | `flip_counter` |
 | `opciones` | `options` |
 | `monton` | `pile` |
+| `mapa` | `map` |
 | `titulo_cinetico` | `kinetic_title` |
 
 ### Values of `plan.shots.role`

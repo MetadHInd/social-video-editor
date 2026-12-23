@@ -233,7 +233,7 @@ def test_notes_over_a_voice_memo_read_alone():
 
 def test_spanish_names_of_the_settings():
     assert legacy_es.config({"guion": {"lineas_auto": False, "versus_auto": False, "codigo_auto": False,
-                                       "capturas_auto": False, "diagramas_auto": False, "cifras_en_contexto": False,
+                                       "capturas_auto": False, "diagramas_auto": False, "mapas_auto": False, "cifras_en_contexto": False,
                                        "escenas_ajustadas": False, "barras_con_verbos": True}}) == {
         "script": {"auto_line_chart": False, "auto_versus": False, "auto_code": False, "auto_screen": False,
-                   "auto_diagram": False, "figure_context": False, "scene_fit": False, "verb_bars": True}}
+                   "auto_diagram": False, "auto_map": False, "figure_context": False, "scene_fit": False, "verb_bars": True}}

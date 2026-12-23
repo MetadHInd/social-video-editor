@@ -65,6 +65,7 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | `options` | 2 to 8 **choices, one lit when it is said**: two split the whole screen along a diagonal that moves towards the loser; more are thick tiles in a staggered grid, the chosen one comes forward with a check and the others go out | **`items`** (`"Option; Option"`), `highlight` (the chosen one: its label or its number; none = nobody wins), `at` (second it is said), `icons` (one per item, `-` = its letter; default by its words), `title`, `kicker`, `source`, `color` | 4.5 |
 | `pile` | Receipts or cards that **fall, turn in the air and stack**, each one leaving the name of the one before in sight; the total counts up as they land | **`items`** (`"Rent:$800; Food:$300"` or only names, 1 to 8), `total` (`yes` or `1` = their sum, counting up; `no` or `0` = none; or a text shown at the end: `$0`, `Too much`), `label` (beside the total; default "Total"), `look` (`receipt`, `card`; default: receipts when there are values), `icons` (one per item, `-` = none), `times` (second each one lands), `title`, `kicker`, `source`, `color` | 5.0 |
 | `radar` | A **hub that sends waves** over a tilted floor: the nodes around it light up when a wave reaches them and get a check | **`items`** (`"Node; Node"`, 1 to 8), `hub` (what sends them), `hub_icon` (default by its name; a router without a name), `icons` (one per item, `-` = its letter), `times` (second each one lights up), `title`, `kicker`, `source`, `color` | 5.0 |
+| `map` | A **relief map**: countries as thick plates over a lit sea, pins that land on them, and a marker that draws the way while the camera goes with it and opens at the end. One place, a list of places, a trip from one to another, the user's own route, or a country that rises ([Maps](#maps)) | One of: **`from`** and **`to`**; **`places`** (`"Lima; Cusco"`, 1 to 8); **`route`** (a GeoJSON or GPX file); **`highlight`** (a country or a region). `distance` and `unit` (default: measured, in `km` or `mi`; `no` = none), `zoom` (0.2–8, default 1), `title`, `kicker`, `label` (a line on the plate; one that starts with a figure shows it large), `source`, `times`, `color` | 5.0 |
 | `kinetic_title` | Solid **words that spring in one by one**, in rows as wide as the frame, with the size each row allows; the chosen one stands on a thick slab of color. What is still to come is seen as a faint outline | **`text`** (up to 14 words; `\|` starts a row, else the rows are chosen so that the words are large), `highlight` (the word or words on the slab, or a number), `times` (second each word is said), `kicker`, `source`, `color` | 3.0 |
 | `lower_third` | A small thick plate **over the video** (transparent background), in the bottom-left corner of the safe zone so it covers little of the picture: who, what, or where a clip comes from. In a landscape frame it ends at 0.74·H, clear of the subtitles (which start at 0.77·H in the explainer recipe) | **`text`**, `kicker`, `color` | 3.0 |
 | `callouts` | **Over the video**: 1–6 solid notes that spring up around the presenter, clear of the face, each an illustration on a thick token with its label, a figure on the accent color, or a word underlined by hand | **`items`** (list), `times` (second each one appears; default one every 0.6 s), `icons` (one per item; `-` = label alone; default: by label), `link=true` (up to 4, in a row joined by arrows: a small diagram that builds up), `color` | 4.0 |
@@ -175,6 +176,49 @@ the score come at the end only when one side wins more rows and most of the rows
 ```
 [kinetic_title text="Your phone does not need more memory" highlight="memory"]
 ```
+
+### Maps
+
+```
+[map title="Straight over the ocean" from="Madrid" to="Lima"]
+[map title="The road to the coast" route="ride.gpx" from="Home" to="The beach"]
+[map title="Five capitals in ten days" places="Madrid; Paris; Rome; Berlin; London" times="0.5, 1.2, 1.9, 2.6, 3.3"]
+[map title="Two seas" highlight="Colombia" label="51 million people" source="Source: example figure"]
+```
+
+- **Names.** The engine knows the countries, their first-level regions and some 2,900 cities, in Spanish and in English, with or
+  without accents and capitals. A name of several places is an error that lists them: write "Córdoba, Spain" (a country, its
+  code or a region after the comma; "Georgia, country" also works). Any other point is `Name@latitude,longitude`
+  (`Home@4.65,-74.05`). In `places` separate them with `;`. A name has the spelling you give it, with its accents put right. Places
+  less than half a kilometer apart are one pin with both names ("Home / Shop").
+- **What rises says its name**, on it or beside it with a tip that points to it, unless the `title`, the `label` or the `kicker` say it
+  already. A small country (San Marino, Andorra) is first seen with what is around it, and the camera goes in; one too small to have a shape in
+  the data (the Vatican, Monaco) is a pin with its name.
+- **It never stands still.** Once all can be read, the camera goes on very slowly until the cut, and at about 3 seconds a light goes along
+  the border of the subject. A trip rests at its end, with the light along its way.
+- **Source.** The last row of the plate with the figure; without one, it has a plate of its own.
+- **Distance.** Between two cities it is measured over the surface of the Earth (the great circle) and it says so: "≈ 9,510 km · in a
+  straight line". It is not the distance by road. Along a `route` file it adds up the line of the file: "≈ 314 km · along the route". One
+  written in `distance` is shown as it is written. A country or a region as an end has no measured distance. A trip of less than half a
+  kilometer is an error: show it as one place. A `label` that starts with a figure counts it, but for a year alone ("1999", "2026 World Cup").
+- **Route.** A file of the project: GeoJSON (`LineString`, `MultiLineString`, or the features that hold them) or GPX (tracks, else
+  routes). Its first and last points are the ends; `from` and `to` are then only the names written on them. Nothing looks up a road.
+- **times.** In a trip, the seconds it leaves and arrives (`"0.5, 3"`); with `places`, the second each pin lands.
+- **zoom.** Above 1 the camera ends nearer to one place or to what rises; with several places it never leaves one out, so
+  only values under 1 change it.
+- **Projection.** Lambert's azimuthal equal-area one, around the middle of what is shown: sizes compare as they really do, a region is seen
+  without distortion, the poles and the line of 180° are like anywhere else (Fiji and Russia are whole, Tokyo to Los Angeles
+  goes over the Pacific), and the shortest way between two places is a straight line on the ground. Shapes stretch far from the
+  middle: a map of places all around the world warns.
+- **Borders** are those of Natural Earth, as they come ([The map data](ATLAS.md)): the engine has no opinion on them. In a view inside
+  one country, its regions are the plates.
+- With `decor.style: flat`, it is the same map from right above, without volume.
+- The engine's director proposes a `map` (`script.auto_map`) only when a sentence says a trip with two names the table knows without
+  doubt ("from Madrid to Lima", "de Bogotá a Medellín"; with more stops, all of them as `places`) or that somebody travels to one. Never on a question, a
+  negation or a condition, nor when the trip was cancelled, missed, planned or dreamed, comes back or goes through a place it does not know, is the name of a
+  film or a book, or when its two names are people's too ("from Jordan to London") and nothing says a journey. A figure
+  in km or miles is the distance of the map only when the sentence says so ("there are 9,500 kilometers", "we flew 9,500 km") and it can be: at
+  least the straight line and at most four times it. Otherwise it is a `number`, as always.
 
 ### Illustrations
 

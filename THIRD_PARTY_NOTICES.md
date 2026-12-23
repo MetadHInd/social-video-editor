@@ -1,7 +1,7 @@
 # Third-party notices
 
-This project is under the [MIT license](LICENSE). It includes code ported from the projects below, each
-under its own license.
+This project is under the [MIT license](LICENSE). It includes code ported from the projects below, and data made
+from them, each under its own license.
 
 ## Motion Canvas
 
@@ -31,3 +31,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Natural Earth
+
+<https://www.naturalearthdata.com>. The countries, regions and cities in `src/social_video_editor/data/atlas/world.npz` are made from its
+1:10m vectors, simplified (see [docs/ATLAS.md](docs/ATLAS.md)). Its [terms of use](https://www.naturalearthdata.com/about/terms-of-use/) say: "All
+versions of Natural Earth raster + vector map data found on this website are in the public domain." No permission or credit is
+needed; made with Natural Earth.

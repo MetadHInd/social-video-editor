@@ -14,14 +14,16 @@ import importlib.util
 import math
 from collections.abc import Iterator
 from pathlib import Path as FilePath
+from weakref import WeakKeyDictionary
 
 import numpy as np
 
 from ...domain.graphics import kit
-from ...domain.graphics.canvas import LIGHT_FALLOFF, check_quad
+from ...domain.graphics.canvas import LIGHT_FALLOFF, PAGE_PIXELS, check_quad
 from ...domain.graphics.paths import Path
 from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
+from ..files.atlas import PackagedAtlas
 from ..system import fonts as system_fonts
 from ..system.fonts import find_font_file, split_face
 from .backing import Looks, photo_size
@@ -50,6 +52,14 @@ def _rgba(color: str, alpha: float = 1.0) -> tuple[int, int, int, int]:
     h = color.lstrip("#")
     a = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), int(round(255 * max(0.0, min(alpha * a, 1.0))))
+
+
+def _text_of(file: str) -> str | None:
+    """A text file as it is; None when it is not there or is not a text."""
+    try:
+        return FilePath(file).expanduser().read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 class FontBook:
@@ -176,6 +186,8 @@ class ImageStore:
         return (out[..., :3] @ np.array([0.299, 0.587, 0.114])).astype(np.float32)
 
 
+KEPT_COMMANDS = 400                       # a longer path is not kept once drawn
+PAGE_LEVELS = 4                           # copies of a page (SkiaCanvas.page), each half as large as the one before
 KEPT = 4                                  # whole-frame pictures a canvas keeps (SkiaCanvas.kept): about 8 MB each,
 #                                           counted in what the graphic may keep in memory (SkiaCanvas.budget)
 
@@ -195,6 +207,7 @@ class SkiaCanvas:
         self._text_paths: dict = {}
         self._tiles: dict = {}
         self._kept: dict = {}
+        self.pages: dict = {}
         self.budget: PictureCache | None = None        # the memory its kept pictures are counted in
         self.aside: list | None = None                 # a list: what was asked for `later` goes there, with its matrix
         self.mixed = False                             # something for `later` was drawn in the picture all the same
@@ -276,6 +289,64 @@ class SkiaCanvas:
         self.cv.drawImage(picture, 0, 0)
         self.cv.restore()
 
+    def page(self, key, w, h, quad, draw):
+        import cv2
+
+        check_quad((0.0, 0.0, w, h), quad)
+        levels = self.pages.get(key)
+        if levels is None:
+            k = min(1.0, math.sqrt(PAGE_PIXELS / (w * h)))
+            pixels = np.zeros((max(round(h * k), 1), max(round(w * k), 1), 4), np.uint8)
+            surface = self.sk.Surface(pixels, self.sk.kRGBA_8888_ColorType, self.sk.kPremul_AlphaType)
+            mine, self.cv = self.cv, surface.getCanvas()
+            self.cv.scale(pixels.shape[1] / w, pixels.shape[0] / h)
+            state, self.aside = (self.aside, self.mixed, self._plain, self._outer), None
+            try:
+                draw(self)
+            finally:
+                self.cv = mine
+                self.aside, self.mixed, self._plain, self._outer = state
+            surface.flushAndSubmit()
+            levels = [pixels]
+            while len(levels) < PAGE_LEVELS and min(levels[-1].shape[:2]) > 8:
+                a = levels[-1]
+                levels.append(cv2.resize(a, (max(a.shape[1] // 2, 1), max(a.shape[0] // 2, 1)), interpolation=cv2.INTER_AREA))
+            size = sum(a.nbytes for a in levels)
+            while self.pages:                                # one at a time: a scene has one place
+                old = self.pages.pop(next(iter(self.pages)))
+                if self.budget is not None:
+                    self.budget.give_back(sum(a.nbytes for a in old))
+            if self.budget is not None:
+                self.budget.reserve(size)
+            self.pages[key] = levels                         # always kept: to draw it in every frame costs far more
+        sk, m = self.sk, self.sk.Matrix()
+        m.setPolyToPoly([sk.Point(0, 0), sk.Point(w, 0), sk.Point(w, h), sk.Point(0, h)], [sk.Point(*p) for p in quad])
+        total = np.array(sk.Matrix.Concat(self.cv.getTotalMatrix(), m).get9(), float).reshape(3, 3)
+        H, W = self.pixels.shape[:2]
+        back = np.linalg.inv(total)                           # how many pixels of the page a pixel of the frame takes, in its middle
+        a, b, c = (back @ (W / 2 + dx, H / 2 + dy, 1.0) for dx, dy in ((0, 0), (1, 0), (0, 1)))
+        a, b, c = a[:2] / a[2], b[:2] / b[2], c[:2] / c[2]
+        full = levels[0].shape[1] / w
+        many = math.log2(max(math.hypot(*(b - a)), math.hypot(*(c - a)) * 0.75, 1e-6) * full)
+        at = min(max(many, 0.0), len(levels) - 1.0)
+        first, share = int(at), at - int(at)
+
+        def laid(k: int) -> np.ndarray:
+            img = levels[k]
+            grow = np.diag([w / img.shape[1], h / img.shape[0], 1.0])
+            half = np.array([[1, 0, 0.5], [0, 1, 0.5], [0, 0, 1.0]])      # (OpenCV counts from the middle of a pixel)
+            return cv2.warpPerspective(img, np.linalg.inv(half) @ total @ grow @ half, (W, H), flags=cv2.INTER_LINEAR,
+                                       borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+
+        picture = laid(first)
+        if share > 0.02 and first + 1 < len(levels):          # between two copies, some of each: nothing jumps while it zooms
+            picture = cv2.addWeighted(picture, 1 - share, laid(first + 1), share, 0.0)
+        image = sk.Image.fromarray(picture, colorType=sk.kRGBA_8888_ColorType, alphaType=sk.kPremul_AlphaType, copy=False)
+        self.cv.save()
+        self.cv.resetMatrix()
+        self.cv.drawImage(image, 0, 0)
+        self.cv.restore()
+
     def later(self, draw, t):
         if self.aside is not None and self._plain:
             self.aside.append((self.cv.getTotalMatrix(), draw))
@@ -298,7 +369,7 @@ class SkiaCanvas:
     def _native(self, path: Path):
         base = path.native
         if base is None:
-            base = self._paths.get(path.cmds)
+            base = self._paths.get(path.cmds) if len(path.cmds) <= KEPT_COMMANDS else None
             if base is None:
                 base = self.sk.Path()
                 for c in path.cmds:
@@ -310,9 +381,10 @@ class SkiaCanvas:
                         base.cubicTo(*c[1:])
                     else:
                         base.close()
-                if len(self._paths) > 4000:
-                    self._paths.clear()
-                self._paths[path.cmds] = base
+                if len(path.cmds) <= KEPT_COMMANDS:          # (a coast that moves is another one in each frame)
+                    if len(self._paths) > 4000:
+                        self._paths.clear()
+                    self._paths[path.cmds] = base
         if path.dx or path.dy:
             base = self.sk.Path(base)
             base.offset(path.dx, path.dy)
@@ -507,9 +579,12 @@ def _between(a: np.ndarray, b: np.ndarray, level: float) -> np.ndarray:
 class SkiaGraphicRenderer:
     """GraphicRenderer port: stage (with real text measuring), frames and stills of a scene."""
 
-    def __init__(self, cache_mb: float = CACHE_MB):
-        """cache_mb: the most pictures of one graphic are kept in memory while it is rendered."""
+    def __init__(self, cache_mb: float = CACHE_MB, atlas=None):
+        """cache_mb: the most pictures of one graphic are kept in memory while it is rendered. atlas: where the map data
+        comes from (ports.AtlasSource; default: the one in the package)."""
         self.cache_mb = cache_mb
+        self._atlas = atlas or PackagedAtlas()
+        self._grounds: WeakKeyDictionary = WeakKeyDictionary()      # the last scene drawn as stills → its pages
         self._skia = None
         self._books: dict = {}
         self._images = None
@@ -539,7 +614,7 @@ class SkiaGraphicRenderer:
     def stage(self, W: int, H: int, theme: dict, language: str = "es") -> Stage:
         book = self._book(theme)
         return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size,
-                     gray=self._images.gray, clip=self._images.clips.about, photo=photo_size)
+                     gray=self._images.gray, clip=self._images.clips.about, photo=photo_size, read=_text_of, atlas=self._atlas.load)
 
     def footage_problem(self, file: str) -> str | None:
         return self._looks.problem(file)
@@ -547,11 +622,15 @@ class SkiaGraphicRenderer:
     def _canvas(self, st: Stage, margin: int = 0, pixels: np.ndarray | None = None) -> SkiaCanvas:
         return SkiaCanvas(self._sk(), st.W, st.H, self._book(st.theme), self._images, margin, pixels)
 
-    def compositor(self, scene: Scene, seconds: float = 0.0) -> Compositor:
+    def compositor(self, scene: Scene, seconds: float = 0.0, pages: dict | None = None) -> Compositor:
         """What puts together the frames of a layered scene (Scene.layered). seconds: how long it is seen when that is more
-        than its own time (it goes on while the next picture comes in)."""
-        return Compositor(self._sk(), scene, lambda margin=0, pixels=None: self._canvas(scene.st, margin, pixels),
-                          self.cache_mb, self._looks, seconds)
+        than its own time (it goes on while the next picture comes in). pages: where the ones of canvas.page are kept, to go
+        on using them after it."""
+        out = Compositor(self._sk(), scene, lambda margin=0, pixels=None: self._canvas(scene.st, margin, pixels),
+                         self.cache_mb, self._looks, seconds)
+        if pages is not None:
+            out.share_pages(pages)
+        return out
 
     def _grain_fields(self, st: Stage) -> list[tuple[np.ndarray, np.ndarray]] | None:
         """A few fields of paper grain (what to add to the picture, what to take away), cached per size and strength."""
@@ -638,7 +717,9 @@ class SkiaGraphicRenderer:
         st = scene.st
         try:
             if scene.layered():
-                layers = self.compositor(scene)
+                if scene not in self._grounds:                # the stills of a graphic share its page (canvas.page): it takes long
+                    self._grounds.clear()
+                layers = self.compositor(scene, pages=self._grounds.setdefault(scene, {}))
                 try:
                     body = layers.frame(t)
                 finally:

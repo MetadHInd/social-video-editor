@@ -33,6 +33,10 @@ class Canvas(Protocol):
         never changes (its blurs are what costs most). `key` names it; nothing in it may depend on the time. It is
         a picture of its own, laid over what is there: a light in it adds only to what `draw` itself paints. Under
         a scale or a place that changes with every frame it is drawn again each time: keep it out of those."""
+    def page(self, key: str, w: float, h: float, quad: list[tuple[float, float]], draw: Callable[[Canvas], None]) -> None:
+        """What `draw(canvas)` draws on a flat w × h page, worked out once (`key` names it: nothing in it may depend on the
+        time) and laid from then on with its corners (top left, top right, bottom right, bottom left) at the 4 points of
+        `quad`: the ground of a place seen by a camera that moves. One page is kept at a time, w × h pixels at most (and PAGE_PIXELS)."""
     def later(self, draw: Callable[[Canvas, float], None], t: float) -> None:
         """`draw(canvas, t)`: something small on top of everything that does not come back with each ambient loop
         (kit.sparkles). The renderer may leave it out of the picture it reuses and draw it over it, at its own `t`."""
@@ -66,6 +70,7 @@ class Canvas(Protocol):
         it has no transparency) and an outline around the border."""
 
 
+PAGE_PIXELS = 14_000_000        # the most a page (Canvas.page) has at full size: about 75 MB with its smaller copies
 LIGHT_FALLOFF = ((0.0, 1.0), (0.25, 0.66), (0.5, 0.31), (0.75, 0.08), (1.0, 0.0))     # share of the radius → strength
 
 
@@ -112,6 +117,8 @@ class RecordingCanvas:
     def push_alpha(self, alpha): self._rec("push_alpha", alpha)
     def push_blur(self, sigma, alpha=1.0): self._rec("push_blur", sigma, alpha)
     def kept(self, key, draw): draw(self)
+    def page(self, key, w, h, quad, draw):
+        self._rec("page", key, w, h, tuple(tuple(p) for p in quad))
     def later(self, draw, t): draw(self, t)
     def perspective(self, box, quad): self._rec("perspective", tuple(box), tuple(tuple(p) for p in quad))
     def clip(self, path): self._rec("clip", path)

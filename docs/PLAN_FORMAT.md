@@ -684,7 +684,8 @@ one too, `"_auto": "screen"`); a command between backticks or a shell command wi
 three → `line_chart` (`auto_line_chart`); two things with a proper name and a figure each (*vs*, *frente a*,
 or a sentence giving each its figure; rows gathered over two sentences about the same two things) → `versus`
 (`auto_versus`); then `bars` and `headline` as before. A flow between two or more illustrated things
-(branches and loops too) → `diagram`, preferred to a scene (`auto_diagram`). `script.figure_context` (on): a
+(branches and loops too) → `diagram`, preferred to a scene (`auto_diagram`). A trip between two places the engine knows without
+doubt ("from Madrid to Lima"), or to one → `map` (`auto_map`), never on a question, a negation or a condition, nor a trip that did not happen ([Maps](GRAPHICS.md#maps)). `script.figure_context` (on): a
 figure whose unit is left unsaid takes the one said before it, so two sentences can make one `bars`, each bar
 named by its clause ("the laptop lasts 9 hours. The tablet, 14."); "from 7 to 9" is a time, not a figure.
 `script.scene_fit` (on): no "open an app" scene for a sentence that opens something else ("open the
@@ -782,7 +783,7 @@ saturation or sharpening; exposure only nudged) and measures it once for the who
 | `script.auto_broll` | `false` (`true` in `explainer`) | The director: footage where the presenter would stay alone on camera too long. |
 | `script.opening` / `max_camera` | 2.5 / 4.0 | Seconds of camera at the start / afterwards before the director cuts to footage. |
 | `script.auto_min` | 1.8 | Shortest footage the director proposes. |
-| `script.auto_line_chart` / `auto_versus` / `auto_code` / `auto_screen` / `auto_diagram` | `true` | The graphics the director chooses by itself (above): `line_chart`, `versus`, `code`, `screen`, `diagram`. |
+| `script.auto_line_chart` / `auto_versus` / `auto_code` / `auto_screen` / `auto_diagram` / `auto_map` | `true` | The graphics the director chooses by itself (above): `line_chart`, `versus`, `code`, `screen`, `diagram`, `map`. |
 | `script.figure_context` | `true` | A figure whose unit is left unsaid takes the one said before it (two sentences can make one `bars`). |
 | `script.scene_fit` | `true` | No "open an app" scene for a sentence that opens something else. |
 | `script.auto_templates` | `true` | The director also proposes `device`, `stamps`, `flip_counter`, `options`, `pile`, `radar` and `kinetic_title`, and keeps away from the kind of graphic the cue next to it has. |

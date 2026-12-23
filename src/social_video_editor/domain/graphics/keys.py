@@ -24,6 +24,7 @@ KEYS = {
     "line_chart": "data data2 series unit prefix title source highlight min max times", "versus": "left right rows icons title source times",
     "code": "lines text lang prompt output highlight result file title", "screen": "image focus_x focus_y zoom frame url label title source",
     "lower_third": "text kicker", "callouts": "items times icons link", "bullets": "items times", "pip_frame": "rect label",
+    "map": "from to places route distance unit highlight zoom title label source kicker times",
     "scene": "subject action target text kicker icon icons",
     "device": "image device clip_start area area_at taps image2 device2 clip_start2 label title kicker source",
     "stamps": "items marks icons times title kicker source",

@@ -31,9 +31,12 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 
 from . import flow as flows
+from . import geo
 from . import suggest_solid as solid
+from .atlas import Atlas
 from .cutaways import LANDS, READ_SECONDS
 from .decide import Answer, Decide, Option, Question, ask
 from .graphics import suggest
@@ -42,15 +45,16 @@ from .graphics.scene import dress
 from .graphics.scenes import ACTIONS, TARGETED, action_of, action_text, actions_in
 from .numbers import ALONE_NUMBERS, SCALES, SPELLED, _EDGE, _digits, spelled  # noqa: F401  (the figure parser lives there)
 from .script import tokens
+from .trips import is_its_distance, map_for
 
 DEFAULTS = {"auto_broll": False, "max_camera": 4.0, "opening": 2.5, "auto_min": 1.8,
             "auto_line_chart": True, "auto_versus": True, "auto_code": True, "auto_screen": True,
-            "auto_diagram": True, "figure_context": True, "scene_fit": True, "verb_bars": False, "auto_templates": True,
-            "auto_transitions": True}
+            "auto_diagram": True, "auto_map": True, "figure_context": True, "scene_fit": True, "verb_bars": False,
+            "auto_templates": True, "auto_transitions": True}
 # the graphics the director chooses by itself besides footage and its cards (each one a setting); all
 # False = the director of before them, exactly
-CHOICES = ("auto_line_chart", "auto_versus", "auto_code", "auto_screen", "auto_diagram", "figure_context", "scene_fit",
-           "verb_bars", "auto_templates")
+CHOICES = ("auto_line_chart", "auto_versus", "auto_code", "auto_screen", "auto_diagram", "auto_map", "figure_context",
+           "scene_fit", "verb_bars", "auto_templates")
 OFF = {k: False for k in CHOICES}
 LEAD_IN = 0.3               # a cutaway never starts in the first moment of a sentence (the word before it is heard)
 MIN_FACE = 1.5              # the presenter is on screen at least this long before footage covers them
@@ -1208,6 +1212,9 @@ def describe(spec: dict, language: str = "es") -> str:
         return ("una lista: " if es else "a list: ") + str(spec.get("items"))
     if kind == "diagram":
         return ("un diagrama de flechas: " if es else "a diagram with arrows: ") + str(spec.get("nodes")).replace(", ", " → ")
+    if kind == "map":
+        where = f"{spec.get('from')} → {spec.get('to')}" if spec.get("to") else str(spec.get("places") or spec.get("highlight"))
+        return ("un mapa: " if es else "a map: ") + where
     if kind == "line_chart":
         return ("una línea en el tiempo: " if es else "a line over time: ") + str(spec.get("data"))
     if kind == "versus":
@@ -1261,7 +1268,11 @@ def _card(sentence: dict, at: float | None, main: str, last, asker: _Asker | Non
     data = {k: v for k, v in data.items() if k != "at"} if data else None
     flow = diagram_for(words) if p.get("auto_diagram") else None
     flow = {k: v for k, v in flow.items() if k != "at"} if flow else None
-    options = [x for x in (data, figure(words, bool(p.get("figure_context"))),
+    said = figure(words, bool(p.get("figure_context")))
+    trip = map_for(words, p["places"]) if p.get("auto_map") and p.get("places") else None
+    if trip and said and is_its_distance(words, said, trip, p["places"]):  # "from Madrid to Lima there are 9,500 kilometers": one graphic says both
+        trip, said = {**trip, "distance": said["value"], "unit": geo.distance_unit(said["unit"])}, None
+    options = [x for x in (data, said, trip,
                            {"template": "list", "items": "; ".join(items), "marks": "n"} if items else None,
                            flow, _scene_for(words, at, main, asker, bool(p.get("scene_fit"))), title) if x]
     used = (last,) if last is None or isinstance(last, str) else last
@@ -1287,7 +1298,7 @@ def covered(plan: dict, overlay: set[str]) -> set[int]:
     return out
 
 
-SHOWN = ("number", "diagram", "line_chart", "versus", "code", "screen", *solid.NAMES)   # drawn at once, never searched for
+SHOWN = ("number", "diagram", "map", "line_chart", "versus", "code", "screen", *solid.NAMES)   # drawn at once, never searched for
 
 
 def pictureless_sources(plan: dict) -> set[int]:
@@ -1332,14 +1343,15 @@ def _line(words: list[tuple[str, float]], since: int) -> dict | None:
 
 
 def propose(plan: dict, cfg: dict, overlay: set[str] = frozenset(), decide: Decide | None = None,
-            screens=(), pictureless: set[int] | None = None) -> list[dict]:
+            screens=(), pictureless: set[int] | None = None, places: Callable[[], Atlas] | None = None) -> list[dict]:
     """b-roll cutaways for the stretches the presenter is alone on camera for too long. The plan is
     not changed. overlay: the templates drawn over the picture (they do not cover the presenter).
     screens: the project's screenshots (names relative to the project) a sentence may name.
+    places: gives the atlas (domain/atlas.py) where the names of a trip are looked up; without it no map is proposed.
     pictureless: the sources with no picture (a voice memo; default: the plan's "pictureless"): there
     is no presenter to show, so every sentence of theirs gets something on screen from its start, the
     closing ones too (no camera time at all)."""
-    p = settings(cfg)
+    p = {**settings(cfg), "places": places}
     limit_open, limit, shortest = float(p["opening"]), float(p["max_camera"]), float(p["auto_min"])
     sentences = [s for s in plan.get("sentences") or []
                  if isinstance(s, dict) and not s.get("missing") and s.get("start") is not None and s.get("words")]

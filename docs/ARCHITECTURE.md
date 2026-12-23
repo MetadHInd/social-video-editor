@@ -25,7 +25,8 @@ src/social_video_editor/
 ├── container.py   composition root: wires every port to its adapter (build_services)
 ├── cli.py         argparse front end (`sve …`)
 ├── recipes/       packaged YAML recipes (base.yaml + one per video type)
-└── data/vocabulary/  packaged product names (es/en) for the vision model
+├── data/vocabulary/  packaged product names (es/en) for the vision model
+└── data/atlas/    packaged countries, regions and cities of the `map` graphic (docs/ATLAS.md)
 ```
 
 Dependency rule: `domain` imports nothing from the other layers; `application` uses `domain` and
@@ -47,6 +48,7 @@ the `Services` bundle of ports (`application/services.py`); `adapters` implement
 | `ImageUpscaler` | `adapters/upscale/realesrgan.py` · `RealEsrganUpscaler` (fallback `lanczos.py` · `LanczosUpscaler`) | `sve enhance`: small photos enlarged ×4 (torch loaded lazily), big ones reduced, into `cache/photos/`. |
 | `GraphicRenderer` | `adapters/skia/renderer.py` · `SkiaGraphicRenderer` | Animated graphics (optional `[graphics]` extra, skia imported lazily): the `Stage` with real text measuring, frames / overlay frames / stills of a `Scene`, contact sheets. Draws each distinct state of a scene once. |
 | `PackRepository` | `adapters/files/packs.py` · `FilePackRepository` | Packs (`<workspace>/packs/<name>/`): a channel's theme, its Python module of elements, templates and illustrations, and its `brands.yaml` (brands whose official channel may be used for b-roll). |
+| `AtlasSource` | `adapters/files/atlas.py` · `PackagedAtlas` | The countries, regions and cities of the `map` graphic (`domain/atlas.py`), read from the package when a map is asked for ([format](ATLAS.md)). |
 | `TransitionRenderer` | `adapters/ffmpeg/transition_renderer.py` · `FfmpegTransitionRenderer` | The drawn transitions as short silent clips laid over the change: it reads both pictures as raw NV12, one frame at a time, paints them (`adapters/opencv/transition_painter.py`) and encodes the result. |
 | `FootageSource` (one per source, `Services.footage` by name) | `adapters/footage/` · `PexelsSource`, `PixabaySource`, `WikimediaSource`, `OfficialChannelSource` | `sve broll`: search for clips and download one (`ready`, `search`, `download`). Stock libraries read their API key from the environment; the commons returns each file's license; the official source searches inside a listed brand's channel with yt-dlp, filters the download by channel id and fetches only the piece that is used. HTTP with the standard library (`http.py`; errors never show the request URL). |
 | `SoundEffects` | `adapters/ffmpeg/sfx.py` · `FfmpegSoundEffects` | Mixes all sound effects into one track; synthesizes missing `sfx/*.wav`. |

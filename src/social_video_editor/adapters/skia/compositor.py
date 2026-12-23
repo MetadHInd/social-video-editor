@@ -44,6 +44,10 @@ class PictureCache:
         self.used += size
         return True
 
+    def reserve(self, size: int) -> None:
+        """Counts what is kept even when there is no room for it: the other pictures have less."""
+        self.used += size
+
     def give_back(self, size: int) -> None:
         self.used -= size
 
@@ -166,6 +170,11 @@ class Compositor:
         """Stops reading the footage; a frame drawn later starts again."""
         if self._footage is not None:
             self._footage.close()
+
+    def share_pages(self, pages: dict) -> None:
+        """The pages (canvas.page) it draws are kept in `pages`, and those already there are not drawn again."""
+        self._sheet.pages = pages
+        self.cache.used += sum(level.nbytes for levels in pages.values() for level in levels)
 
     # ── drawing layers ───────────────────────────────────────────────────────
     def _draw(self, fn, varied: bool = True) -> np.ndarray:

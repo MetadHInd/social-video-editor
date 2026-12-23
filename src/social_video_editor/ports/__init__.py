@@ -492,6 +492,13 @@ class GraphicRenderer(Protocol):
         """A stand-in product picture (PNG cut-out) for the style proof."""
 
 
+class AtlasSource(Protocol):
+    """The countries, regions and main cities the `map` graphic draws."""
+
+    def load(self):
+        """The domain/atlas.Atlas, read the first time it is asked for and never from the network."""
+
+
 class TransitionRenderer(Protocol):
     """Draws the transitions that connect a picture with the next one (domain/transition_motion.py)."""
 

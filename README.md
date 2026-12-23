@@ -76,6 +76,7 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
 - **Animated graphics from data** — bars, line charts, versus (two things face to face), big numbers,
   product cards, titles, headlines, lists, a terminal that types code, a screenshot in a device frame
   with a zoom, animated scenes (20 actions: send, store, compare, search, download, share…) and
+  maps in relief (a trip, a list of places, your own GPX route, a country with its figure; 2,900 cities offline) and
   diagrams (chains, branches and loops) with 48 illustrations (phone, router, cell tower, server,
   chip…), written as a few key/value pairs and drawn locally: laid out for vertical or landscape,
   alive (scenery, blinking lights, a marker that travels), themeable per channel with packs — a pack

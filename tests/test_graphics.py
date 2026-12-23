@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from social_video_editor.adapters.files.atlas import PackagedAtlas
 from social_video_editor.adapters.files import legacy_es
 from social_video_editor.application.graphic import SAMPLES, plan_graphic
 from social_video_editor.domain.graphics import (ELEMENTS, TEMPLATES, RecordingCanvas, Stage, build_theme, kit, make_scene,
@@ -26,7 +27,7 @@ FLAT = {"decor": {"style": "flat"}}          # the drawings without a place or v
 
 
 def stage(size=VERTICAL, theme=None, language="es") -> Stage:
-    return Stage(*size, build_theme(theme), language=language)
+    return Stage(*size, build_theme(theme), language=language, atlas=PackagedAtlas().load)
 
 
 def samples(language="es"):
