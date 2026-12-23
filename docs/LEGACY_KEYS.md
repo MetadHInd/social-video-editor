@@ -913,7 +913,8 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `centro` | `hub` |
 | `icono_centro` | `hub_icon` |
 | `aspecto` | `look` |
-| `momento` | `at` |
+| `segundo` | `at` |
+| `fuente` | `source` |
 | `hasta` | `to` |
 | `paso` | `step` |
 

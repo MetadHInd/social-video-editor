@@ -292,7 +292,7 @@ def test_a_choice_may_be_said_from_the_first_instant():
 
 
 def test_options_in_spanish():
-    assert legacy_es.graphic(parse_cue('opciones elementos="A; B" resaltar=2 momento=1.5')) == {
+    assert legacy_es.graphic(parse_cue('opciones elementos="A; B" resaltar=2 segundo=1.5')) == {
         "template": "options", "items": "A; B", "highlight": "2", "at": "1.5"}
 
 

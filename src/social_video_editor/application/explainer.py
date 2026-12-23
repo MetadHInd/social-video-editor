@@ -36,7 +36,8 @@ def script_plan(svc: Services, project: Project, analyses: list[dict], infos: li
     if not words:
         raise PlanError("The recording has no transcribed speech: the script cannot be matched to it "
                         "(is there a voice in the sources? check transcription.language)")
-    matches = script_align.align([s.text for s in script.sentences], words, cfg)
+    matches = script_align.align([s.text for s in script.sentences], words, cfg,
+                                 [(an or {}).get("audio") for an in analyses])
     plan = explainer.build_plan(script, matches, cfg, name)
     blind = [k for k, info in enumerate(infos or []) if not has_picture(info)]
     if blind:

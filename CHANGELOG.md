@@ -137,6 +137,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- `explainer`: words the transcription missed at the start or the end of a sentence are found in the sound of the recording, so
+  the shot no longer begins or ends in the middle of the sentence, and its subtitles show them as the script says them.
+- Spanish `fuente` is the `source` of a graphic; the second of `options` (`at`) is `segundo`.
 - A relative path in `sources` is read from the project's folder (before: only from the folder the command ran in, which still
   works when the project has no such file).
 - Halftone dots vanished in large illustrations.

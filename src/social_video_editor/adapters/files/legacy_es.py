@@ -109,7 +109,7 @@ GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "dat
                 "dispositivo": "device", "inicio_clip": "clip_start", "imagen2": "image2", "dispositivo2": "device2",
                 "inicio_clip2": "clip_start2", "área": "area", "area_en": "area_at", "toques": "taps",
                 "hasta": "to", "paso": "step",
-                "momento": "at",
+                "segundo": "at", "fuente": "source",
                 "aspecto": "look",
                 "centro": "hub", "icono_centro": "hub_icon"})
 # values of graphic keys
