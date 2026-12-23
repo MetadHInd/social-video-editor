@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from social_video_editor.application.transitions import last_words, words_of
 from social_video_editor.domain.graphics.links import READ, WORDS_FADE, read_until
 
 
@@ -31,3 +32,12 @@ def test_a_graphic_that_rests_counts_from_there_as_before():
 
 def test_a_graphic_without_times_is_not_touched():
     assert read_until(3.0, scene(6.0), 6.0) == 3.0
+
+
+def test_over_a_dissolve_the_words_are_gone_when_it_starts_however_late_the_last_item_lands():
+    late = scene(6.0, times="1.2, 5.4")
+    late.words_until = late.words_from = None
+    words_of(late, 6.0, last_words(180, 8, 0.0) / 30)
+    assert late.words_until == 6.0
+    words_of(late, 6.1, last_words(180, 18, 0.1) / 30)                    # a drawn change: they are read a little longer
+    assert 6.1 < late.words_until <= 6.6

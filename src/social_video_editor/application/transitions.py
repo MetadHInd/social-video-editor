@@ -37,6 +37,12 @@ def busy(tl: Timeline, fps: int) -> list[tuple[int, int]]:
     return [(first, first + n) for first, n in starts]
 
 
+def last_words(n: int, tail: int, hushed: float | None) -> int:
+    """The last frame a graphic of n frames may still show its words in, when its last item landed late: a drawn change
+    keeps both pictures apart, so they may last into its tail; over a dissolve (hushed 0) two titles would cross."""
+    return n + tail if hushed else n
+
+
 def words_of(scene: Scene, until: float | None, end: float, beside: bool = False, since: float | None = None,
              upright: bool = True) -> dict:
     """Tells a graphic when its words go (until: they are gone at that second, or later when they would not have been

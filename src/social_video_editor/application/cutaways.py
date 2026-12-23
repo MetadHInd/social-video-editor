@@ -26,7 +26,7 @@ from ..domain.timeline import Timeline
 from ..log import log
 from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, with_neighbours
 from .services import Services
-from .transitions import Joiner, busy, sounds_of, words_of
+from .transitions import Joiner, busy, last_words, sounds_of, words_of
 from .voice import follow_voice
 
 CUTAWAY_VERSION = 2
@@ -333,7 +333,7 @@ def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict,
     scene = build_scene(svc, cfg, spec, W, H, theme, beats_within(beat_grid, c.start, c.end))
     out.scenes[c.index] = scene
     hushed = found.hushed.get(c.index) if found else None
-    words = words_of(scene, None if hushed is None else n / fps + hushed, (n + tail) / fps, c.index in found.beside,
+    words = words_of(scene, None if hushed is None else n / fps + hushed, last_words(n, tail, hushed) / fps, c.index in found.beside,
                      found.waits.get(c.index), H >= W) if found else {}
     if sound_on:
         out.sounds += [(name, c.start + at, base - 2) for name, at in scene.sounds() if at < n / fps]
