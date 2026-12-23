@@ -19,7 +19,8 @@ from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
 from .icons import ICONS, draw_icon, icon_ink, label_icon
-from .paths import cut, length, point_at, rect, round_rect, smooth_points
+from .measures import chart_values, money_before
+from .paths import cut, length, point_at, poly, rect, round_rect, smooth_points
 from .scene import Scene, template
 from .spec import decimals_of, format_number, number, pairs, required, split_list
 from .theme import ink
@@ -49,28 +50,34 @@ def _bob(scene: Scene, t: float, resting: bool) -> float:
 # ── bars ─────────────────────────────────────────────────────────────────────
 @template("bars")
 class Bars(Scene):
-    """Compare 1-6 values: gauges fill from the left, the numbers count up, one bar is the point.
+    """Compare 1-8 values: gauges fill from zero, the numbers count up, one bar is the point. With a value below zero the
+    gauges start at a zero line, and it goes to its other side.
 
     data="Before:15, 2026:40" · unit · prefix · title · source · highlight (label or 1-based index;
     default the last) · max · color
     """
 
-    def layout(self) -> None:
-        st, sp, z = self.st, self.spec, self.z
+    def _read(self) -> None:
+        st, sp = self.st, self.spec
         rows = pairs(required(sp, "data", "bars"))
-        if not 1 <= len(rows) <= 6:
-            raise PlanError(f"Graphic 'bars' takes 1 to 6 values, not {len(rows)}")
+        if not 1 <= len(rows) <= 8:
+            raise PlanError(f"Graphic 'bars' takes 1 to 8 values, not {len(rows)}")
         self.labels = [label for label, _ in rows]
-        self.values = [number(v) for _, v in rows]
-        if any(v is None for v in self.values):
-            raise PlanError(f"Graphic 'bars': every value needs a number (data={sp.get('data')!r})")
-        self.decimals = max(decimals_of(v) for _, v in rows)
+        written = [v for _, v in rows]
+        self.values, self.decimals, unit = chart_values(written, "bars", sp.get("data"), str(sp.get("unit") or ""), st.language)
         self.color, self.ink = ink(st.theme, sp.get("color"))
-        self.unit, self.prefix = str(sp.get("unit") or ""), str(sp.get("prefix") or "")
+        self.unit, self.prefix = str(sp.get("unit") or unit), str(sp.get("prefix") or money_before(written, sp.get("unit") or ""))
         self.source = str(sp.get("source") or "")
         self.hi = self._highlight(sp.get("highlight"))
-        top = float(number(sp.get("max")) or max(self.values)) or 1.0
+        self.low = min(0.0, *self.values)                      # the scale goes from here…
+        self.top = max(float(number(sp.get("max")) or 0.0), 0.0, *self.values)      # …to here, and zero is always in it
+        if self.top <= self.low:
+            self.top = 1.0
 
+    def layout(self) -> None:
+        st, sp, z = self.st, self.spec, self.z
+        self._read()
+        n = len(self.values)
         x0, y0, x1, y1 = st.safe
         left, up, right, _ = kit.element_box("marker", st, scale=self.k)  # it rides the tip of the main bar
         left, up, right = left + z(8), up + z(8), right + z(8)            # …and bobs
@@ -99,8 +106,9 @@ class Bars(Scene):
             self.track_w = x1 - self.bar_x - value_w
             narrow = self.track_w < st.safe_w * 0.3
         row_h = self.bar_dy + self.bar_h
-        self.widths = [max(self.track_w * val / top, z(12)) for val in self.values]
-        n = len(rows)
+        unit_w = self.track_w / (self.top - self.low)
+        self.zero_x = self.bar_x - self.low * unit_w
+        self.widths = [abs(val) * unit_w for val in self.values]
         title_h = len(self.title_rows) * self.title_size * 1.12 + z(58) if self.title_rows else 0
         source_h = z(72) if self.source else 0
         height = title_h + (n - 1) * pitch + row_h + source_h
@@ -133,7 +141,7 @@ class Bars(Scene):
         return w + (self.z(10) + self.st.measure(self.unit, "number", self.unit_size) if self.unit else 0)
 
     def focus(self) -> tuple[float, float]:
-        return self.bar_x + self.widths[self.hi], self.rows_y[self.hi] + self.bar_dy + self.bar_h / 2
+        return self.zero_x + math.copysign(self.widths[self.hi], self.values[self.hi]), self.rows_y[self.hi] + self.bar_dy + self.bar_h / 2
 
     def shines(self) -> float:
         return self.starts[self.hi] + 0.6 * GROW                          # its bar is about there
@@ -161,13 +169,17 @@ class Bars(Scene):
                 qx = self.bar_x + self.track_w * q
                 cv.stroke(rect(qx, by + self.bar_h * 0.66, 0.1, self.bar_h * 0.34), c["bg"], z(4), 0.8, cap="butt")
             p = motion.progress(t, start, GROW)
-            cur = min(max(w * motion.action(p), z(8)), self.track_w) if p > 0 else 0.0       # it bounces inside its gauge
+            room = self.bar_x + self.track_w - self.zero_x if val > 0 else self.zero_x - self.bar_x
+            cur = min(max(w * motion.action(p), 0.0), room) if p > 0 else 0.0       # it bounces inside its gauge
+            left = self.zero_x if val >= 0 else self.zero_x - cur
+            if self.low < 0:
+                cv.stroke(poly([(self.zero_x, by - z(10)), (self.zero_x, by + self.bar_h + z(10))], closed=False), c["paper"], z(5), cap="butt")
             if cur > 0:
-                with kit.boiled(cv, st, i + 1, t, self.bar_x, cy):
-                    kit.shape(cv, st, rect(self.bar_x, by, cur, self.bar_h), self.color if hi else c["muted"],
+                with kit.boiled(cv, st, i + 1, t, self.zero_x, cy):
+                    kit.shape(cv, st, rect(left, by, cur, self.bar_h), self.color if hi else c["muted"],
                               self.ink if hi else None, halo=False, shake=motion.shake(t - start - GROW) if hi else 0.0)
-                    kit.shade(cv, st, rect(self.bar_x, by + self.bar_h * 0.64, cur, self.bar_h * 0.36), 0.3)
-                    cv.fill(rect(self.bar_x + z(8), by + z(9), max(cur - z(16), 0), z(6)), c["paper"], 0.35)    # a shine
+                    kit.shade(cv, st, rect(left, by + self.bar_h * 0.64, cur, self.bar_h * 0.36), 0.3)
+                    cv.fill(rect(left + z(8), by + z(9), max(cur - z(16), 0), z(6)), c["paper"], 0.35)    # a shine
             if st.vertical:                                # right end of the label line (fixed, so it does not jump)
                 vx, vy = st.safe[2] - self._value_width(val), y + self.bar_dy - self.label_gap
             else:
@@ -177,9 +189,9 @@ class Bars(Scene):
                               self.color if hi else c["paper"], p=kit.printed(t, start))
                 if self.unit:
                     kit.text(cv, st, self.unit, vx + vw + z(10), vy, "number", self.unit_size, c["paper"], p=kit.printed(t, start))
-            if hi and cur > 0:
+            if hi and p > 0:
                 landed = motion.progress(t, start + GROW, 0.3)
-                kit.draw_element("marker", cv, st, self.bar_x + cur, cy + _bob(self, t, landed >= 1), t, scale=self.k)
+                kit.draw_element("marker", cv, st, self.zero_x + math.copysign(cur, val), cy + _bob(self, t, landed >= 1), t, scale=self.k)
                 if landed > 0:
                     kit.sparkle(cv, st, vx - z(20), vy - self.value_size * 0.9, z(15) * landed, t, 0.3)
                     kit.sparkle(cv, st, vx + self._value_width(val) + z(14), vy - self.value_size * 0.25, z(11) * landed, t, 0.7)
@@ -203,8 +215,8 @@ class Number(Scene):
 
     default_dur = 3.0
 
-    def layout(self) -> None:
-        st, sp, z = self.st, self.spec, self.z
+    def _read(self) -> None:
+        st, sp = self.st, self.spec
         raw = str(required(sp, "value", "number")).strip()
         num = number(raw)
         self.counts = num is not None and str(sp.get("count", "true")).lower() not in ("false", "no", "0") \
@@ -218,8 +230,12 @@ class Number(Scene):
         self.icon = _icon_name(sp.get("icon"))
         if sp.get("icon") and not self.icon:
             raise PlanError(f"Graphic 'number': no illustration called '{sp['icon']}' ({', '.join(sorted(ICONS))})")
-        self.text_size = z(44)
         self.label = str(sp.get("label") or "")
+
+    def layout(self) -> None:
+        st, sp, z = self.st, self.spec, self.z
+        self._read()
+        self.text_size = z(44)
         self.label_size = kit.fit_size(st, self.label, "label", self.text_size, st.safe_w * 0.7) if self.label else 0.0
         self.side = bool(self.icon) and not st.vertical        # landscape: the illustration sits beside the figure
         self.icon_size = (z(300) if self.side else z(230)) if self.icon else 0.0
@@ -779,7 +795,8 @@ class Diagram(Scene):
 
     nodes="Phone, Router, Internet" (add ":ink" to color one: "Router:blue") ·
     icons="phone, router, globe" (to choose the illustrations; "-" = a plain card) ·
-    edges="Phone>Router:asks; Router>Internet" (in the order they happen; ":label" is optional) · title ·
+    edges="Phone>Router:asks; Router>Internet" (in the order they happen; ":label" is optional; without it a
+    chain joins its things in order, and "-" is no arrows) · title ·
     layout (chain or flow; default: flow when a thing has two arrows out to things after it)
 
     A chain is a row (landscape) or a zigzag (vertical). A flow (up to 6 things) is laid out in steps:
@@ -818,7 +835,7 @@ class Diagram(Scene):
         self.title_rows = kit.balanced(st, str(sp["title"]), "display", self.title_size, st.safe_w) if sp.get("title") else []
         title_h = len(self.title_rows) * self.title_size * 1.1 + z(74) if self.title_rows else 0
         tag_w = max(st.measure(nm, "label", self.tag_size) for nm in names) + self.tag_size
-        parsed = [self._parse(e) for e in split_list(sp.get("edges"))]
+        parsed = self._links(0.8 + 0.35 * (n - 1) <= self.dur)
         around = any(j != i + 1 for i, j, _ in parsed)                     # arrows that go back or skip a thing
         label_w = max([st.measure(lb, "label", self.edge_size) + self.edge_size for _, _, lb in parsed] + [0.0])
         self.bulge = z(104 if st.vertical else 84)
@@ -872,6 +889,14 @@ class Diagram(Scene):
         if self.seg < 0.35:
             raise PlanError(f"Graphic 'diagram': {len(self.edges)} steps do not fit in {self.dur} s (give it more 'dur')")
         self.settle = self.t0 + len(self.edges) * self.seg + 0.35
+
+    def _links(self, time: bool = True) -> list[tuple[int, int, str]]:
+        """The arrows: the ones written; without any, a chain joins its things in order (if there is `time` to)."""
+        written = split_list(self.spec.get("edges"))
+        if written:
+            return [] if written == ["-"] else [self._parse(e) for e in written]
+        n = len(self.names)
+        return [(i, i + 1, "") for i in range(n - 1)] if time and not self._is_flow([], self.spec.get("layout")) else []
 
     def _parse(self, text: str) -> tuple[int, int, str]:
         ends, _, label = text.partition(":")

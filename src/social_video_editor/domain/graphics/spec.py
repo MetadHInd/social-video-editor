@@ -31,6 +31,14 @@ def parse_cue(text: str) -> dict:
     return spec
 
 
+class Exact(str):
+    """A value that was given as a number (in plan.json), not written as a text: 1.125 is not one thousand and something."""
+
+
+def _text(value) -> str:
+    return Exact(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+
+
 def split_list(value) -> list[str]:
     """A list as given, or a string split on ";" (or "|"), else on ","."""
     if value is None:
@@ -48,14 +56,14 @@ def pairs(value) -> list[tuple[str, str]]:
     if value is None:
         return []
     if isinstance(value, dict):
-        return [(str(k), str(v)) for k, v in value.items()]
+        return [(str(k), _text(v)) for k, v in value.items()]
     out = []
     if isinstance(value, (list, tuple)):
         for item in value:
             if isinstance(item, dict):
-                out.append((str(item.get("label", "")), str(item.get("value", ""))))
+                out.append((str(item.get("label", "")), _text(item.get("value", ""))))
             elif isinstance(item, (list, tuple)) and len(item) == 2:
-                out.append((str(item[0]), str(item[1])))
+                out.append((str(item[0]), _text(item[1])))
             else:
                 out += pairs(str(item))
         return out

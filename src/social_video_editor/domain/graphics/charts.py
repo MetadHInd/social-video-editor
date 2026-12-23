@@ -12,6 +12,7 @@ from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas
 from .icons import ICONS, draw_icon, icon_ink, label_icon
+from .measures import chart_values, compare, money_before, winner
 from .paths import circle, cut, poly, rect
 from .scene import Scene, template
 from .spec import decimals_of, format_number, number, pairs, required, split_list
@@ -91,8 +92,8 @@ class LineChart(Scene):
     default_dur = 4.0
     beat_share = 0.5
 
-    def layout(self) -> None:
-        st, sp, z = self.st, self.spec, self.z
+    def _read(self) -> None:
+        st, sp = self.st, self.spec
         rows = pairs(required(sp, "data", "line_chart"))
         if not 2 <= len(rows) <= 12:
             raise PlanError(f"Graphic 'line_chart' takes 2 to 12 points, not {len(rows)}")
@@ -101,29 +102,23 @@ class LineChart(Scene):
             raise PlanError(f"Graphic 'line_chart': every point needs a label, like \"2019:12, 2024:75\" "
                             f"(data={sp.get('data')!r})")
         written = [v for _, v in rows]
-        series = [[number(v) for v in written]]
+        n = len(rows)
         if sp.get("data2") not in (None, "", []):
             rows2 = pairs(sp["data2"])
             if [label for label, _ in rows2] != self.labels:
                 raise PlanError("Graphic 'line_chart': 'data2' needs the same labels as 'data', in the same order")
             written += [v for _, v in rows2]
-            series.append([number(v) for _, v in rows2])
-        for s in series:
-            if any(v is None for v in s):
-                raise PlanError(f"Graphic 'line_chart': every value needs a number (data={sp.get('data')!r})")
-        self.series = series
+        values, self.decimals, unit = chart_values(written, "line_chart", sp.get("data"), str(sp.get("unit") or ""), st.language)
+        self.series = series = [values[i:i + n] for i in range(0, len(values), n)]
         self.names = split_list(sp.get("series"))
         if self.names and len(self.names) != len(series):
             raise PlanError(f"Graphic 'line_chart': 'series' names {len(self.names)} lines but the chart has {len(series)}")
-        self.decimals = max(decimals_of(v) for v in written)
         self.color, self.ink = ink(st.theme, sp.get("color"))
-        self.unit, self.prefix = str(sp.get("unit") or ""), str(sp.get("prefix") or "")
+        self.unit, self.prefix = str(sp.get("unit") or unit), str(sp.get("prefix") or money_before(written, sp.get("unit") or ""))
         self.source = str(sp.get("source") or "")
-        n = len(self.labels)
         self.hi = _pick(sp.get("highlight"), self.labels, "line_chart", n - 1)
-        values = [v for s in series for v in s]
-        lo = number(sp.get("min")) if sp.get("min") not in (None, "") else min(0.0, min(values))
-        top = number(sp.get("max")) if sp.get("max") not in (None, "") else max(values)
+        lo = min(number(sp["min"]) or 0.0, *values) if sp.get("min") not in (None, "") else min(0.0, *values)       # (zero is in it, unless `min` says otherwise…
+        top = max(number(sp["max"]) or 0.0, *values) if sp.get("max") not in (None, "") else max(0.0, *values)      # …and so is every value)
         if top <= lo:
             top = lo + (abs(lo) or 1.0)
         self.ticks = nice_ticks(lo, top, 4)
@@ -136,6 +131,10 @@ class LineChart(Scene):
         else:
             self.fx = [i / (n - 1) for i in range(n)]
 
+    def layout(self) -> None:
+        st, z = self.st, self.z
+        self._read()
+        n, series = len(self.labels), self.series
         x0, y0, x1, y1 = st.safe
         self.title_size = z(46)
         self.title_rows = _title_rows(self, self.title_size)
@@ -218,7 +217,7 @@ class LineChart(Scene):
             cv.stroke(poly([(px, y), (px + pw, y)], closed=False), c["muted"], z(4), 0.2, cap="butt")
             kit.text(cv, st, self._tick(v), px - z(20), _baseline(y, self.tick_size), "label", self.tick_size,
                      c["muted"], anchor="right")
-        base = self._y(max(self.lo, min(0.0, self.top))) if self.lo < 0 < self.top else self._y(self.lo)
+        base = self._y(max(self.lo, min(0.0, self.top))) if self.lo < 0 <= self.top else self._y(self.lo)
         kit.thread(cv, st, [(px, base), (px + pw, base)], alpha=0.85)
         for i, (lb, (x, _)) in enumerate(zip(self.labels, self.pts[0])):      # the time axis
             hi = i == self.hi
@@ -312,10 +311,11 @@ def _side_value(text: str) -> tuple[str, bool]:
     return (text[:-1].strip(), True) if text.endswith(_STAR) else (text, False)
 
 
-def versus_rows(value) -> list[tuple[str, str, str, int | None]]:
+def versus_rows(value, language: str = "") -> list[tuple[str, str, str, int | None]]:
     """Rows of a comparison: "Speed:10|40, Price:5*|9" → [(label, left, right, winner)], where winner
-    is 0 (left), 1 (right) or None (a tie, or text that says nothing about which is better). A star
-    after a value marks it as the better one; without stars the higher number wins."""
+    is 0 (left), 1 (right) or None. A star after a value marks it as the better one. Without stars there
+    is a winner only when both figures measure the same (35 min and 2 hours do, $120 and 45 kg do not)
+    and the label says whether more or less is better (measures.winner: battery, speed · price, weight)."""
     if isinstance(value, (list, tuple)):
         items = [str(v) for v in value]
     else:
@@ -331,12 +331,19 @@ def versus_rows(value) -> list[tuple[str, str, str, int | None]]:
             raise PlanError(f"Graphic 'versus': row '{item}' must be \"Label:left|right\" (e.g. \"Speed:10|40\")")
         (a, star_a), (b, star_b) = _side_value(left), _side_value(right)
         if star_a or star_b:
-            winner = None if star_a and star_b else 0 if star_a else 1
+            best = None if star_a and star_b else 0 if star_a else 1
         else:
-            na, nb = number(a), number(b)
-            winner = None if na is None or nb is None or na == nb else 0 if na > nb else 1
-        out.append((label.strip(), a, b, winner))
+            best = winner(label, a, b, language)
+        out.append((label.strip(), a, b, best))
     return out
+
+
+def versus_champion(rows: list[tuple[str, str, str, int | None]]) -> int | None:
+    """The side that wins more rows, when most of the rows have a winner: one row out of four crowns nobody."""
+    wins = [sum(1 for r in rows if r[3] == side) for side in (0, 1)]
+    if wins[0] == wins[1] or 2 * sum(wins) <= len(rows):
+        return None
+    return 0 if wins[0] > wins[1] else 1
 
 
 @template("versus")
@@ -345,18 +352,18 @@ class Versus(Scene):
     VS stamp, then one row at a time with both figures as bars that meet in the middle; the better side
     of each row gets the color and a check, and the side that wins more rows is crowned at the end.
 
-    left="Phone" · right="Laptop" · rows="Battery:20 h|9 h, Price:900|1200*" (a star marks the better
-    value; without one the higher number wins; text values only win with a star) · icons="phone, laptop"
+    left="Phone" · right="Laptop" · rows="Battery:20 h|9 h, Price:900*|1200" (a star marks the better
+    value; without one a row has a winner only when it is clear, see versus_rows) · icons="phone, laptop"
     ("-" = none) · title · source · color
     """
 
     default_dur = 5.0
     beat_share = 0.5
 
-    def layout(self) -> None:
-        st, sp, z = self.st, self.spec, self.z
+    def _read(self) -> None:
+        st, sp = self.st, self.spec
         self.left, self.right = str(required(sp, "left", "versus")), str(required(sp, "right", "versus"))
-        self.rows = versus_rows(required(sp, "rows", "versus"))
+        self.rows = versus_rows(required(sp, "rows", "versus"), st.language)
         if not 1 <= len(self.rows) <= 5:
             raise PlanError(f"Graphic 'versus' takes 1 to 5 rows, not {len(self.rows)}")
         asked = split_list(sp.get("icons"))
@@ -371,10 +378,14 @@ class Versus(Scene):
         self.source = str(sp.get("source") or "")
         wins = [sum(1 for r in self.rows if r[3] == side) for side in (0, 1)]
         self.wins = wins
-        self.champion = None if wins[0] == wins[1] else 0 if wins[0] > wins[1] else 1
+        self.champion = versus_champion(self.rows)
         self.nums = [(number(a), number(b)) for _, a, b, _ in self.rows]
-        self.bars = [na is not None and nb is not None and max(na, nb) > 0 for na, nb in self.nums]
+        self.sizes = [compare(a, b, st.language) for _, a, b, _ in self.rows]    # on one scale; bars only for what can be compared
+        self.bars = [s is not None and min(s) >= 0 and max(s) > 0 for s in self.sizes]
 
+    def layout(self) -> None:
+        st, z = self.st, self.z
+        self._read()
         x0, y0, x1, y1 = st.safe
         cx = (x0 + x1) / 2
         self.cx = cx
@@ -475,7 +486,7 @@ class Versus(Scene):
                 kit.text(cv, st, "VS", self.cx, _baseline(self.vs_y, self.vs_r * 0.95), "number", self.vs_r * 0.95,
                          c["ink"], "center")
         half = st.safe_w / 2
-        for i, ((label, a, b, winner), (na, nb), bars, y, start) in enumerate(
+        for i, ((label, a, b, best), (na, nb), bars, y, start) in enumerate(
                 zip(self.rows, self.nums, self.bars, self.rows_y, self.starts)):
             ly = y + self.line_h / 2 if self.on_top else y + self.label_size * 0.45
             kit.text(cv, st, label, self.cx, _baseline(ly, self.label_size), "label", self.label_size,
@@ -487,12 +498,13 @@ class Versus(Scene):
             for side, (val, num) in enumerate(((a, na), (b, nb))):
                 sign = -1 if side == 0 else 1
                 inner = self.cx + sign * self.gap_mid
-                won = winner == side
+                won = best == side
                 if bars:                                                # an empty track, then the bar grows outwards
                     tx = inner if side == 1 else inner - self.track
                     kit.shape(cv, st, rect(tx, by, self.track, self.bar_h), c["trace"], halo=False, with_shadow=True)
-                    full = self.track * num / max(na, nb)
-                    cur = max(full * motion.action(p), z(6)) if p > 0 else 0.0
+                    size = self.sizes[i][side]
+                    full = self.track * size / max(self.sizes[i])
+                    cur = max(full * motion.action(p), z(6)) if p > 0 and size > 0 else 0.0
                     if cur > 0:
                         bx = inner if side == 1 else inner - cur
                         with kit.boiled(cv, st, 80 + 2 * i + side, t, inner, cy):
@@ -540,4 +552,4 @@ class Versus(Scene):
         return [x for x in (" ".join(self.title_rows), self.left, self.right, *(r[0] for r in self.rows), self.source) if x]
 
 
-__all__ = ["LineChart", "Versus", "nice_ticks", "versus_rows"]
+__all__ = ["LineChart", "Versus", "nice_ticks", "versus_champion", "versus_rows"]

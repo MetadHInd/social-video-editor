@@ -598,7 +598,8 @@ Values of `config.texts.styles.<name>.animation`: same as `config.subtitles.anim
 | `paquete` | `pack` |
 | `tema` | `theme` |
 
-The keys inside `theme` (colors, fonts, strokes…) are English only: see [GRAPHICS.md](GRAPHICS.md).
+The keys inside `theme` (colors, fonts, strokes…) are English only: see [GRAPHICS.md](GRAPHICS.md). The values of
+`decor.style` are also read in Spanish: `solido` = `solid`, `plano` = `flat`.
 
 ### Keys of `config.decider` (local models for what the rules are unsure of)
 

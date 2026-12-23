@@ -19,7 +19,7 @@ from ..domain.models import UserError
 from ..log import log
 from .services import Services
 
-LOOK_VERSION = 1         # change it when the engine draws the same graphic differently: cached ones are drawn again
+LOOK_VERSION = 2         # change it when the engine draws the same graphic differently: cached ones are drawn again
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 
 SAMPLES = {

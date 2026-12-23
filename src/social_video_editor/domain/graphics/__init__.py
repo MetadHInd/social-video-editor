@@ -14,6 +14,9 @@ diagrams) described as data and drawn locally.
       kit.py        shared drawing helpers (house style)
       templates.py  the built-in templates
       charts.py     line_chart and versus
+      data_*.py     the solid look of diagram, versus, line_chart, bars and number (the flat one stays in the two above)
+      solids.py     what those share: the lit place, the step, blocks, thick illustrations, heavy letters
+      measures.py   which figures can be compared, and which way is better
       screens.py    code (a terminal / editor) and screen (a screenshot in a frame)
       suggest.py    which of those a sentence asks for (so the engine chooses them by itself)
       overlays.py   the ones drawn over the picture for a presenter who stays on screen
@@ -26,6 +29,7 @@ a `dresser` completes the graphic chosen for a sentence):
     from social_video_editor.domain.graphics import element, template, Scene, kit, paths, motion
 """
 from . import (charts, device, flip_counter, kinetic_title, kit, motion, options, overlays, paths, pile, radar, scenes, screens, sets, stamps, templates)  # noqa: F401  (they register the built-in templates)
+from . import data_bars, data_diagram, data_line, data_number, data_versus  # noqa: F401  (after the flat ones, whose names they take)
 from .canvas import Canvas, RecordingCanvas, fake_measure, saved
 from .scene import DRESSERS, ELEMENTS, TEMPLATES, Scene, Stage, dress, dresser, element, make_scene, template
 from .spec import parse_cue

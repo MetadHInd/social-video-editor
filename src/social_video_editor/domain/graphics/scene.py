@@ -80,6 +80,7 @@ class Scene(ABC):
     beat_share = 1.0           # how much of the theme's pulse it takes: less where small letters or figures are read
     parallax: tuple[float, float, float] | None = None     # depths of scenery, draw and foreground (None: the theme's)
 
+    flat: type | None = None   # how this template is drawn with the theme's decor.style "flat", and when it does not fit
     still_place = False        # True: its scenery() never changes, so the renderer draws it once
 
     scales: tuple[float, ...] | None = None      # sizes tried, largest first (None: from the theme)
@@ -300,12 +301,25 @@ def dress(spec: dict, words: list[str], language: str = "es") -> dict:
     return spec
 
 
+STYLES = {"solid": "solid", "flat": "flat", "solido": "solid", "sólido": "solid", "plano": "flat"}
+
+
+def style_of(theme: dict) -> str:
+    """The theme's decor.style: "solid" (default) or "flat" (the drawings without a place or volume)."""
+    asked = theme["decor"].get("style")
+    name = "solid" if asked in (None, "") else str(asked).strip().lower()
+    if name not in STYLES:
+        raise PlanError(f"theme decor.style: unknown style '{asked}'. Options: solid, flat")
+    return STYLES[name]
+
+
 def _check_theme(theme: dict) -> None:
     """PlanError when a value of the theme that only the renderer reads is wrong: told when the scene is
     made, not halfway through a render."""
     from .icons import check_depth
 
     check_depth(theme)
+    style_of(theme)
     cameras.parallax_of(theme)
     trail = str(theme["motion"].get("trail") or "none")
     if trail not in ("copies", "blur", "none"):
@@ -330,7 +344,14 @@ def make_scene(spec: dict, stage: Stage) -> Scene:
         raise PlanError(f"Unknown graphic template '{name}'. Options: {', '.join(sorted(TEMPLATES))}")
     try:
         _check_theme(stage.theme)
-        scene = TEMPLATES[name](spec, stage)
+        kind = TEMPLATES[name]
+        flat = vars(kind).get("flat")           # its own: a pack's template built on this one is never swapped for the engine's
+        scene = kind(spec, stage) if flat is None or style_of(stage.theme) == "solid" else flat(spec, stage)
+        if type(scene) is kind and flat is not None and not scene.fits():     # it would not be read in its place
+            try:
+                scene = flat(spec, stage)
+            except PlanError:                    # (more than the flat one takes: as it is)
+                pass
         scene._move()                        # a camera that does not exist is an error of the plan, not of the render
         return scene
     except ValueError as e:                  # e.g. an unknown color name

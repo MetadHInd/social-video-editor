@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 
 from .icons import find_icon
+from .measures import compare
 from .screens import KEYWORDS, code_lines
 
 Words = list[tuple[str, float]]
@@ -89,6 +90,14 @@ def time_rank(label: str) -> tuple | None:
 
 
 # ── line chart ───────────────────────────────────────────────────────────────
+def _written(v: float) -> str:
+    """A number as a cue writes it: every digit, and never one that could be read as thousands (1.125 → 1.1250)."""
+    if v == int(v):
+        return str(int(v))
+    text = f"{v:.6f}".rstrip("0")
+    return text + "0" if len(text.partition(".")[2]) == 3 else text
+
+
 def line_chart_spec(points, title: str | None = None, unit: str | None = None, prefix: str | None = None,
                     source: str | None = None, min_points: int = 3) -> dict | None:
     """(label, value) pairs whose labels are times in order (years, months, quarters) → a line_chart
@@ -106,7 +115,7 @@ def line_chart_spec(points, title: str | None = None, unit: str | None = None, p
         if num is None:
             return None
         values.append(float(num))
-    spec = {"template": "line_chart", "data": ", ".join(f"{str(lb).strip()}:{v:g}" for (lb, _), v in zip(points, values))}
+    spec = {"template": "line_chart", "data": ", ".join(f"{str(lb).strip()}:{_written(v)}" for (lb, _), v in zip(points, values))}
     for key, val in (("title", title), ("unit", unit), ("prefix", prefix), ("source", source)):
         if val:
             spec[key] = val
@@ -171,8 +180,9 @@ def versus_spec(left: str, right: str, rows, title: str | None = None, source: s
     for label, a, b in rows:
         if not a or not b:
             return None
-        if label in lower_better and _value(a) is not None and _value(b) is not None and _value(a) != _value(b):
-            a, b = (a + "*", b) if _value(a) < _value(b) else (a, b + "*")
+        both = compare(a, b) if label in lower_better else None
+        if both and both[0] != both[1]:
+            a, b = (a + "*", b) if both[0] < both[1] else (a, b + "*")
         out.append(f"{label}:{a}|{b}")
     spec = {"template": "versus", "left": left, "right": right, "rows": "; ".join(out)}
     if title:

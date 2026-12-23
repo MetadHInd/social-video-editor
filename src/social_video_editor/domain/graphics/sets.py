@@ -282,6 +282,9 @@ def heading(cv: Canvas, st: Stage, rows: Sequence[str], x: float, y: float, size
     if not rows:
         return
     c = st.theme["colors"]
+    face, dark = c["paper"] if not is_light(st.theme) else "#FFFFFF", c["ink"]
+    if colors.to_oklab(dark)[0] > 0.6:                          # a light theme that writes in dark: its paper is the edge
+        face, dark = dark, c["paper"]
     col, name = ink(st.theme, color)
     edge = max(size * 0.13, st.px(float(st.theme["poster"].get("outline") or 0)))
     steps = int(st.theme["poster"].get("extrude") or 0)
@@ -293,13 +296,13 @@ def heading(cv: Canvas, st: Stage, rows: Sequence[str], x: float, y: float, size
         paths.append(cv.text_path(row, x - (w if anchor == "right" else w / 2 if anchor == "center" else 0), y + k * lh, font, size))
     depth = size * 0.075 if steps else size * 0.045
     for p in paths:
-        cv.stroke(p.moved(depth, depth), c["ink"], edge)
-        cv.stroke(p, c["ink"], edge)
+        cv.stroke(p.moved(depth, depth), dark, edge)
+        cv.stroke(p, dark, edge)
     for p in paths:
         cv.fill(p.moved(depth, depth), col, 1.0 if steps else 0.85)
     for p in paths:
-        cv.stroke(p, c["ink"], edge * 0.35)
-        cv.fill(p, c["paper"] if not is_light(st.theme) else "#FFFFFF")
+        cv.stroke(p, dark, edge * 0.35)
+        cv.fill(p, face)
     if squiggle:
         w = min(max(widths) * 0.6, st.px(300))
         x0 = x - (w if anchor == "right" else w / 2 if anchor == "center" else 0)
@@ -310,8 +313,9 @@ def heading(cv: Canvas, st: Stage, rows: Sequence[str], x: float, y: float, size
 def source(cv: Canvas, scene: Scene, x: float, y: float) -> None:
     """The source over a place: larger and clearer than on a plain background, whose light it would be lost in."""
     st, c = scene.st, scene.st.theme["colors"]
+    strong = max((c["ink"], c["paper"]), key=lambda k: abs(colors.to_oklab(k)[0] - colors.to_oklab(c["bg"])[0]))
     kit.source_line(cv, st, scene.source, x, y, size=scene.z(34),
-                    color=colors.mix(c["muted"], c["ink"] if is_light(st.theme) else c["paper"], 0.6))
+                    color=colors.mix(c["muted"], strong, 0.6))
 
 
 def heading_height(rows: Sequence[str], size: float) -> float:

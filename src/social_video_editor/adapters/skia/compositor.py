@@ -113,15 +113,18 @@ class Compositor:
         self._loops = self.alive and type(scene).frame_state is Scene.frame_state      # a state is its place in one ambient loop…
         self._short = self._loops                             # …for the subject too, unless what varies is mixed in it
         self._asides: dict = {}                               # state of the subject → what is drawn over its picture
+        self._own_place = type(scene).scenery is not Scene.scenery
+        self._still = self._own_place and scene.still_place
+        # what stands on a still place stays on it: both are seen by the same camera, so the place keeps its margin
+        self._pad = self.margin if self._still and scene.parallax and scene.parallax[0] == scene.parallax[1] else 0
         some = atmosphere.particles(self.st, self.seed) if self.on_stage else []
         self.far, self.near = [p for p in some if not p.near], [p for p in some if p.near]
-        self._lights = [(x, *self._reach_of(self._light_picture(x))) for x in atmosphere.lights(self.st, self.seed)] if self.on_stage else []
+        self._lights = [(x, *self._reach_of(self._light_picture(x, self._pad))) for x in atmosphere.lights(self.st, self.seed)] if self.on_stage else []
         self._lights = [x for x in self._lights if x[1].size]
         self._entrance = self._entrance_light() if self.on_stage else None
         self._lit: tuple = (None, None, None)                 # (place, light step, the place with its lights)
         self._behind: tuple | None = None                     # (lit place, camera, entrance light, the picture of the three)
-        self._own_place = type(scene).scenery is not Scene.scenery
-        self._base = None if self._own_place else self._draw_place(
+        self._base = self._draw_place(lambda cv: scene.scenery(cv, 0.0), self._pad) if self._still else None if self._own_place else self._draw_place(
             lambda cv: kit.scenery(cv, self.st, 0.0, self.seed, part="base"))
         self._has_front = type(scene).foreground is not Scene.foreground
         self._caption = self._cut(self._draw(lambda cv: scene.caption(cv, scene.settle)))
@@ -145,11 +148,11 @@ class Compositor:
             continue_past(pixels, self.margin, self._loose, round(self.st.px(40)), max(round(self.st.px(5)), 2))
         return self._cut(pixels)
 
-    def _draw_place(self, fn) -> np.ndarray:
-        """A layer that fills the frame, as RGB. It comes back whole with each ambient loop."""
-        m = self.margin
+    def _draw_place(self, fn, pad: int = 0) -> np.ndarray:
+        """A layer that fills the frame (and `pad` pixels around it), as RGB. It comes back whole with each ambient loop."""
+        m = self.margin - pad
         full = self._draw(fn, varied=False)
-        return self.cv2.cvtColor(full[m:m + self.H, m:m + self.W], self.cv2.COLOR_RGBA2RGB)
+        return self.cv2.cvtColor(full[m:m + self.H + 2 * pad, m:m + self.W + 2 * pad], self.cv2.COLOR_RGBA2RGB)
 
     def _cut(self, pixels: np.ndarray) -> Picture:
         """A copy of what was drawn, without the empty part around it."""
@@ -158,11 +161,11 @@ class Compositor:
             return Picture(None)
         return Picture(pixels[y:y + h, x:x + w].copy(), x - self.margin, y - self.margin)
 
-    def _light_picture(self, light: atmosphere.Light) -> np.ndarray:
+    def _light_picture(self, light: atmosphere.Light, pad: int = 0) -> np.ndarray:
         """A light at full strength on black (dithered, so it shows no bands): the frames add a share of it — or
         take it away, on a light stage: there it is made of what the color of the light lacks."""
         color = light.color if self._sign > 0 else _complement(light.color)
-        return self._draw_place(lambda cv: cv.light(light.x, light.y, light.radius, color, light.alpha, "add"))
+        return self._draw_place(lambda cv: cv.light(light.x, light.y, light.radius, color, light.alpha, "add"), pad)
 
     def _reach_of(self, light: np.ndarray) -> tuple[np.ndarray, tuple[slice, slice]]:
         """The part of a light's picture that is not black, and where it is."""
@@ -243,9 +246,8 @@ class Compositor:
     # ── putting them together ────────────────────────────────────────────────
     def _lit_place(self, t: float) -> np.ndarray:
         place = self._base
-        if self._own_place:
-            state = (("settled", 0), 0.0) if self.scene.still_place else None
-            place = self._state(SCENERY, state or self._once_a_loop(*self.scene.frame_state(t), self._loops), self.scene.scenery, self._draw_place)
+        if self._own_place and not self._still:
+            place = self._state(SCENERY, self._once_a_loop(*self.scene.frame_state(t), self._loops), self.scene.scenery, self._draw_place)
         if not self._lights:
             return place
         step = math.floor(t * LIGHT_FPS + 1e-6)
@@ -258,7 +260,7 @@ class Compositor:
 
     def _backdrop(self, t: float) -> np.ndarray:
         """The place under its lights, seen by the camera. While it drifts less than STILL pixels, the last one."""
-        place, m = self._lit_place(t), self.camera.matrix(SCENERY, t)
+        place, m = self._lit_place(t), self.camera.matrix(SUBJECT if self._pad else SCENERY, t)
         level = atmosphere.entrance_level(t, self.alive, self._shines) if self._entrance else 0.0
         if self._behind is not None and self._behind[0] is place and abs(self._behind[2] - level) < 0.004 and _apart(
                 m, self._behind[1], self.W, self.H) < STILL:
@@ -269,8 +271,8 @@ class Compositor:
 
     def _place_picture(self, place: np.ndarray, m: Affine, level: float) -> np.ndarray:
         cv2 = self.cv2
-        if m != IDENTITY:
-            place = cv2.warpAffine(place, _pixel_matrix(m, 0, 0, 0, 0), (self.W, self.H), flags=cv2.INTER_LINEAR,
+        if m != IDENTITY or self._pad:
+            place = cv2.warpAffine(place, _pixel_matrix(m, -self._pad, -self._pad, 0, 0), (self.W, self.H), flags=cv2.INTER_LINEAR,
                                    borderMode=cv2.BORDER_REPLICATE)
         if level > 0.002:
             pixels, spot = self._entrance

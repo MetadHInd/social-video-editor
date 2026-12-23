@@ -43,7 +43,8 @@ DEFAULT_THEME: dict = {
                "trail": "copies"},        # what a fast mover leaves behind: copies / blur / none
     # scenery behind every graphic: circuit traces with pulses of data, small chips, twinkling bits; and
     # the sparkles / glow templates put around their subject. 0 turns a kind off.
-    "decor": {"traces": 7, "chips": 2, "bits": 14, "sparkles": 4, "glow": True,
+    "decor": {"style": "solid",   # solid: data graphics stand in a lit place, with volume; flat: drawn on the stage
+              "traces": 7, "chips": 2, "bits": 14, "sparkles": 4, "glow": True,
               # soft color lights that breathe behind the graphic and floating particles (far ones small, near
               # ones large and out of focus): how many; the light a graphic comes in with (opacity, 0.35 at most)
               "lights": 2, "particles": 16, "entrance_light": 0.25},

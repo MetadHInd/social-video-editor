@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Solid look for `diagram`, `versus`, `line_chart`, `bars` and `number`: thick things in a lit place with a camera, composed for
+  vertical, landscape and low frames. `theme.decor.style: flat` (Spanish `plano`) brings back the previous drawings.
+- `bars` takes 1–8 values and an `icon`; values below zero go to the other side of a real zero.
+- A `diagram` chain without `edges` joins its things in order (`edges="-"` for none), and the engine says which labels had no room.
 - **Graphics with depth.** Full-frame graphics are drawn in three layers (scenery, subject, optional foreground) and get a
   camera: `push`, `pull`, `pan`, `tilt`, `orbit`, `reveal` or `none` (`camera`, `camera_amount`, theme `motion.camera`; Spanish
   names work with or without accents and capitals). It leans towards what the graphic is about, is level when it is read and
@@ -93,6 +97,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- `versus` names a winner only with `*`, or when both figures share a measure and the label says which way is better; the score
+  is shown in the VS emblem.
+- Charts convert compatible units (`1h 20m` and `45 min`) and refuse to mix measures; the axis of `line_chart` includes zero
+  unless `min` is given, and grows to hold every value.
+- Long figures are said in fewer letters (`1.2M`, `37.4 billion`) only when no digit is lost.
+- For packs: scenes can set `still_place` and `flat`; a pack built on a solid template keeps its own class.
 - Spanish names of templates and keys accept accents and capitals; `en-US` or `EN` count as `en`.
 - A background that never changes is drawn once per graphic (a template with its own `scenery` is drawn at each instant unless
   it sets `still_place = True`); words still flying in do not widen the room of the camera.
@@ -137,6 +147,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- A value of 0 no longer draws a sliver of a bar; titles and sources over a place are readable on light themes.
 - `explainer`: words the transcription missed at the start or the end of a sentence are found in the sound of the recording, so
   the shot no longer begins or ends in the middle of the sentence, and its subtitles show them as the script says them.
 - Spanish `fuente` is the `source` of a graphic; the second of `options` (`at`) is `segundo`.

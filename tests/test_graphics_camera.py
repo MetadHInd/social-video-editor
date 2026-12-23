@@ -27,6 +27,7 @@ from social_video_editor.domain.music import beat_grid, beats_within
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 SMALL_V, SMALL_L = (270, 480), (480, 270)
 MOVES = [m for m in cam.MOVES if m != "none"]
+FLAT = {"decor": {"style": "flat"}}          # the drawings without a place or volume
 OFF = {"motion": {"camera": "none", "pulse": 0, "trail": "none"},
        "decor": {"lights": 0, "particles": 0, "entrance_light": 0}}
 BEATS = [[0.1 + 0.5 * i, i % 4 == 0] for i in range(8)]
@@ -384,10 +385,11 @@ def test_the_camera_arrives_with_the_graphic_and_settles_into_a_drift():
 
 
 def test_the_camera_leans_towards_what_the_graphic_is_about():
-    st = stage(LANDSCAPE)
     bars = {"template": "bars", "data": "One:10, Two:20, Three:30", "camera": "push"}
-    first, last = (make_scene({**bars, "highlight": k}, st) for k in (1, 3))
-    assert first.focus()[1] < last.focus()[1] and first.shot().pivot[1] < last.shot().pivot[1]
+    for axis, theme in ((0, None), (1, FLAT)):                        # columns one beside another; bars one under another
+        st = stage(LANDSCAPE, theme)
+        first, last = (make_scene({**bars, "highlight": k}, st) for k in (1, 3))
+        assert first.focus()[axis] < last.focus()[axis] and first.shot().pivot[axis] < last.shot().pivot[axis]
     light = atmosphere.entrance_light(st, at=last.focus())
     assert (light.x, light.y) == last.focus()
 
@@ -495,7 +497,7 @@ def test_a_template_that_paints_itself_whole_stays_flat(registry):
 @pytest.mark.parametrize("size", [SMALL_V, SMALL_L])
 def test_with_everything_off_the_pixels_are_the_flat_drawing(renderer, size, tmp_path):
     sample = str(renderer.sample_image(tmp_path / "p.png"))
-    st = renderer.stage(*size, build_theme(OFF))
+    st = renderer.stage(*size, build_theme({**OFF, "decor": {**OFF["decor"], "style": "flat"}}))
     for spec in SAMPLES["en"]:
         scene = make_scene({**spec, **({"image": sample} if spec.get("image") else {}), "caption": "Hello"}, st)
         if scene.overlay:
@@ -593,7 +595,7 @@ def test_sparkles_change_places_only_where_the_picture_is_layered():
 
 @pytest.mark.parametrize("look, call", [("copies", "push_alpha"), ("blur", "push_blur"), ("none", None)])
 def test_a_fast_marker_leaves_a_trail(look, call):
-    scene = make_scene(spec_of("diagram"), stage(LANDSCAPE, {"motion": {"trail": look}}))
+    scene = make_scene(spec_of("diagram"), stage(LANDSCAPE, {"motion": {"trail": look}, "decor": {"style": "flat"}}))
     during, settled = RecordingCanvas(*LANDSCAPE), RecordingCanvas(*LANDSCAPE)
     scene.draw(during, scene.t0 + scene.seg * 0.5)
     scene.draw(settled, scene.dur)
@@ -885,7 +887,7 @@ def test_the_marker_of_a_full_bar_never_covers_a_text(size, big):
 @pytest.mark.parametrize("spec", [spec_of("number"), spec_of("line_chart"), spec_of("number", value="7", unit="", label="", sub="")])
 @pytest.mark.parametrize("size", [VERTICAL, LANDSCAPE])
 def test_the_rays_of_an_impact_start_beside_the_figure(size, spec, monkeypatch):
-    st, rays = stage(size), []
+    st, rays = stage(size, FLAT), []
     real = kit.burst
 
     def spy(cv, *a, **k):
@@ -932,7 +934,7 @@ def test_the_marker_never_passes_over_the_label_of_an_arrow(size, which, big, mo
     if big:                                                       # a pack's marker, twice as large
         monkeypatch.setitem(ELEMENTS, "marker", lambda cv, st, x, y, t=0.0, scale=1.0, **_: cv.fill(circle(x, y, st.px(34) * scale), "#FFFFFF"))
     spec = [s for s in SAMPLES["es"] if s["template"] == "diagram"][which]
-    scene = make_scene(spec, stage(size))
+    scene = make_scene(spec, stage(size, FLAT))
     left, up, right, down = kit.element_box("marker", scene.st, scale=scene.k * 1.1)
     labels = {e["label"] for e in scene.edges}
     seen = 0
@@ -949,7 +951,7 @@ def test_the_marker_never_passes_over_the_label_of_an_arrow(size, which, big, mo
 
 def test_a_label_with_no_free_place_goes_over_the_marker():
     """Two steps so close that there is no room beside the arrow: the marker passes behind the words."""
-    scene = make_scene(spec_of("diagram"), stage())
+    scene = make_scene(spec_of("diagram"), stage(theme=FLAT))
     scene.edges[0]["label_at"], scene.edges[0]["anchor"] = scene.edges[0]["pts"][len(scene.edges[0]["pts"]) // 2], "center"
     order = []
     marker = ELEMENTS["marker"]
@@ -970,7 +972,7 @@ def test_the_light_falls_on_something_when_it_is_there(size):
     level = [atmosphere.entrance_level(t, False, chart.shines()) for t in np.arange(0, 4, 1 / 30)]
     assert max(level[:9]) == 0 and np.argmax(level) == round(chart.stamp * 30) and max(level) > 0.98
     assert max(np.diff(level)) < 0.2
-    bars = make_scene(spec_of("bars"), stage(size))
+    bars = make_scene(spec_of("bars"), stage(size, FLAT))
     assert bars.focus()[0] == pytest.approx(bars.bar_x + bars.widths[bars.hi])                # the tip of the bar
     page = make_scene({**spec_of("screen"), **SHOT}, screen_stage(size))
     x, y, w, h = page._ring_rect(page.settle)
@@ -979,7 +981,7 @@ def test_the_light_falls_on_something_when_it_is_there(size):
 
 def test_the_grid_of_a_chart_never_darkens_a_lit_stage():
     """It is a see-through light line: over the light it still reads as a lighter one."""
-    scene = make_scene(spec_of("line_chart"), stage())
+    scene = make_scene(spec_of("line_chart"), stage(theme=FLAT))
     cv = RecordingCanvas(*VERTICAL)
     scene.draw(cv, 0.2)
     px, _, pw, _ = scene.plot
@@ -989,7 +991,7 @@ def test_the_grid_of_a_chart_never_darkens_a_lit_stage():
 
 @pytest.mark.parametrize("size", [VERTICAL, LANDSCAPE])
 def test_a_full_bar_bounces_inside_its_gauge(size):
-    scene = make_scene(spec_of("bars"), stage(size))
+    scene = make_scene(spec_of("bars"), stage(size, FLAT))
     end = scene.bar_x + scene.track_w
     for t in np.arange(0, 1.5, 1 / 30):
         cv = ProbeCanvas(*size, scene.st.measure)
@@ -1037,3 +1039,17 @@ def test_lights_tint_a_light_stage_instead_of_bleaching_it(renderer):
     assert (next(dark) - next(dark)).max() > 20                                 # on a dark one they add
     st = Stage(*SMALL_L, build_theme(deep_merge(PAPER, {"decor": {"particles": 30}})))
     assert {p.color for p in atmosphere.particles(st, 3) if p.near} == {"#1F5FE0"}              # no dark smudges
+
+
+def test_the_moving_place_of_a_pack_built_on_a_solid_template_is_not_frozen(renderer):
+    from social_video_editor.domain.graphics.scene import TEMPLATES
+
+    class Moving(TEMPLATES["bars"]):
+        def scenery(self, cv, t):
+            cv.fill(rect(0, 0, self.st.W, self.st.H), "#203040")
+            cv.fill(rect(0, 0, self.st.W * min(t, 1.0), self.st.H * 0.05), "#FF0000")
+
+    st = renderer.stage(*SMALL_V, build_theme({**OFF, "motion": {"ambient": False, "pulse": 0}}))
+    view = renderer.compositor(Moving({"template": "bars", "data": "A:1, B:2", "camera": "none"}, st))
+    early, late = (int(view.frame(t)[3, :, 0].astype(int).sum()) for t in (0.1, 0.9))
+    assert late > 2 * early

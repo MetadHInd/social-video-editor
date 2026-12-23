@@ -46,14 +46,14 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | Template | Shows | Keys (required in **bold**) | Default `dur` |
 |---|---|---|---|
 | `title` | A section title or hook as a poster, as large as the frame allows | **`text`** (`\|` forces line breaks), `kicker`, `icon`, `color` | 2.2 |
-| `bars` | 1–6 values as gauges that fill; the numbers count up; one is the point | **`data`** (pairs), `unit`, `prefix`, `title`, `source`, `highlight` (label or row number; default the last), `max`, `color` | 3.5 |
-| `number` | One big figure, stamped, with rays | **`value`** (a number counts up; other text is shown as is), `label`, `unit`, `prefix`, `sub`, `source`, `icon`, `from`, `count=false`, `color` | 3.0 |
+| `bars` | 1–8 values as solid columns that rise from zero, on one scale, while their numbers count up; the one that is the point is the last to grow and leaves a line at its height to compare the others with. Values below zero hang from it. In a landscape frame the words have a column of their own on the left. With long names or figures the bars lie on their side | **`data`** (pairs, one measure), `unit`, `prefix`, `title`, `source`, `highlight` (label or row number; default the last), `icon` (the thing that is measured; default the illustration of the labels or of the title, `-` = none), `max`, `color` | 3.5 |
+| `number` | One heavy figure that counts while it comes down, lands on its step and makes what is around it jump; the thing it is about (`icon`) rides on it in a vertical frame and stands beside it in a landscape one. A long unit goes under the figure, a value of several words takes up to three rows. In a vertical frame a figure of many digits is said in millions or billions when none of them is lost (`37400000000` → `37.4 billion`) | **`value`** (a number counts up; other text is shown as is), `label` (above it), `unit`, `prefix`, `sub` (under it), `source`, `icon`, `from`, `count=false`, `color` | 3.0 |
 | `product_card` | A product photo as a sticker with up to 4 facts | **`name`**, `image` (file; a PNG cut-out looks best), `specs` (pairs), `price`, `source`, `color` | 4.0 |
 | `headline` | A headline or quote as a taped paper clipping with a phrase marked | **`text`**, `outlet`, `date`, `highlight` (words of the text), `color` | 4.0 |
 | `list` | 1–6 points, one by one, each on a strip with a round mark | **`items`** (list), `title`, `marks` (`n` numbers, `+` checks, `-` crosses, or one per item: `"+,+,-"`), `color` | 4.5 |
-| `diagram` | 2–5 things and the arrows between them, played step by step while a marker travels. A thing with two arrows out to things after it makes it a **flow** (up to 6 things, laid out in steps: a branch opens into two; an arrow back to an earlier thing is a loop drawn around the outside); otherwise a chain (a row, or a zigzag in vertical) | **`nodes`** (list; `Name:ink` colors one), `edges` (`A>B` or `A>B:label`, in the order they happen), `icons` (one per node; `-` = plain card), `title`, `layout` (`chain` / `flow`; default by the edges) | 5.0 |
-| `line_chart` | Values over time: the line draws itself, each point pops when the line reaches it, the highlighted value is stamped above its point and a dashed line drops to the axis. Years are spaced by their value | **`data`** (pairs: `"2015:12, 2018:30, 2024:75"`), `data2` (a second line, same labels), `series` (their names), `unit`, `prefix`, `title`, `source`, `highlight` (label or point number; default the last), `min`, `max`, `color` | 4.0 |
-| `versus` | Two things face to face (an illustration when the name is known) around a VS stamp; one row at a time, both figures as bars that meet in the middle; the better side gets the color and a check, the side that wins more rows is crowned with the score | **`left`**, **`right`**, **`rows`** (`"Battery:20 h\|9 h; Price:900*\|1200"`: `Label:left\|right`; a `*` marks the better value, else the higher number wins; text values win only with a `*`), `icons` (two; `-` = none), `title`, `source`, `color` | 5.0 |
+| `diagram` | 2–8 things on lit plinths on a board seen from above, and the cables between them; the camera follows what travels, step by step, and opens at the end so everything is read at once. A thing with two arrows out to things after it makes it a **flow** (laid out in steps: a branch opens into two; an arrow back to an earlier thing is a loop around the outside); otherwise a chain (a row, or a zigzag in vertical; rows from 6 things on, each one turning back so the path is clear). What a cable says goes beside its own cable and over nothing; what has no such place in a low frame is left out and the engine says so | **`nodes`** (list; `Name:ink` colors one), `edges` (`A>B` or `A>B:label`, in the order they happen; without it a chain joins its things in order, and `-` is no arrows: the things are then read in rows, like a text), `icons` (one per node; `-` = plain box), `title`, `layout` (`chain` / `flow`; default by the edges) | 5.0 |
+| `line_chart` | Values over time as ground that rises: the line draws itself with the marker on its tip and builds the ground under it, the highlighted value comes out on a sign, the others stand on the ground. Nothing is drawn where the line has not arrived yet. Years are spaced by their value. Every figure stays beside its own point, in the ink of its line when there are two; where they do not fit they are said in fewer letters (`$1.2M`, only when no digit is lost) or left out, except the first, the last, the highest, the lowest and the highlighted one as far as they fit | **`data`** (pairs: `"2015:12, 2018:30, 2024:75"`; one measure: `2 h` and `35 min` are converted, `3 km` and `2 h` are an error), `data2` (a second line, same labels), `series` (their names), `unit`, `prefix`, `title`, `source`, `highlight` (label or point number; default the last), `min`, `max` (the ends of the axis, which grows if a value is outside them; see [The axis of `line_chart`](#the-axis-of-line_chart)), `color` | 4.0 |
+| `versus` | Two things face to face on their podiums (an illustration when the name is known) and the VS between them; one row at a time, both figures as solid bars that grow from the middle on one scale; with a single row the podiums are the bars. The better side of a row, when there is one, gets the check, and the side that wins more rows is crowned while the VS turns into the score | **`left`**, **`right`**, **`rows`** (`"Battery:20 h\|9 h; Price:900*\|1200"`: `Label:left\|right`; a `*` marks the better value; see "Who wins in `versus`" below), `icons` (two; `-` = none), `title`, `source`, `color` | 5.0 |
 | `code` | A terminal (a prompt before each command, the output printed under them) or an editor (line numbers, the output on a paper slip below): the lines are typed one by one with a cursor, colored by token; one line can be marked. Long lines wrap in a vertical frame | **`lines`** (`"npm install; npm run build"`; or `text` with line breaks — `\n` in a cue — when a line has `;`), `lang` (empty / `bash` / `zsh`… = terminal; `python`, `js`… = editor), `prompt` (`$` in a terminal), `output` (lines), `highlight` (line number or words of a line), `file` (name on the window bar), `title`, `color` | 5.0 |
 | `screen` | A screenshot in a device or browser frame with a ring on the part that matters, then zoomed to it — or, when the frame leaves a band empty (a wide screenshot in a vertical video, a phone screenshot in a landscape one), that part magnified in a loupe joined to the ring | **`image`** (file, relative to the project like a photo), `focus_x`, `focus_y` (0–1; default the middle), `zoom` (1–8; default 2.2), `frame` (`browser`, `phone`, `window`, `none`; default by the picture's shape), `url`, `label` (a note by the ring), `title`, `source`, `color` | 4.5 |
 | `device` | A **screen recording** or a screenshot on the screen of a solid phone, tablet or laptop that turns, comes closer and settles; the recording plays while it moves. One area of the screen can rise from it as a slab; finger taps; a second screen beside it ([Screens on a device](#screens-on-a-device)) | **`image`** (a picture or a video, relative to the project), `device` (`phone`, `tablet`, `laptop`; default by its shape), `clip_start` (second of the video it starts at), `area` (`"x, y, width, height"`, 0–1), `area_at` (second), `taps` (`"x, y, second; …"`), `image2`, `device2`, `clip_start2`, `label` (a note: on a strip that hangs from the area that rises), `title`, `kicker`, `source`, `color` | 5.0 |
@@ -68,6 +68,37 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | `bullets` | **Over the video**: 1–4 short lines stacked at the presenter's side, one by one | **`items`** (list), `times`, `color` | 4.5 |
 | `scene` | An **illustrated scene**: a thing doing what the sentence says, played once and then alive in a loop — an app swiped away (`swipe`), opened (`open`), asleep (`sleep`), a battery that drains or charges (`drain`, `charge`), a packet that travels (`send`), something stored (`store`), frozen (`freeze`), cleaned (`clean`), working hard (`work`), waiting (`wait`), faster or slower (`faster`, `slower`), two things compared on a balance (`compare`), a magnifier that finds (`search`), a cable that plugs in (`connect`), something thrown in the trash (`delete`), pieces downloaded into a device (`download`), one stream shared among many (`share`), a line waiting at a gate (`queue`). The engine's director draws one when no footage is good enough | **`action`**, `subject` (an illustration; default by action), `target` (send / store / connect / delete / download: where it goes; compare: the other thing; share / queue: who receives or waits), `text` (a short poster above), `kicker`, `color` | 3.5 |
 | `pip_frame` | **Over the video**: the paper frame of the presenter's window (picture-in-picture). The engine draws it by itself; a pack can replace it | **`rect`** (`"x, y, w, h"` as shares of the frame), `label`, `color` | 3.0 |
+
+### Solid or flat
+
+The data graphics (`diagram`, `versus`, `line_chart`, `bars` and `number`) are drawn **solid**: things with volume, light and shadow in a place that fills the
+frame. The fronts whose sizes are compared always face the camera, from the same zero and on the same scale, so depth
+never changes a comparison. `theme: {decor: {style: flat}}` (or `plano`) brings back the drawings without a place, on the
+theme's stage; the engine also uses them by itself for what would not be read in the solid one. The other templates do
+not change with this key.
+
+The five share the title of the templates over a place (large, with its outline and a shadow of the accent), and nothing that is
+read in them is smaller than 34 px in a frame 1080 wide (28 px in a landscape one).
+
+### The axis of `line_chart`
+
+Zero is always in the scale unless you write `min`. With a `min` above zero the ground starts at `min`, not at zero, so the
+differences look larger than they are: use it when the change is the point (a temperature, a price that hardly moves) and not
+to compare sizes, for which there is `bars`, which always starts at zero.
+
+### Who wins in `versus`
+
+A check is a claim, so the engine gives one only when it is true for sure:
+
+- a `*` after a value always decides (`Price:900*|1200`, `Camera:Good|Great*`);
+- without a star, both figures must measure the same: equal units, or units it can convert (`35 min` and `2 hours`,
+  `900 g` and `1.2 kg`). `$120` against `45 kg`, `$` against `€`, or one figure without its unit are not compared;
+- and the label must say which way is better, in English or Spanish: **more** for battery, speed, memory, storage,
+  resolution, performance, score, warranty…; **less** for price, cost, weight, waiting and charging time, latency, heat,
+  noise, consumption, errors… Any other label (`Hours`, `Size`, `Max weight`) has no winner: use a `*`.
+
+A row without a winner shows its two figures with no check, and with bars only when they can be compared. The crown and
+the score come at the end only when one side wins more rows and most of the rows have a winner.
 
 ### Screens on a device
 
@@ -304,7 +335,7 @@ Override any part from a pack or a project (`graphics.theme` in the settings):
 | `halftone` | `cell`, `angle`, `radius`, `shadow_offset` (0 = no shadows) |
 | `grid`, `grain` | `cell` / `width`; `strength` / `fps` |
 | `motion` | `on_twos`, `boil`, `print_in`, `ambient`; `camera` (a move, a list to vary between, or `{vertical: …, landscape: …}`), `camera_amount`, `parallax` (`[scenery, subject, foreground]`), `pulse`, `trail` (what the marker leaves behind when it moves fast: `copies`, `blur`, `none`) |
-| `decor` | `traces`, `chips`, `bits`, `sparkles` (how many), `glow`; `lights` (0–4 color lights that breathe), `particles` (0–60), `entrance_light` (opacity, 0–0.35) |
+| `decor` | `style`: `solid` (default; also `solido`) or `flat` (also `plano`), see below; `traces`, `chips`, `bits`, `sparkles` (how many), `glow`; `lights` (0–4 color lights that breathe), `particles` (0–60), `entrance_light` (opacity, 0–0.35) |
 | `poster`, `box`, `sticker` | `extrude` / `outline` / `tilt`; `tilts` / `radius`; `border` |
 | `scale` | `max`, `max_vertical`, `fill`: how large a graphic may grow |
 | `safe` | `vertical` / `landscape`: the safe zone as fractions `[x0, y0, x1, y1]` |
@@ -365,6 +396,11 @@ class Window(Scene):
                                         # (default: None, the middle of what is drawn)
     def shines(self): return 0.8        # second at which that light is brightest: when the point gets there (None: at once)
     beat_share = 1.0                    # how much of the theme's pulse it takes (0.5 where small text is read)
+    still_place = False                 # True: nothing moves in scenery(), so it is drawn only once (faster); with a
+                                        # parallax of two equal depths, what stands on it stays exactly in its place.
+                                        # A class with its own scenery() has to say it again
+    flat = None                         # another class to draw it with `decor.style: flat`, and when it does not fit
+                                        # (not inherited: a template built on an engine's one is drawn by itself in both styles)
     def on_stage(self): return False    # whether the theme's lights and particles are added
                                         # (default: only when scenery() is not overridden)
 ```
