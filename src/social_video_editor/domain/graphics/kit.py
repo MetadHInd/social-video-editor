@@ -13,6 +13,7 @@ from contextlib import contextmanager
 
 from . import motion
 from .canvas import Canvas, saved
+from .links import wordless
 from .paths import Path, Point, circle, cut, dashes, oval, poly, rect, round_rect, smooth_points
 from .probe import ProbeCanvas, union
 from .scene import ELEMENTS, Stage, element
@@ -526,7 +527,7 @@ def tag(cv: Canvas, st: Stage, txt: str, x: float, y: float, size: float, anchor
     w, h = st.measure(txt, "label", size) + 2 * pad_x, size + 2 * pad_y
     x0 = x - (w if anchor == "right" else w / 2 if anchor == "center" else 0)
     grow = 1.0 if p is None else motion.ease_out(motion.clamp01(p * 1.6))
-    if grow <= 0:
+    if grow <= 0 or wordless(cv):                       # (its words are going: the label goes with them)
         return w, h
     with tilted(cv, box_tilt(st, index) if tilt is None else tilt, x0 + w / 2, y, 0.7 + 0.3 * grow):
         box(cv, st, x0, y - h / 2, w, h, fill=fill)

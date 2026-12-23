@@ -12,6 +12,7 @@ from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas
 from .icons import ICONS, draw_icon, icon_ink, label_icon
+from .links import wordless
 from .measures import chart_values, compare, money_before, winner
 from .paths import circle, cut, poly, rect
 from .scene import Scene, template
@@ -281,6 +282,8 @@ class LineChart(Scene):
         px, py, pw, ph = self.plot
         bx = min(max(hx - bw / 2, px - self.gutter * 0.4), px + pw - bw)
         by = hy - z(46) - bh
+        if wordless(cv):
+            return
         scale = motion.stamp_scale(landed, 0.4) + 0.06 * motion.shake(t - self.stamp)
         with kit.tilted(cv, kit.box_tilt(st, 1), hx, by + bh, scale):
             kit.box(cv, st, bx, by, bw, bh)

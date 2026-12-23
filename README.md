@@ -112,8 +112,10 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
 - **Pieces** — video shots (speed ramps, freeze frames, zoom punch, push-in/pull-out, shake, flash),
   **polaroid** shots (last frame of a shot dropped in as an instant photo with a shutter sound),
   **collage** shots (frames of several shots popping in on the beat), and groups of shots.
-- **13 transitions** — cut, fade, fade_black, flash, zoom, whip, slide_up, slide_left, circle, pixel,
-  blur, radial, curtain (each with its own sound effect where it makes sense).
+- **Transitions** — cut, fade, fade_black, flash, zoom, whip, slide_up, slide_left, circle, pixel,
+  blur, radial, curtain (each with its own sound effect where it makes sense), and six drawn ones that connect a
+  picture with the next, graphics included: a circle that opens from the subject, facets, into and out of a screen,
+  after a dot, a slide with weight.
 - **Text** — word-by-word auto subtitles with the active word highlighted; styled text cards
   (hook, label, card, counter, price, cta, simple) that pop in or are typed letter by letter with a
   soft keystroke sound; a card can have a hand-written-style description typed below its title;

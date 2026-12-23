@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from ..models import PlanError
 from . import camera as cameras
-from . import motion
+from . import links, motion
 from .canvas import Canvas, fake_measure
 from .probe import ProbeCanvas, union
 from .spec import seconds, spoken
@@ -159,7 +159,27 @@ class Scene(ABC):
     def caption_level(self, t: float) -> float:
         """How visible the caption is at `t` (0-1). A template lowers it at the end, so that two captions are
         never read at once while one graphic dissolves into the next."""
-        return 1.0
+        return self.words_level(t)
+
+    # ── what connects it with the next picture (links.py; the transitions of domain/changes.py) ──
+    words_until: float | None = None     # the second its words are gone, when a graphic follows it (None: they stay)
+    words_from: float | None = None      # …and the one they start to come in, when it comes out of another picture
+    figures_stay = False                 # the next picture comes in beside it: figures that are the subject stay
+
+    def words_level(self, t: float) -> float:
+        """How visible its words are at `t` (0-1): the renderer applies it to everything drawn as text, so two
+        titles are never read at once. Use it for words made of something else (solid letters), or override it."""
+        return links.words_level(self.words_until, t, self.words_from)
+
+    def portal(self, t: float) -> tuple[float, float, float, float] | None:
+        """The screen, window or marked area (x0, y0, x1, y1) the camera may go into (`through`) or come out of
+        (`out_of`) at `t`, where the template draws it. By default the largest picture it shows; None: none."""
+        return links.largest_picture(self, t)
+
+    def traveler(self, t: float) -> tuple[float, float] | None:
+        """Where the dot that takes the eye to the next graphic (`follow`) leaves from at `t`, or lands when this
+        one comes in: a marker, the end of a line. By default the point the graphic is about."""
+        return self.focus()
 
     def paint(self, cv: Canvas, t: float) -> None:
         """Every layer flat, without camera, lights or particles."""
@@ -168,7 +188,8 @@ class Scene(ABC):
         self.draw(cv, t)
         if not self.overlay:
             self.foreground(cv, t)
-        self.caption(cv, t)
+        if not getattr(cv, "wordless", False):          # (the renderer, while the words fade)
+            self.caption(cv, t)
 
     # ── depth: what the renderer does with the layers ────────────────────────
     def on_stage(self) -> bool:

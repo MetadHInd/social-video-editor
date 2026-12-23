@@ -11,6 +11,7 @@ from . import kit, motion, sets, solids
 from .canvas import Canvas, saved
 from .charts import LineChart as FlatLineChart
 from .colors import mix
+from .links import wordless
 from .paths import Point, circle, poly, rect, round_rect
 from .scene import template
 
@@ -449,7 +450,7 @@ class LineChart(FlatLineChart):
         elif solids.alive(st):
             y -= z(7) * motion.wave(t, 0.1, 2)
         solids.runner(cv, st, x, y, t, 1.2, color)
-        if landed <= 0:
+        if landed <= 0 or wordless(cv):
             return
         x0, y0, x1, y1 = self.plate
         size, since = self.value_size, t - self.stamp

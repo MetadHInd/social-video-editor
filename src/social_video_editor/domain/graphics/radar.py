@@ -7,6 +7,7 @@ import math
 from . import colors, kit, motion, sets
 from .canvas import Canvas, saved
 from .icons import draw_icon, icon_ink
+from .links import figures, wordless
 from .paths import Path, circle, poly, round_rect
 from .scene import template
 from .theme import ink
@@ -308,7 +309,8 @@ class Radar(sets.Placed):
                 if self.icons[i]:
                     draw_icon(cv, st, self.icons[i], 50, 50, 72, icon_ink(st, self.icons[i], None)[0], t, lit)
                 else:
-                    kit.text(cv, st, self.items[i][:1].upper(), 50, 73, "number", 64, colors.darken(col, 0.2), "center")
+                    with figures(cv):
+                        kit.text(cv, st, self.items[i][:1].upper(), 50, 73, "number", 64, colors.darken(col, 0.2), "center")
                 if lit < 1:
                     cv.fill(round_rect(0, 0, 100, 100, 22), c["bg"], 0.38 * (1 - lit))
                 sets.gloss(cv, st, round_rect(0, 0, 100, 100, 22), 100, 100, motion.progress(since, 0.05, 0.5) if 0 < since < 0.55 else 9.0, 0.5)
@@ -354,9 +356,10 @@ class Radar(sets.Placed):
                 if self.hub_icon:
                     draw_icon(cv, st, self.hub_icon, 50, 50, 76, icon_ink(st, self.hub_icon, None)[0], t, 1.0)
                 else:
-                    kit.text(cv, st, self.hub[:1].upper(), 50, 75, "number", 70, colors.darken(self.color, 0.3), "center")
+                    with figures(cv):
+                        kit.text(cv, st, self.hub[:1].upper(), 50, 75, "number", 70, colors.darken(self.color, 0.3), "center")
         rows, name = self.hub_name
-        if rows:
+        if rows and not wordless(cv):
             w, h, y = self._hub_plate()
             plate = sets.plate(cv, st, self.cx, y, w, h, pitch=6, thick=z(14), color=self.color, radius=name * 0.3, shadow=0.35, lift=0.0)
             if plate is not None:

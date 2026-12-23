@@ -471,6 +471,30 @@ A pack may also draw places and decide how a card is dressed:
 - `SceneAction.arrange((x0, y0, x1, y1), tall=None)` and `play(cv, t)` draw a scene's action in any box
   (for example inside a speech bubble).
 
+## Links with the next picture
+
+The [drawn transitions](PLAN_FORMAT.md#transitions) ask a graphic three things. Each has a default, so a template only
+writes the ones it can answer better:
+
+```python
+    def portal(self, t): return x0, y0, x1, y1     # the screen or window to go into (`through`) or come out of (`out_of`);
+                                                   # default: the largest photo or capture it shows; None: there is none
+    def traveler(self, t): return x, y             # where the dot of `follow` leaves from, or lands; default: focus()
+    def words_level(self, t): return 0.0           # how visible its words are, 0-1 (after words_from, before words_until)
+```
+
+Places are where the template draws them: what the camera does to them is added by the engine. The words of a graphic
+followed by another one fade in the last 0.25 s before the pictures move (`words_until`): everything drawn with `text` or as
+an outline of letters goes, the rest stays. A template whose words are made of something else (solid letters) applies
+`self.words_level(t)` to them itself. When its items wait for the voice, the words stay until the last one has been on screen
+0.8 s. A graphic that something comes `out_of` in a vertical or square frame shows its words late (`words_from`).
+
+While the words are going the engine draws the graphic without them, and `links.wordless(cv)` is true: **leave out the plates
+that are only there to carry a word** (a label, a stamp, a total, the ring around a detail), or they stay blank. What is
+written but is a picture (the letter of a tile without an icon) goes inside `with links.figures(cv):` and stays;
+`with links.figures(cv, self.figures_stay):` is for the figures that are the subject (the leaves of a counter): they stay
+when the next picture comes in beside this one (`glide`, `follow`) and go when it comes over it. `caption_level(t)` is the same for its narration box, and follows it by default.
+
 ## Choreography and 3D in a template
 
 Two modules help a template (built in or of a pack) go beyond a flat drawing. Both are pure functions of

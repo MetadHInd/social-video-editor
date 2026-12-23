@@ -9,6 +9,7 @@ from .amounts import Amount, read_amount, same_unit
 from . import colors, kit, motion, sets
 from .canvas import Canvas, saved
 from .icons import draw_icon, icon_ink
+from .links import figures, wordless
 from .paths import Path, circle, poly, rect, round_rect
 from .scene import template
 from .spec import pairs
@@ -234,7 +235,8 @@ class Pile(sets.Placed):
                 draw_icon(cv, st, self.icons[i], ix, mid, self.icon * 0.78, icon_ink(st, self.icons[i], None)[0], t, max(thud, 0.0))
             else:
                 cv.fill(circle(ix, mid, self.icon * 0.42), colors.darken(col, 0.15))
-                kit.text(cv, st, str(i + 1), ix, mid + self.icon * 0.17, "number", self.icon * 0.48, sets.on(st, colors.darken(col, 0.15)), "center")
+                with figures(cv):
+                    kit.text(cv, st, str(i + 1), ix, mid + self.icon * 0.17, "number", self.icon * 0.48, sets.on(st, colors.darken(col, 0.15)), "center")
             rows, size = self.names[i]
             sets.write_rows(cv, st, rows, self.name_x, mid, size, c["ink"], "left")
             if value:
@@ -275,6 +277,8 @@ class Pile(sets.Placed):
             k += 1
 
     def _total(self, cv: Canvas, t: float) -> None:
+        if wordless(cv):
+            return
         st, z = self.st, self.z
         x, y, w, h = self.total_box
         landed = sum(1 for at in self.at if t >= at)

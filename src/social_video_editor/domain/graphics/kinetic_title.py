@@ -10,6 +10,7 @@ from ..models import PlanError
 from . import colors, kit, motion, sets
 from . import timeline as tl
 from .canvas import Canvas, saved
+from .links import wordless
 from .paths import round_rect
 from .scene import template
 from .spec import required
@@ -18,6 +19,7 @@ from .theme import ink, is_light
 FREE = 0.045                    # what a word may grow at each side: of the gap (0.30) the edges and the thickness take 0.185
 MOST = 14
 SPRING = 0.55                 # seconds a word takes to stand still
+TINT = 0.2                    # …and the slab under it to take its color: five or six frames
 LINE = 1.0                    # height of a row, in letter sizes
 
 
@@ -234,6 +236,8 @@ class KineticTitle(sets.Placed):
 
     def _slab(self, cv: Canvas, t: float) -> None:
         """The chosen words on a thick slab that swings in before them."""
+        if wordless(cv):
+            return
         st, z = self.st, self.z
         a, b = self.chosen
         first, last = self.places[a], self.places[b]
@@ -261,10 +265,11 @@ class KineticTitle(sets.Placed):
         # before it is said, the slab is there, folded back: nothing on it yet
         shown = 0.0 if since <= 0 else p
         wait = colors.mix(c["bg"], c["ghost_a"], 0.55)
+        lit = motion.progress(since, 0.0, TINT)                 # its color comes slower than it turns: it is large, and light
         beat = motion.shake(t - self.at[b], 1.0) if t >= self.at[b] else 0.0
         quad = sets.plate(cv, st, (x0 + x1) / 2, first[1], w, h, yaw=(1 - shown) * -38 + live * 4 * sets.sway(t, 0.1), pitch=(1 - shown) * 24 + 4 + live * 2 * sets.sway(t, 0.35),
-                          roll=-1.6 + (1 - shown) * -5, thick=s * 0.17, color=colors.mix(wait, self.color, motion.clamp01(shown)),
-                          side=colors.mix(colors.darken(wait, 0.35), colors.darken(self.color, 0.42), motion.clamp01(shown)), radius=s * 0.13, lift=s * 0.14, shadow=0.45, scale=0.86 + 0.14 * shown + 0.05 * beat)
+                          roll=-1.6 + (1 - shown) * -5, thick=s * 0.17, color=colors.mix(wait, self.color, lit),
+                          side=colors.mix(colors.darken(wait, 0.35), colors.darken(self.color, 0.42), lit), radius=s * 0.13, lift=s * 0.14, shadow=0.45, scale=0.86 + 0.14 * shown + 0.05 * beat)
         if quad is None:
             return
         face = sets.on(st, self.color)

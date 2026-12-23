@@ -8,6 +8,7 @@ from .amounts import read_amount
 from . import colors, kit, motion, sets
 from .canvas import Canvas, saved
 from .icons import draw_icon, icon_ink, label_icon
+from .links import figures, wordless
 from .paths import circle, rect, round_rect
 from .scene import template
 from .spec import format_number, required
@@ -222,7 +223,8 @@ class FlipCounter(sets.Placed):
                 size = min(h * 0.92, w * 1.22 / max(st.measure(char, "number", 100) / 100, 0.35) * 0.62)
                 tall = min(max(h * 0.76 / (size * 0.72), 1.0), 2.2)      # the figures fill a tall leaf
                 cv.scale(1.0, tall, x + w / 2, y + h / 2)
-                kit.text(cv, st, char, x + w / 2, y + h / 2 + size * 0.36, "number", size, c["ink"], "center")
+                with figures(cv, self.figures_stay):
+                    kit.text(cv, st, char, x + w / 2, y + h / 2 + size * 0.36, "number", size, c["ink"], "center")
                 cv.scale(1.0, 1 / tall, x + w / 2, y + h / 2)
             if shade > 0:
                 cv.fill(leaf, c["shadow"], shade)
@@ -298,8 +300,9 @@ class FlipCounter(sets.Placed):
         if self.unit:
             s = self.unit_size
             beat = 1 + 0.10 * motion.shake(t - self.lands, 1.0) if t >= self.lands else 1.0
-            quad = sets.plate(cv, st, x + uw / 2, y, uw, s * 1.5, yaw=5 * sets.sway(t, 0.4) if sets.alive(st) else 0.0, pitch=6, thick=z(22), color=self.color,
-                              radius=s * 0.25, lift=z(12), scale=max(p, 0.05) * beat, shadow=0.4)
+            quad = None if wordless(cv) else sets.plate(
+                cv, st, x + uw / 2, y, uw, s * 1.5, yaw=5 * sets.sway(t, 0.4) if sets.alive(st) else 0.0, pitch=6, thick=z(22), color=self.color,
+                radius=s * 0.25, lift=z(12), scale=max(p, 0.05) * beat, shadow=0.4)
             if quad is not None:
                 with sets.on_quad(cv, quad, uw, s * 1.5):
                     kit.text(cv, st, self.unit, uw / 2, s * 1.1, "display", s, sets.on(st, self.color), "center")

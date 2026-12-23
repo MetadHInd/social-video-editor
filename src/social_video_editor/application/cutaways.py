@@ -12,12 +12,12 @@ from pathlib import Path
 
 import numpy as np
 
-from ..domain import color_math, footage
+from ..domain import changes, color_math, footage
 from ..domain import pip as pip_window
 from ..domain.backdrop import has_picture
-from ..domain.cutaways import DEFAULT_ENTRANCE, PHOTO_ENTRANCE, Cutaway, kind_of, resolve, soften, spec_of
+from ..domain.cutaways import DEFAULT_ENTRANCE, PHOTO_ENTRANCE, TOGETHER, Cutaway, kind_of, resolve, soften, spec_of
 from ..domain.explainer import FACE_MIN_RATIO, script_settings
-from ..domain.graphics.scene import vary_cameras
+from ..domain.graphics.scene import Scene, vary_cameras
 from ..domain.models import PlanError, Project
 from ..domain.music import beats_within
 from ..domain.photos import ALL_MOTIONS, auto_tone_setting, photo_crf, photo_settings
@@ -26,6 +26,7 @@ from ..domain.timeline import Timeline
 from ..log import log
 from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, with_neighbours
 from .services import Services
+from .transitions import Joiner, busy, sounds_of, words_of
 
 CUTAWAY_VERSION = 2
 BESIDE = 0.05               # what is next to a graphic is what is on screen this long (s) before and after it
@@ -43,6 +44,7 @@ class RenderedCutaways:
     details: list[dict] = field(default_factory=list)     # for summary.json
     warnings: list[str] = field(default_factory=list)
     credits: list[dict] = field(default_factory=list)     # footage/credits.json records of the clips shown
+    scenes: dict[int, Scene] = field(default_factory=dict)     # cutaway → the graphic it drew (the drawn transitions ask it)
 
 
 def project_files(svc: Services, base: Path | None, spec: dict) -> dict:
@@ -112,7 +114,7 @@ def place_cutaways(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H
     placed = resolve(plan, tl, fps, entrance_of(svc, cfg, W, H, theme, base), pip)
     if infos is None or not any(c.kind == "graphic" and asks_neighbours(c.spec) for c in placed[0]):
         return placed
-    specs = graphic_specs(svc, cfg, tl, placed[0], W, H, infos, analyses, theme, base)[1]
+    specs = graphic_specs(svc, cfg, tl, placed[0], W, H, infos, analyses, theme, base, bool(plan.get(TOGETHER)))[1]
     told = {id(entries[i]): spec for i, spec in specs.items()}
     return resolve(plan, tl, fps, entrance_of(svc, cfg, W, H, theme, base, told), pip)
 
@@ -130,14 +132,16 @@ class Arranged:
 def arrange(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H: int, infos: list[dict] | None,
             analyses: list[dict] | None, base: Path | None = None) -> Arranged:
     placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=base, infos=infos, analyses=analyses)
-    return Arranged(placed, warnings, *graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base))
+    return Arranged(placed, warnings, *graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base,
+                                                     together=bool(plan.get(TOGETHER))))
 
 
 def graphic_specs(svc: Services, cfg: dict, tl: Timeline, placed: list[Cutaway], W: int, H: int,
                   infos: list[dict] | None, analyses: list[dict] | None, theme: dict | None = None,
-                  base: Path | None = None) -> tuple[dict[int, dict], dict[int, dict]]:
+                  base: Path | None = None, together: bool = False) -> tuple[dict[int, dict], dict[int, dict]]:
     """The spec each graphic is drawn with → ({shot index: spec}, {cutaway index: spec}): its files found, its
-    length on screen, its camera (no two in a row alike in the same layer) and, when its template asks, what
+    length on screen, its camera (no two in a row alike in the same layer; together: in the whole video, shots and
+    cutaways in the order they are seen) and, when its template asks, what
     is on screen around it and what the last full-frame graphic that started before it left said, whatever
     the layer either of them is in."""
     fps = int(cfg["output"]["fps"])
@@ -147,10 +151,13 @@ def graphic_specs(svc: Services, cfg: dict, tl: Timeline, placed: list[Cutaway],
     if not (shots or full or over):
         return {}, {}
     theme = theme or graphics_theme(svc, cfg)
-    row = [(k.out_start, 0, k.index, {**spec, "dur": k.dur}, (k.out_start - BESIDE, k.out_end + BESIDE))
-           for k, spec in zip(shots, vary_cameras([k.piece.spec() for k in shots], theme, H > W))]
-    row += [(c.start, 1, c.index, {**spec, "dur": _frames(c, fps) / fps}, _beside(c))
-            for c, spec in zip(full, vary_cameras([c.spec for c in full], theme, H > W))]
+    row = [(k.out_start, 0, k.index, {**k.piece.spec(), "dur": k.dur}, (k.out_start - BESIDE, k.out_end + BESIDE)) for k in shots]
+    row += [(c.start, 1, c.index, {**c.spec, "dur": _frames(c, fps) / fps}, _beside(c)) for c in full]
+    row.sort(key=lambda r: r[:3])
+    for layers in ((0, 1),) if together else ((0,), (1,)):
+        mine = [i for i, r in enumerate(row) if r[1] in layers]
+        for i, spec in zip(mine, vary_cameras([row[i][3] for i in mine], theme, H > W)):
+            row[i] = (*row[i][:3], spec, row[i][4])
     row += [(c.start, 2, c.index, {**c.spec, "dur": _frames(c, fps) / fps}, _beside(c)) for c in over]
     chained = any(asks_neighbours(r[3]) for r in row) and svc.graphics is not None and not svc.graphics.ready()
     out: tuple[dict[int, dict], dict[int, dict]] = ({}, {})
@@ -183,10 +190,12 @@ def _beside(c: Cutaway) -> tuple[float, float]:
 
 def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: Timeline, W: int, H: int,
                     draft: bool, infos: list[dict] | None = None, analyses: list[dict] | None = None,
-                    beat_grid: dict | None = None, arranged: Arranged | None = None) -> RenderedCutaways:
+                    beat_grid: dict | None = None, arranged: Arranged | None = None, joiner: Joiner | None = None,
+                    segments: list[Path] | None = None) -> RenderedCutaways:
     """Renders every cutaway to a cached silent segment (cache/segments/cut_*).
     beat_grid: the beats of the music in video time ({"beats", "downbeats"}): full-frame graphics beat with it.
     arranged: what `arrange` decided, when the caller already has it.
+    joiner, segments: what draws the transitions written on them, and the rendered shots under them.
 
     Full-frame cutaways go first, each followed by the presenter's window when it has one (the window
     and its paper frame), then the overlays: that is the order they are laid over the video."""
@@ -199,9 +208,13 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
     placed, out.warnings = sorted(arranged.cutaways, key=lambda c: (c.overlay, c.start, c.index)), list(arranged.warnings)
     sound_on = cfg["sfx"].get("enabled", True)
     base = float(cfg["sfx"].get("volume_db", -12))
+    found = changes.find(placed, plan["cutaways"], cfg, fps, tl.total, busy(tl, fps))
+    out.warnings += found.warnings
     records = None                                         # footage/credits.json, read for the first clip
+    paths: dict[int, Path] = {}
+    leaving = {d.before: d.n for d in found.drawn if None not in (d.before, d.after)}     # seen on, while the next one comes in
     for c in placed:
-        n = _frames(c, fps)
+        n, tail = _frames(c, fps), leaving.get(c.index, 0)
         dur = n / fps
         window = _window(cfg, tl, c, W, H, infos, analyses) if c.pip else None
         extra: dict = {}
@@ -213,15 +226,15 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
             if c.kind == "graphic":
                 shaped = theme if not window else {**theme, "safe": {"vertical": window["safe"], "landscape": window["safe"]}}
                 path = _graphic(svc, project, cfg, c, arranged.specs[c.index], n, W, H, fps, shaped, draft, out, sound_on,
-                                base, beat_grid)
+                                base, beat_grid, found.tails.get(c.index, 0), found)
             elif c.kind == "photo":
-                path = _photo(svc, project, cfg, c, dur, W, H, fps, draft)
+                path = _photo(svc, project, cfg, c, dur + tail / fps, W, H, fps, draft)
             else:
                 if not c.spec.get("file"):
                     out.warnings.append(f"cutaway {c.index} ({c.label}): no clip for it yet (run `sve broll "
                                         f"{project.name}`); the presenter stays on screen")
                     continue
-                path, short = _clip(svc, project, cfg, c, n, W, H, fps, draft)
+                path, short = _clip(svc, project, cfg, c, n, W, H, fps, draft, tail)
                 if short:
                     out.warnings.append(f"cutaway {c.index} ({c.label}): the clip is shorter than its {dur:.1f} s "
                                         "on screen; the presenter comes back before it ends")
@@ -230,7 +243,9 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
                 extra = _footage_detail(svc, project, records, str(c.spec["file"]), out)
         except PlanError as e:
             raise PlanError(f"Cutaway {c.index} ({c.kind} {c.label}): {e}") from None
-        out.files.append({"file": path, "start": c.start, "end": c.end, "alpha": c.overlay})
+        out.files.append({"file": path, "start": c.start, "end": c.end, "alpha": c.overlay,
+                          **({"soft": found.soft[c.index]} if c.index in found.soft else {})})
+        paths[c.index] = path
         if window:
             out.files.append({"pip": True, "start": c.start, "end": c.end, "crop": window["crop"], "rect": window["rect"]})
         if framed:
@@ -242,9 +257,14 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
                               "start": c.start, "end": c.end, "alpha": True})
         out.details.append({"n": c.index, "type": c.kind, "what": c.label, "start": c.start, "end": c.end,
                             "overlay": c.overlay, **({"sentences": list(c.sentences)} if c.sentences else {}),
+                            **{k: v for k in changes.KEYS[:2] if (v := plan["cutaways"][c.index].get(k))},
                             **({"pip": True} if window else {}), **({"auto": c.auto} if c.auto else {}), **extra})
     out.details.sort(key=lambda d: (d["start"], d["n"]))
     soften(out.files, float(script_settings(cfg).get("cutaway_fade") or 0), fps, tl.total)
+    if found.drawn and joiner is not None:
+        over = next((k for k, f in enumerate(out.files) if f.get("alpha")), len(out.files))      # under the overlays
+        out.files[over:over] = joiner.between_cutaways(found, placed, paths, out.scenes, segments)
+        out.sounds += sounds_of(found, cfg, base, out.sounds)
     for w in out.warnings:
         log(f"  ⚠ {w}")
     return out
@@ -306,12 +326,18 @@ def _path(svc: Services, project: Project, signature: dict, suffix: str = ".mkv"
 
 def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict, n: int, W: int, H: int, fps: int,
              theme: dict, draft: bool, out: RenderedCutaways, sound_on: bool, base: float,
-             beat_grid: dict | None = None) -> Path:
-    """spec: what is drawn (graphic_specs), not the plan's own c.spec."""
+             beat_grid: dict | None = None, tail: int = 0, found: changes.Changes | None = None) -> Path:
+    """spec: what is drawn (graphic_specs), not the plan's own c.spec. tail: frames drawn after its end, seen while the
+    next one comes in; found: the changes of the plan, which say when its words go and come."""
     scene = build_scene(svc, cfg, spec, W, H, theme, beats_within(beat_grid, c.start, c.end))
+    out.scenes[c.index] = scene
+    hushed = found.hushed.get(c.index) if found else None
+    words = words_of(scene, None if hushed is None else n / fps + hushed, (n + tail) / fps, c.index in found.beside,
+                     found.waits.get(c.index), H >= W) if found else {}
     if sound_on:
         out.sounds += [(name, c.start + at, base - 2) for name, at in scene.sounds() if at < n / fps]
     path = _path(svc, project, {"spec": spec, "theme": theme, **look_signature(scene), "W": W, "H": H, "fps": fps, "overlay": c.overlay,
+                                **({"tail": tail} if tail else {}), **words,
                                 **({"files": files_signature(svc, spec)} if files_signature(svc, spec) else {}),
                                 "language": cfg.get("language"), "draft": draft, "v": CUTAWAY_VERSION},
                  ".mov" if c.overlay else ".mkv")
@@ -320,6 +346,7 @@ def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict,
     if c.overlay:           # transparent: only the graphic covers the picture
         frames = (f.tobytes() for f in svc.graphics.overlay_frames(scene, fps, n))
         return svc.encoder.encode_overlay(frames, n, W, H, fps, path)
+    n += tail
     return svc.encoder.encode_frames(svc.graphics.frames(scene, fps, n), n, W, H, fps, path, draft=draft)
 
 
@@ -344,9 +371,10 @@ def _footage_detail(svc: Services, project: Project, records: dict[str, dict], f
 
 
 def _clip(svc: Services, project: Project, cfg: dict, c: Cutaway, n: int, W: int, H: int, fps: int,
-          draft: bool) -> tuple[Path, bool]:
+          draft: bool, tail: int = 0) -> tuple[Path, bool]:
     """A video clip as a silent piece of the frame's size, from `clip_start` (seconds of the clip).
     A clip too short for its time on screen is slowed down (to CLIP_MIN_SPEED at most).
+    tail: frames wanted after its end, as many as the clip has (its last one is held for the rest).
     → (segment, whether it still ends early)."""
     name = str(c.spec.get("file") or "")
     clip = Path(name).expanduser()
@@ -369,6 +397,7 @@ def _clip(svc: Services, project: Project, cfg: dict, c: Cutaway, n: int, W: int
         if length - start < dur * speed - 0.02:
             start = max(length - dur * speed, 0.0)
     short = length - start < dur * speed - 0.05
+    dur += min(tail, max(int((length - start - dur * speed) / speed * fps), 0)) / fps
     b = footage.settings(cfg)
     mode = "blur" if c.spec.get("fit") else str(c.spec.get("framing") or b["framing"])    # fit: shown whole over a blurred copy
     framing = {**(cfg.get("framing") or {}), "mode": mode}

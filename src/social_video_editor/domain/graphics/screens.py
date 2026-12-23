@@ -12,6 +12,7 @@ import re
 from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
+from .links import wordless
 from .paths import circle, cut, dashes, poly, rect, round_rect
 from .scene import Scene, template
 from .spec import number, required
@@ -537,12 +538,18 @@ class Screen(Scene):
                 cv.clip(rect(vx, vy, vw, vh))
                 cv.fill(rect(vx, vy, vw, vh), c["paper"])
                 cv.image(self.image, *self._image_box(t))
-                self._ring(cv, t)
-        if self.loupe:
+                if not wordless(cv):
+                    self._ring(cv, t)
+        if self.loupe and not wordless(cv):
             self._loupe(cv, t)
-        else:
+        elif not self.loupe:
             self._note(cv, t)
         kit.source_line(cv, st, self.source, x0, self.source_y, p=kit.printed(t, 0.3), size=z(26))
+
+    def portal(self, t: float) -> tuple[float, float, float, float]:
+        """Its window, whatever the format: the box of the detail may be larger."""
+        x, y, w, h = self.view
+        return x, y, x + w, y + h
 
     def _frame(self, cv: Canvas, t: float) -> None:
         st, c, z = self.st, self.st.theme["colors"], self.z

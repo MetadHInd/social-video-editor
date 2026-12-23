@@ -237,6 +237,8 @@ Removed (dropped on load) in `config.output`: `perfiles`
 | `cifras_en_contexto` | `figure_context` |
 | `escenas_ajustadas` | `scene_fit` |
 | `barras_con_verbos` | `verb_bars` |
+| `transiciones_auto` | `auto_transitions` |
+| `plantillas_auto` | `auto_templates` |
 
 ### Values of `config.script.take`
 
@@ -319,6 +321,12 @@ Removed (dropped on load) in `config.duration`: `minimo`
 | `difuminar` | `blur` |
 | `cortina` | `curtain` |
 | `disolvencia` | `dissolve` |
+| `circulo_abre` | `wipe_circle` |
+| `cristal` | `crystal` |
+| `atravesar` | `through` |
+| `salir_de` | `out_of` |
+| `seguir` | `follow` |
+| `deslizar` | `glide` |
 
 ### Keys of `config.selection`
 
@@ -844,6 +852,7 @@ The other source names (`pexels`, `pixabay`, `wikimedia`) are the same in both l
 | `_golpes` | `_beats` |
 | `duracion` | `duration` |
 | `movimiento` | `motion` |
+| `transicion_en` | `transition_at` |
 | `cantidad_movimiento` | `motion_amount` |
 | `tono_auto` | `auto_tone` |
 | `omitir_duplicadas` | `skip_duplicates` |
@@ -1092,7 +1101,11 @@ A cutaway or a cue also takes every graphic key of `plan.shots` (`plantilla`, `t
 | `consulta_local` | `query_local` |
 | `idioma_consulta` | `query_lang` |
 | `reserva` | `fallback` |
+| `transicion` | `transition` |
+| `transicion_salida` | `transition_out` |
+| `transicion_en` | `transition_at` |
 
+`transicion` and `transicion_salida` take the values of `config.hook.transition`.
 `origen` takes a source name (`oficial` → `official`; `pexels`, `pixabay`, `wikimedia` as they are) and
 `encuadre` the values of `config.framing.mode`.
 

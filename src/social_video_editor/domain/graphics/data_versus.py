@@ -10,6 +10,7 @@ from .canvas import Canvas, saved
 from .charts import Versus as FlatVersus
 from .colors import mix
 from .icons import icon_ink
+from .links import wordless
 from .paths import circle, poly
 from .scene import template
 
@@ -194,6 +195,8 @@ class Versus(FlatVersus):
         return self.inks[side] if best in (None, side) else mix(self.inks[side], solids.palette(self.st).calm, 0.85 * p)
 
     def _check(self, cv: Canvas, x: float, y: float, r: float, i: int, t: float) -> None:
+        if wordless(cv):
+            return
         st = self.st
         mp = motion.progress(t, self.starts[i] + self.grow, 0.28)
         kit.badge(cv, st, x, y, r, st.theme["colors"]["paper"], scale=motion.stamp_scale(motion.ease_out(mp), 0.4))
@@ -258,7 +261,7 @@ class Versus(FlatVersus):
         st, c = self.st, self.st.theme["colors"]
         x, y, r = self.vs
         p = motion.progress(t, self.slam - 0.16, 0.2)
-        if t < self.slam - 0.16 and self.slam > 0.2:
+        if t < self.slam - 0.16 and self.slam > 0.2 or wordless(cv):
             return
         since = t - self.slam
         rock = 5.0 * (motion.wave(t, 0.1) - 0.5) if solids.alive(st) else 0.0

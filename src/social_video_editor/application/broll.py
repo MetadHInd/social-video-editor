@@ -24,6 +24,7 @@ from ..domain import decide as dd
 from ..domain import director, footage, review
 from ..domain import products as dp
 from ..domain.broll_text import say, translate
+from ..domain.changes import KEYS as CHANGE_KEYS
 from ..domain.cutaways import FREE_SECONDS, kind_of
 from ..domain.footage import FootageError
 from ..domain.models import Project, UserError
@@ -401,7 +402,8 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
             if e["status"] != "missing" or not s.get("fallback_card", True):
                 continue
             card = cards.get(e["n"]) or {}
-            keep = {k: c[k] for k in ("at_sentence", "until_sentence", "from_word", "seconds", "note", "_decided") if k in c}
+            keep = {k: c[k] for k in ("at_sentence", "until_sentence", "from_word", "seconds", "note", "_decided", *CHANGE_KEYS,
+                                      "_change") if k in c}
             shown = next((str(card[k]) for k in CARD_CONTENT if card.get(k)), "")
             if card.get("template") and shown:          # a title, a scene, a list, a figure, bars… anything with content
                 plan["cutaways"][e["n"]] = {"type": "graphic", **card, **keep, "_auto": c.get("_auto") or "card"}

@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Drawn transitions `wipe_circle`, `crystal`, `through`, `out_of`, `follow` and `glide` between any two full-frame pictures,
+  graphics included; cutaways take them with `transition`, `transition_out` and `transition_at`. The voice and every start stay
+  where they were.
+- The director chooses some of them by meaning (`script.auto_transitions`) and proposes `device`, `stamps`, `flip_counter`,
+  `options`, `pile`, `radar` and `kinetic_title` only from what was literally asserted (`script.auto_templates`): never from a
+  negation, a doubt or a question. Both can be turned off.
+- Template hooks `portal`, `traveler` and `words_level`.
 - Solid look for `code`, `screen`, `list`, `product_card`, `headline`, `title`, `callouts`, `bullets` and `lower_third`: thick
   things in a lit place, in action from the first frame; the ones over the video land with a spring, clear of the face.
 - `code` takes `result` (`ok`, `error`, `none`); without it a check or a cross appears only when the output leaves no doubt.
@@ -102,6 +109,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- Between two graphics the words of the first fade together with their plates, once its last item has been read, before the next
+  one comes in: two texts are never read at once.
+- In new plans, shots and the cutaways over them take turns at the camera moves.
 - A key a graphic does not read is reported with the one it looks like (an error in `sve graphic --cue`, a warning elsewhere).
 - `versus` names a winner only with `*`, or when both figures share a measure and the label says which way is better; the score
   is shown in the VS emblem.
@@ -153,6 +163,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- Cutaway clips no longer repeat or skip a frame at some starts; the generated whoosh is the same in every render.
 - Sources and kickers are never cut; code lines separated with `;` keep their indentation; `//` in a web address is no longer
   colored as a comment; no white fragments where a tilted page crosses the edge of the frame.
 - A value of 0 no longer draws a sliver of a bar; titles and sources over a place are readable on light themes.

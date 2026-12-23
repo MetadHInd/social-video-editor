@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ...domain.graphics import atmosphere, kit
+from ...domain.graphics import atmosphere, kit, links
 from ...domain.graphics.camera import FOREGROUND, IDENTITY, SCENERY, SUBJECT, Affine
 from ...domain.graphics.motion import LAPS, LOOP_TICKS, ON_TWOS_FPS
 from ...domain.graphics.scene import Scene
@@ -120,6 +120,7 @@ class Compositor:
         self._frame = np.zeros((self.H, self.W, 4), np.uint8)
         self._top = canvas(pixels=self._frame)                # and put together here
         self._rooms = np.zeros((2, self.H * self.W * 4), np.uint8)
+        self._bare: dict = {}                                 # layer → (state, its picture without the words)
         self._moving: dict = {}                               # the last picture of each layer while it moves
         self.on_stage = scene.on_stage()
         self._sign = -1.0 if is_light(self.st.theme) else 1.0     # a light stage is tinted: what the color lacks is taken away
@@ -227,10 +228,23 @@ class Compositor:
         self._moving[layer] = (key, picture)
         return picture
 
+    def _bare_picture(self, layer: str, key: tuple, td: float, draw, cut) -> Picture:
+        """A layer without its words."""
+        kept = self._bare.get(layer)
+        if kept is None or kept[0] != key:
+            self._sheet.wordless, self._sheet.aside = True, []
+            try:
+                kept = self._bare[layer] = (key, cut(lambda cv: draw(cv, td)))
+            finally:
+                self._sheet.wordless, self._sheet.aside = False, None
+        return kept[1]
+
     def _put_subject(self, t: float) -> None:
         """The subject, and over it what changes from one ambient loop to the next: that way its picture serves
-        every loop. (When something of that kind is under a clip or a layer, each loop has its own pictures.)"""
-        full = self.scene.frame_state(t)
+        every loop. (When something of that kind is under a clip or a layer, each loop has its own pictures.)
+        While its words fade (Scene.words_level) the drawing holds, and its picture goes over one without them."""
+        level = self.scene.words_level(t)
+        full = self.scene.frame_state(t) if level >= 1.0 else resting(self.scene, t)
         state = self._once_a_loop(*full, self._short)
         if state[0] not in self._asides:
             aside = self._sheet.aside = []
@@ -249,7 +263,10 @@ class Compositor:
             picture = self._state(SUBJECT, state, self.scene.draw, self._subject)
             self._sheet.aside = None
         m = self.camera.matrix(SUBJECT, t)
-        self._blend(picture, m)
+        if level < 1.0:
+            self._blend(self._bare_picture(SUBJECT, *state, self.scene.draw, self._subject), m)
+        if level > 0.0:
+            self._blend(picture, m, level)
         for place, draw in self._asides[state[0]]:
             cv = self._top.cv
             cv.save()
@@ -258,6 +275,19 @@ class Compositor:
             cv.concat(place)
             draw(self._top, full[1])
             cv.restore()
+
+    def _put_front(self, t: float) -> None:
+        """What the graphic draws in front of its subject; its words go when the others do."""
+        scene, m = self.scene, self.camera.matrix(FOREGROUND, t)
+        level = scene.words_level(t)
+        state = scene.frame_state(t) if level >= 1.0 else resting(scene, t)
+
+        def cut(fn) -> Picture:
+            return self._cut(self._draw(fn))
+        if level < 1.0:
+            self._blend(self._bare_picture(FOREGROUND, *state, scene.foreground, cut), m)
+        if level > 0.0:
+            self._blend(self._state(FOREGROUND, state, scene.foreground, cut), m, level)
 
     # ── putting them together ────────────────────────────────────────────────
     def _lit_place(self, t: float) -> np.ndarray:
@@ -347,14 +377,20 @@ class Compositor:
             self._live(SCENERY, t, lambda cv: atmosphere.draw_particles(cv, st, self.far, t), atmosphere.FAR_DEPTH)
         self._put_subject(t)
         if self._has_front:
-            self._blend(self._state(FOREGROUND, scene.frame_state(t), scene.foreground, lambda fn: self._cut(self._draw(fn))),
-                        self.camera.matrix(FOREGROUND, t))
+            self._put_front(t)
         if self.near:
             self._live(FOREGROUND, t, lambda cv: atmosphere.draw_particles(cv, st, self.near, t))
         level = scene.caption_level(t)
         if level > 0.0:
             self._blend(self._caption, level=level)
         return cv2.cvtColor(self._frame, cv2.COLOR_RGBA2RGB)
+
+
+def resting(scene: Scene, t: float) -> tuple[tuple, float]:
+    """The state to draw while the words fade: once the graphic has settled, the one it had when they started."""
+    since = links.words_fading_from(scene.words_until)
+    held = scene.frame_state(since) if since is not None and 0 <= since <= t else None
+    return held if held is not None and held[0][0] == "settled" else scene.frame_state(t)
 
 
 def _apart(m: Affine, n: Affine, W: int, H: int) -> float:

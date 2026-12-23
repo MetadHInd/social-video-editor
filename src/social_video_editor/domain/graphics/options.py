@@ -7,6 +7,7 @@ import math
 from . import colors, kit, motion, sets
 from .canvas import Canvas, saved
 from .icons import draw_icon, icon_ink
+from .links import figures, wordless
 from .paths import circle, poly, rect, round_rect
 from .scene import template
 from .theme import ink
@@ -200,7 +201,7 @@ class Options(sets.Placed):
         """The disc in the middle of the cut; it leaves when one is chosen."""
         st, z, c = self.st, self.z, self.st.theme["colors"]
         p = motion.action(motion.progress(t, -0.1, 0.5), 0.0, 0.0, 1.8) * (1 - motion.ease_in_out(motion.progress(t, self.at, 0.25)) if self.chosen is not None else 1.0)
-        if p <= 0.02:
+        if p <= 0.02 or wordless(cv):
             return
         word = "o" if st.language == "es" else "or"
         r = z(58 if st.vertical else 112 if st.W >= 1.3 * st.H else 74) * p * (1 + 0.05 * sets.sway(t, 0.1, 2))
@@ -308,7 +309,8 @@ class Options(sets.Placed):
                 if self.icons[i]:
                     draw_icon(cv, st, self.icons[i], ix, iy, s * 0.84, icon_ink(st, self.icons[i], None)[0], t, 1.0 if won > 0 else looked)
                 else:
-                    kit.text(cv, st, chr(65 + i), ix, iy + s * 0.245, "number", s * 0.68, colors.darken(col, 0.35), "center")
+                    with figures(cv):
+                        kit.text(cv, st, chr(65 + i), ix, iy + s * 0.245, "number", s * 0.68, colors.darken(col, 0.35), "center")
                 sets.gloss(cv, st, page, w, h, ((t / sets.LAP + i * 0.31) % 1.0) * 3 - 0.6 if live else 9.0, 0.16)
                 if lost > 0:                                         # the others go out
                     cv.fill(rect(0, 0, w, h), c["bg"], OUT * lost)

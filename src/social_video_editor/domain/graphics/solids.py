@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from . import icons, kit, motion, sets
 from .canvas import Canvas, saved
 from .colors import mix, to_oklab
+from .links import wordless
 from .paths import Path, Point, circle, oval, poly, rect, round_rect
 from .scene import ELEMENTS, Scene, Stage
 from .spec import format_number, spoken
@@ -139,7 +140,9 @@ def plate_size(st: Stage, rows: list[str], size: float) -> tuple[float, float]:
 
 def plate(cv: Canvas, st: Stage, rows: list[str], cx: float, cy: float, size: float, index: int = 0, fill: str | None = None,
           color: str | None = None, scale: float = 1.0, p: float | None = None) -> None:
-    """A paper label of one or more rows, centered on (cx, cy): its name on the thing."""
+    """A paper label of one or more rows, centered on (cx, cy): its name on the thing. It goes with its words."""
+    if wordless(cv):
+        return
     w, h = plate_size(st, rows, size)
     c = st.theme["colors"]
     with kit.tilted(cv, kit.box_tilt(st, index), cx, cy, scale):

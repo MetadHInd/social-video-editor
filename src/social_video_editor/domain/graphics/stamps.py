@@ -8,6 +8,7 @@ from ..models import PlanError
 from . import colors, kit, motion, sets
 from .canvas import Canvas, saved
 from .icons import draw_icon, icon_ink
+from .links import figures, wordless
 from .paths import circle, poly, rect, round_rect
 from .scene import template
 from .spec import spoken
@@ -168,7 +169,8 @@ class Stamps(sets.Placed):
                 bob = 0.012 * s * sets.sway(t, i * 0.31) if sets.alive(st) else 0.0
                 draw_icon(cv, st, self.icons[i], x, y + bob, s, icon_ink(st, self.icons[i], None)[0], t, 1.0 - 0.6 * done)
             else:                                        # nothing to draw: its number, large
-                kit.text(cv, st, str(i + 1), x, y + s * (0.3 if self.wide else 0.13), "number", s * (0.85 if self.wide else 0.62), colors.darken(col, 0.25), "center")
+                with figures(cv):
+                    kit.text(cv, st, str(i + 1), x, y + s * (0.3 if self.wide else 0.13), "number", s * (0.85 if self.wide else 0.62), colors.darken(col, 0.25), "center")
             sets.gloss(cv, st, page, w, h, ((t / sets.LAP + i * 0.29) % 1.0) * 3 - 0.6 if sets.alive(st) else 9.0, 0.20)
             cv.restore()
             rows, size = self.names[i]
@@ -208,7 +210,7 @@ class Stamps(sets.Placed):
 
     def _mark(self, cv: Canvas, i: int, t: float) -> None:
         since = t - self.at[i]
-        if since < HOLD or not self.marks[i]:                # what it leaves is under it until it goes up
+        if since < HOLD or not self.marks[i] or wordless(cv) and self.marks[i][1]:      # what it leaves is under it until it goes up
             return
         z, c = self.z, self.st.theme["colors"]
         good, word = self.marks[i]

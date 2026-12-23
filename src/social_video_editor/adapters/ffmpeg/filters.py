@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from ...domain import color_math
 from ...domain.effects import effects_of
-from ...domain.transitions import get_transition
+from ...domain.transitions import DRAWN, get_transition
 from ...log import log
 from .escape import filter_path
 from .luts import hlg_lut_path
@@ -18,6 +18,7 @@ XFADE = {
     "pixel": "pixelize", "blur": "hblur", "radial": "radial", "curtain": "vertopen",
     "soft_slide": "smoothleft", "soft_zoom": "zoomin", "soft_cut": "fade",
     "dissolve": "fade",
+    **{name: "fade" for name in DRAWN},     # under the piece the engine paints, which covers it (transition_renderer.py)
 }
 
 
@@ -439,14 +440,17 @@ def cutaways(video: str, items: list[dict], first_input: int, fps: int) -> tuple
             fade_in, fade_out = float(c.get("fade_in") or 0), float(c.get("fade_out") or 0)
             # its last frame repeated: a clip a frame short (or held under the next one) still covers its window.
             # The overlay repeats it (eof_action=repeat) until `enable` closes the window: tpad's clone is ignored
-            # by FFmpeg 7 in this chain, and the picture under the clip showed through where it should be held
-            tail = ""
+            # by FFmpeg 7 in this chain, and the picture under the clip showed through where it should be held.
+            # Its times are counted in frames (after `fps` the time base is one frame): seconds divided by the time
+            # base fall a hair short of the frame at some starts, and one frame stayed twice and another was lost.
+            # Then a fifth of a frame early: the joined video counts in microseconds, rounded once per join
+            early = round(0.2e6 / fps)
             fades = ("" if c.get("alpha") or not (fade_in or fade_out) else ",format=yuva420p")
             if fade_in > 0:
                 fades += f",fade=t=in:st={start:.6f}:d={fade_in:.4f}:alpha=1"
             if fade_out > 0:
                 fades += f",fade=t=out:st={max(end - fade_out, start):.6f}:d={fade_out:.4f}:alpha=1"
-            parts.append(f"[{n}:v]fps={fps},{pixel}setpts=PTS-STARTPTS+{start:.6f}/TB{tail}{fades}[cut{k}];"
+            parts.append(f"[{n}:v]fps={fps},{pixel}setpts=N+{first}{fades},settb=AVTB,setpts=PTS-{early}[cut{k}];"
                          f"{video}[cut{k}]overlay=0:0:{fmt}eof_action=repeat:{when}{out}")
             n += 1
         video = out

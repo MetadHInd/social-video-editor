@@ -8,6 +8,7 @@ from . import kit, motion, sets, solids
 from .canvas import Canvas, saved
 from .colors import mix
 from .icons import icon_ink
+from .links import figures
 from .paths import Point, circle, poly
 from .scene import template
 from .spec import format_number, spoken
@@ -223,7 +224,7 @@ class Number(FlatNumber):
             self._thing(cv, self.icon_x, self.floor - 0.35 * d.y, t, since, hit)
         solids.dust(cv, st, self.left, self.right + d.x, self.floor, since, mix(self.color, p.text, 0.3), 1.2)
         press = 0.05 * hit
-        with saved(cv):
+        with saved(cv), figures(cv, self.figures_stay):
             cv.translate(0, base)
             cv.scale(1.0, 1 - press)
             self._figure(cv, t, hit, p)

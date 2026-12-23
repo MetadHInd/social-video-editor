@@ -9,6 +9,7 @@ from . import kit, motion, props, templates
 from .canvas import Canvas
 from .colors import mix
 from .icons import ICONS, find_icon
+from .links import wordless
 from .paths import circle, poly, rect, round_rect
 from .props import Heading, Placed, on, slab, tone
 from .solid_screens import coin
@@ -134,7 +135,8 @@ class ListScene(Placed, templates.ListScene):
     def draw(self, cv: Canvas, t: float) -> None:
         st = self.st
         self.head.draw(cv, t)
-        cv.kept("slots", self._slots)
+        if not wordless(cv):
+            cv.kept("slots", self._slots)
         if self.hero:
             self._thrower(cv, t)
         turn = -1
@@ -179,7 +181,7 @@ class ListScene(Placed, templates.ListScene):
     def _point(self, cv: Canvas, t: float, i: int, lit: bool) -> None:
         st, c, px = self.st, self.st.theme["colors"], self.st.px
         since = t - self.starts[i]
-        if since < 0:
+        if since < 0 or wordless(cv):
             return
         x, y, w, h = self.plates[i]
         cx, cy = x + w / 2, y + h / 2
@@ -391,7 +393,7 @@ class ProductCard(Placed, templates.ProductCard):
         if props.alive(st) and t > self.settle and self.specs:
             turn = int(motion.loop(t) * max(len(self.specs), 2))
         for i, start in enumerate(self.starts):
-            if t >= start:
+            if t >= start and not wordless(cv):
                 self._lead(cv, t, i, start, i == turn)
         for i, start in enumerate(self.starts):
             if t >= start:
@@ -443,7 +445,7 @@ class ProductCard(Placed, templates.ProductCard):
 
     def _fact(self, cv: Canvas, t: float, i: int, start: float, lit: bool) -> None:
         st, c, px = self.st, self.st.theme["colors"], self.st.px
-        if t < start:
+        if t < start or wordless(cv):
             return
         label, value = self.specs[i]
         x, y, w, h = self.plates[i]
@@ -646,6 +648,8 @@ class Headline(Placed, templates.Headline):
         cv.stroke(frame, st.theme["colors"]["ink"] if props.line(st) else self.words_ink, px(5))
 
     def _headline(self, cv: Canvas, t: float) -> None:
+        if wordless(cv):                                                      # what marks the words goes with them
+            return
         st, px = self.st, self.st.px
         words = self.words_ink
         for r, a, b, part, _ in self._strokes(t):

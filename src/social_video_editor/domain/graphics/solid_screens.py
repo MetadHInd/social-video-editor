@@ -9,6 +9,7 @@ from ..models import PlanError
 from . import kit, motion, props, region, screens
 from .canvas import Canvas, saved
 from .colors import mix
+from .links import wordless
 from .paths import circle, poly, rect, round_rect
 from .props import Heading, Placed, legible, on, place_on, slab, tone
 
@@ -319,6 +320,8 @@ class Code(Placed, screens.Code):
 
     def _raised(self, cv: Canvas, t: float, i: int, p: float) -> None:
         """The marked line, out of the screen on a plate of its own."""
+        if wordless(cv):
+            return
         st, px = self.st, self.st.px
         row, parts = self.code[i], self.wrapped[i]
         wx, _, ww, _ = self.win
@@ -341,7 +344,7 @@ class Code(Placed, screens.Code):
         """What an editor's program prints: a slip of paper that comes out of the screen."""
         st, c, px = self.st, self.st.theme["colors"], self.st.px
         p = props.spring(t, self.out_t[0] - 0.12, 0.5)
-        if p <= 0:
+        if p <= 0 or wordless(cv):
             return
         x, y, w, h = self.panel_box
         up = (1 - p) * px(70)
@@ -584,6 +587,8 @@ class Screen(Placed, screens.Screen):
         out = motion.ease_in_out(motion.progress(t, self.zoom_t, self.zoom_dur))
         rx, ry, rw, rh = self._ring_rect(t)
         touched = motion.ease_out(motion.progress(t, self.ring_t, 0.3))
+        if wordless(cv):                                                  # the part goes back to its place: only the screen is left
+            out = touched = 0.0
         with saved(cv):
             cv.clip(screen)
             wake = motion.progress(t, 0.0, 0.5)                           # it has just been switched on
@@ -602,7 +607,8 @@ class Screen(Placed, screens.Screen):
             cv.stroke(round_rect(rx - m, ry - m, rw + 2 * m, rh + 2 * m, r), self.color, px(7), touched)
         if out > 0:
             self._lifted(cv, t, out, (rx, ry, rw, rh))
-        self._pointer(cv, t, out)
+        if not wordless(cv):
+            self._pointer(cv, t, out)
         if self.source:
             x0, _, x1, y1 = st.safe
             if self.aside:                                                # on the other side of the label

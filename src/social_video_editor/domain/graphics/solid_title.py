@@ -8,6 +8,7 @@ from . import kit, motion, props, templates
 from .canvas import Canvas
 from .colors import mix
 from .icons import find_icon
+from .links import wordless
 from .props import Placed, tone
 from .spec import required
 from .solid_cards import asked_icon
@@ -139,7 +140,7 @@ class Title(Placed, templates.Title):
         self._words(cv, t)
         if not self.side:
             self._actor(cv, t)
-        if self.kicker:
+        if self.kicker and not wordless(cv):
             self._sign(cv, t)
         self._thread(cv, t, px(9))
 

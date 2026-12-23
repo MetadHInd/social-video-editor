@@ -142,9 +142,36 @@ Preview one without rendering: `sve graphic <project> --shot N`.
 | `circle` | 0.35 s (fixed) | whoosh |
 | `pixel`, `blur` | 0.3 s (fixed) | — |
 | `radial`, `curtain` | 0.3 s (fixed) | whoosh |
+| `soft_slide`, `soft_zoom` | 0.8 s (fixed) | — |
+| `wipe_circle` | 0.7 s (fixed) | whoosh |
+| `crystal` | 0.9 s (fixed) | flash (a glassy chime) |
+| `through`, `out_of` | 0.8 s (fixed) | whoosh |
+| `follow` | 0.9 s (fixed) | whoosh |
+| `glide` | 0.7 s (fixed) | whoosh |
 
 "Fixed" transitions ignore `transitions.duration`. A transition is never longer than half of
 either shot it joins.
+
+**Drawn transitions** connect a picture with the next one. The engine paints them itself, between any two
+full-frame pictures (graphic, clip, photo, presenter) in any shape of frame:
+
+- `wipe_circle`: a circle opens and the next picture is inside. It opens from what the outgoing picture is about: the
+  subject of a graphic, the presenter's face, else the centre.
+- `crystal`: the picture breaks into a few large facets that turn and slide away over the next one.
+- `through`: the camera goes into a screen or window of the outgoing graphic and the next picture is what was in it: the screen goes blank first, so two texts are never read on it.
+  `out_of` is its reverse: the picture shrinks into the screen of the graphic that comes in. A graphic says where its
+  screen is ([GRAPHICS.md](GRAPHICS.md#links-with-the-next-picture)); by default, the largest photo or capture it shows.
+- `follow`: a dot leaves the graphic, the camera goes after it over the edge, and it lands on what the next one is about.
+  It goes to the right unless it starts at another edge.
+- `glide`: the camera slides to what is next to it, with weight and a soft edge. The others become this one when they
+  have nothing to go into or after.
+
+`transition_at` on the shot or cutaway that comes in says the place instead: `"0.5, 0.3"` (a point) or
+`"0.2, 0.1, 0.6, 0.4"` (x, y, width, height of an area), in shares of the frame. None of them darkens or lights up the
+whole frame. With less than 0.3 s for it, and in a cutaway that changes just when the shots under it do so with a drawn
+transition of their own, the plain dissolve is used (the second one is said in the log). A photo or a clip goes on moving
+under the change; one that is over holds its last frame. Between two graphics joined by one, the words of the
+first fade before the pictures move, so two titles are never read at once.
 
 ### Effects (`effects` list of a video shot)
 
@@ -550,6 +577,10 @@ the transcription misheard is still written right; `speech` shows what was heard
 | `at_sentence`, `until_sentence` | Shown from the start of that sentence to the end of the last one (numbers of `sentences`). Sentences are anchors that survive pause shortening and shot renumbering. |
 | `seconds` | At most this long on screen. |
 | `pip` | `true` / `false`: the presenter's window over this cutaway, whatever `pip.enabled` says. |
+| `transition` | How it comes in: `cut`, `dissolve`, `fade`, `soft_cut` or a [drawn transition](#transitions). Without it, the dissolve of `script.cutaway_fade`. It is painted over the start of the cutaway: the voice, the length of the video and the moment it starts are the same with any of them. At most a third of either picture. |
+| `transition_out` | How it goes when the main track comes back after it (ignored when another full-frame cutaway follows: that one's `transition` counts). It is over when the cutaway ends. |
+| `transition_at` | The point or area its transitions start from (see [Transitions](#transitions)). |
+| `said_at` | Written by `sve plan` on `options`: `[source, seconds]`, when the chosen one is said. It becomes the graphic's `at`. |
 | `item_times` | Written by `sve plan` for overlays whose items follow the voice: `[[source, seconds], …]`, the moment each item is said. They become the graphic's `times` when the cutaways are placed (so they survive pause shortening). |
 | `_decided` | `"nli"` / `"llm"` / `"clip"` on a cutaway whose content a local model chose (see [Local decider](#local-decider-optional)). |
 | `_auto` | `"support"` on the notes the engine proposed (see below); `"director"` on the footage the director proposed; `"credit"` on the credit captions `sve broll` adds; `"card"` on a cue turned into an illustrated card. |
@@ -632,8 +663,44 @@ or a sentence giving each its figure; rows gathered over two sentences about the
 figure whose unit is left unsaid takes the one said before it, so two sentences can make one `bars`, each bar
 named by its clause ("the laptop lasts 9 hours. The tablet, 14."); "from 7 to 9" is a time, not a figure.
 `script.scene_fit` (on): no "open an app" scene for a sentence that opens something else ("open the
-window"). `script.verb_bars` (off): a bar with no noun is named by its verb. With all of these off the plan
-is the one of before.
+window"). `script.verb_bars` (off): a bar with no noun is named by its verb. With all of these off, and the two
+below, the plan is the one of before.
+
+**The solid graphics** (`script.auto_templates`, on): proposed only when the voice says what they show, and only if the
+template is there. No figure, verdict, winner or file is ever filled in, and only what was asserted counts: a sentence that
+denies, asks, doubts or supposes ("did not", "maybe", "can", "if", "they say"; "no", "quizá", "puede", "si") gives none of
+them. In doubt there is no graphic; a cue asks for one by hand.
+
+| Proposed | When it is said |
+|---|---|
+| `flip_counter` | A change that was asserted, "it went **from $800 to $1,200**", or what is left of something, "**12 days left**" / "quedan 12 días". Never an opening time, a wait, or years that only say when. It lands when the last figure is said. |
+| `pile` | Amounts with a name each **and the total they add up to**, said by the voice ("rent is $800, food $300 and transport $100: $1,200 in all"). Not "more than $300", nor alternatives, nor a total that is not their sum. |
+| `radar` | One thing that **sends** something to three or more others, each with its name: "the router sends the signal to the phone, the TV and the laptop". |
+| `stamps` | Two or more statements in a row, each one declared true or false: "Closing apps saves battery: a myth. Heat hurts it: true.", "Is heat bad for it? True." |
+| `options` | "iPhone or Android?". Two nouns or names. One is lit only when the next sentence says it: "the answer is Android" / "la respuesta es Android". |
+| `device` | A step in an app or a page ("open…", "tap…", "entra en…") and a capture of the project that the sentence names, or a video named `screen recording …` / `grabacion de pantalla …`. |
+| `kinetic_title` | A line of 3 to 8 words: a turn ("but nobody told you why"), at most one every four graphics; or the hook and the closing line where a title card would be drawn. |
+
+**From one picture to the next** (`script.auto_transitions`, on). Most changes stay the plain dissolve. Where a sentence
+opens with a turn, the cutaway that starts with it gets a [drawn transition](#transitions) that says what the turn is:
+
+| The sentence opens with | It is | Transition (the first that fits and is not the last one used) |
+|---|---|---|
+| "now let's talk about", "next", "second" · "ahora hablemos de", "otro tema" | a change of topic | `crystal`, `wipe_circle` |
+| "for example", "look", "inside" · "por ejemplo", "mira", "por dentro" | a closer look | `through` (from a graphic with a screen), `wipe_circle` |
+| "so", "that's why", "as a result" · "por eso", "entonces", "así que" | cause and effect | `follow` (between two graphics), `glide` |
+| "instead", "while" · "en cambio", "mientras que"; or a `versus` / `options` graphic | a comparison | `glide`, `wipe_circle` |
+| "back to", "remember", "in short" · "volviendo a", "recuerda", "en resumen" | a return | `out_of` (into a graphic with a screen), `wipe_circle`, `glide` |
+
+A single word ("so", "next", "look", "mira") is a turn only when the voice stops after it, at a comma or a colon: "next, the
+price", not "next week".
+
+One of them comes after at least three plain changes (four when it is only suggested by the graphic), never the same one
+twice in a row, never in the first second nor next to a picture shown for less than 1.6 s. A `transition` written in a
+cue wins and counts. Between two graphics in a row the plain one is written as `dissolve`, so that the words of the
+first are gone when those of the second come in. A graphic whose items wait for the voice (`times`) is not followed by
+another until the last one has landed and been read for 0.8 s. What the director chose is in the plan as `transition` / `transition_out`, with the reason in
+`_change`: edit or delete it.
 
 **A voice memo.** When the recording has no picture (the plan's `"pictureless"`: the indices of those
 sources), the director has no camera time: every sentence, the closing ones too, gets a graphic, card or
@@ -692,6 +759,8 @@ saturation or sharpening; exposure only nudged) and measures it once for the who
 | `script.auto_line_chart` / `auto_versus` / `auto_code` / `auto_screen` / `auto_diagram` | `true` | The graphics the director chooses by itself (above): `line_chart`, `versus`, `code`, `screen`, `diagram`. |
 | `script.figure_context` | `true` | A figure whose unit is left unsaid takes the one said before it (two sentences can make one `bars`). |
 | `script.scene_fit` | `true` | No "open an app" scene for a sentence that opens something else. |
+| `script.auto_templates` | `true` | The director also proposes `device`, `stamps`, `flip_counter`, `options`, `pile`, `radar` and `kinetic_title`, and keeps away from the kind of graphic the cue next to it has. |
+| `script.auto_transitions` | `true` | The director chooses how some cutaways come in and go by what is said, and shots and cutaways take turns at the camera moves. |
 | `script.verb_bars` | `false` | A bar with no noun to name it is named by its verb. |
 | `script.transition` | `dissolve` | How two camera shots are joined (`cut` = a plain jump cut). |
 | `script.cutaway_fade` | 0.2 | Seconds a full-frame graphic / clip fades in and out (0 = hard cut). |

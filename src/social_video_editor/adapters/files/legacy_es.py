@@ -78,7 +78,8 @@ def _value(v, table: dict):
 
 TRANSITIONS = {"corte": "cut", "fundido": "fade", "negro": "fade_black", "slide_arriba": "slide_up",
                "desliz_izq": "slide_left", "circulo": "circle", "difuminar": "blur", "cortina": "curtain",
-               "disolvencia": "dissolve"}
+               "disolvencia": "dissolve", "circulo_abre": "wipe_circle", "cristal": "crystal",
+               "atravesar": "through", "salir_de": "out_of", "seguir": "follow", "deslizar": "glide"}
 # unchanged: flash, zoom, whip, pixel, radial
 EFFECT_TYPES = {"zoom_golpe": "zoom_punch", "empuje": "push_in", "alejar": "pull_out", "sacudida": "shake",
                 "congelar": "freeze", "pulso_ritmo": "beat_pulse"}
@@ -217,7 +218,8 @@ CONFIG = Ctx(
                             "lineas_auto": "auto_line_chart", "versus_auto": "auto_versus", "codigo_auto": "auto_code",
                             "capturas_auto": "auto_screen", "diagramas_auto": "auto_diagram",
                             "cifras_en_contexto": "figure_context", "escenas_ajustadas": "scene_fit",
-                            "barras_con_verbos": "verb_bars"},
+                            "barras_con_verbos": "verb_bars", "transiciones_auto": "auto_transitions",
+                            "plantillas_auto": "auto_templates"},
                       values={"take": SCRIPT_TAKES, "subtitles": SCRIPT_SUBTITLES, "transition": TRANSITIONS}),
         "pip": Ctx(keys={"activo": "enabled", "esquina": "corner", "tam": "size", "segundos_min": "min_seconds"},
                    values={"corner": PIP_CORNERS}),
@@ -329,7 +331,8 @@ SHOT = Ctx(
           "columnas": "columns", "enfoque_x": "focus_x", "enfoque_y": "focus_y", "volumen_db": "volume_db",
           "silenciar": "mute", "congelar": "freeze", "nota": "note", "puntaje": "score", "pico": "peak",
           "voz": "voice", "grupo": "group", "_golpes": "_beats", "duracion": "duration",
-          "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone", **GRAPHIC_KEYS}),
+          "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone",
+          "transicion_en": "transition_at", **GRAPHIC_KEYS}),
     # unchanged: dur, zoom, subdivision, color (its keys use the color table)
     values={"role": ROLES, "transition": TRANSITIONS, "type": SHOT_TYPES, "template": GRAPHIC_TEMPLATES,
             "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
@@ -348,8 +351,10 @@ CUTAWAY = Ctx(
           "nota": "note", "texto": "text", "movimiento": "motion", "cantidad_movimiento": "motion_amount",
           "duracion": "duration", "desde_palabra": "from_word", "encaje": "fit", "dicho": "said", "consulta_local": "query_local",
           "idioma_consulta": "query_lang", "reserva": "fallback",
-          "enfoque_x": "focus_x", "enfoque_y": "focus_y", **CUE_KEYS, **GRAPHIC_KEYS}),
-    values={"type": {**SHOT_TYPES, **CUE_KINDS}, "template": AsSaid({**GRAPHIC_TEMPLATES, **CUE_KINDS}), "framing": FRAMING_MODES,
+          "enfoque_x": "focus_x", "enfoque_y": "focus_y", "transicion": "transition",
+          "transicion_salida": "transition_out", "transicion_en": "transition_at", **CUE_KEYS, **GRAPHIC_KEYS}),
+    values={"transition": TRANSITIONS, "transition_out": TRANSITIONS, "type": {**SHOT_TYPES, **CUE_KINDS},
+            "template": AsSaid({**GRAPHIC_TEMPLATES, **CUE_KINDS}), "framing": FRAMING_MODES,
             "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS,
             "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
 )

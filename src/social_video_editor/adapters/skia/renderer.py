@@ -25,7 +25,7 @@ from ...domain.models import UserError
 from ..system import fonts as system_fonts
 from ..system.fonts import find_font_file, split_face
 from .clips import ClipStore
-from .compositor import CACHE_MB, Compositor, PictureCache
+from .compositor import CACHE_MB, Compositor, PictureCache, resting
 
 MISSING = "skia-python is not installed (pip install \"social-video-editor[graphics]\")"
 GRAIN_PHASES = 4
@@ -197,6 +197,7 @@ class SkiaCanvas:
         self.budget: PictureCache | None = None        # the memory its kept pictures are counted in
         self.aside: list | None = None                 # a list: what was asked for `later` goes there, with its matrix
         self.mixed = False                             # something for `later` was drawn in the picture all the same
+        self.wordless = False                          # everything is drawn but the words (Scene.words_level)
         self._plain, self._outer = True, []            # no clip, no layer open (and what it was before each save)
         self._sampling = skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear)
 
@@ -248,7 +249,7 @@ class SkiaCanvas:
 
     def kept(self, key, draw):
         m = self.cv.getTotalMatrix()
-        key = (key, tuple(m.get9()))
+        key = (key, self.wordless, tuple(m.get9()))
         picture = self._kept.pop(key, None)
         if picture is None:
             surface = self.sk.Surface(self.pixels.shape[1], self.pixels.shape[0])
@@ -319,10 +320,18 @@ class SkiaCanvas:
     def _paint(self, color: str, alpha: float = 1.0):
         return self.sk.Paint(AntiAlias=True, Color=self.sk.Color(*_rgba(color, alpha)))
 
+    def _hidden(self, path) -> bool:
+        """Outlines of words (the only paths made here) while the words are left out."""
+        return self.wordless and path.native is not None
+
     def fill(self, path, color, alpha=1.0):
+        if self._hidden(path):
+            return
         self.cv.drawPath(self._native(path), self._paint(color, alpha))
 
     def stroke(self, path, color, width, alpha=1.0, cap="round", join="round"):
+        if self._hidden(path):
+            return
         sk, p = self.sk, self._paint(color, alpha)
         p.setStyle(sk.Paint.kStroke_Style)
         p.setStrokeWidth(width)
@@ -342,11 +351,15 @@ class SkiaCanvas:
         return [self.sk.Color(*_rgba(c, a)) for _, c, a in stops], [float(p) for p, _, _ in stops]
 
     def fill_linear(self, path, start, end, stops, alpha=1.0):
+        if self._hidden(path):
+            return
         sk = self.sk
         self._gradient(self._native(path), sk.GradientShader.MakeLinear([sk.Point(*start), sk.Point(*end)],
                                                                         *self._stops(stops)), alpha)
 
     def fill_radial(self, path, center, radius, stops, alpha=1.0):
+        if self._hidden(path):
+            return
         sk = self.sk
         self._gradient(self._native(path), sk.GradientShader.MakeRadial(sk.Point(*center), max(radius, 0.01),
                                                                         *self._stops(stops)), alpha)
@@ -369,6 +382,8 @@ class SkiaCanvas:
         """The dots are a small picture repeated. Its resolution follows the scale of the canvas in steps
         (HALFTONE_STEPS per octave: a zoom does not make a picture per frame); how far apart the dots are
         and where they fall never depends on it, so they do not shimmer while the scale changes."""
+        if self._hidden(path):
+            return
         sk, native = self.sk, self._native(path)
         scale = self._scale_at(native)
         level = round(math.log2(scale) * HALFTONE_STEPS) if scale > 1e-6 else 0
@@ -396,6 +411,8 @@ class SkiaCanvas:
         self.cv.drawPath(native, p)
 
     def text(self, text, x, y, font, size, color, alpha=1.0):
+        if self.wordless:
+            return
         self.cv.drawString(text, x, y, self.fonts.font(font, size), self._paint(color, alpha))
 
     def text_path(self, text, x, y, font, size) -> Path:
@@ -480,6 +497,12 @@ class SkiaCanvas:
         return kept[key]
 
 
+def _between(a: np.ndarray, b: np.ndarray, level: float) -> np.ndarray:
+    import cv2
+
+    return cv2.addWeighted(b, level, a, 1 - level, 0) if level > 0 else a
+
+
 class SkiaGraphicRenderer:
     """GraphicRenderer port: stage (with real text measuring), frames and stills of a scene."""
 
@@ -548,10 +571,11 @@ class SkiaGraphicRenderer:
         st = scene.st
         cv = self._canvas(st)
         cv.budget = settled = PictureCache(self.cache_mb)
-        last_key, last = None, None
+        last_key, last, bare = None, None, None
         for i in range(n):
             t = i / fps
-            key, td = scene.frame_state(t)
+            level = scene.words_level(t) if opaque else 1.0
+            key, td = scene.frame_state(t) if level >= 1.0 else resting(scene, t)
             body = last if key == last_key else settled.get(key) if key[0] == "settled" else None
             if body is None:
                 cv.begin()
@@ -562,6 +586,13 @@ class SkiaGraphicRenderer:
                 if key[0] == "settled":
                     settled.put(key, body, body)
             last_key, last = key, body
+            if level < 1.0:                                   # its words are going: the same picture without them comes up
+                if bare is None or bare[0] != key:
+                    cv.wordless = True
+                    cv.begin()
+                    scene.paint(cv, td)
+                    cv.wordless, bare = False, (key, cv.rgb())
+                body = _between(bare[1], body, level)
             yield body, t, key
 
     @staticmethod

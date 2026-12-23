@@ -367,7 +367,7 @@ class GraphicShot(DrawnShot):
         return visitor.visit_graphic(self)
 
 
-GRAPHIC_PLACEMENT_KEYS = ("type", "transition", "role", "beats", "group", "note", "score", "peak", "voice")
+GRAPHIC_PLACEMENT_KEYS = ("type", "transition", "transition_at", "role", "beats", "group", "note", "score", "peak", "voice")
 SHOT_TYPES: dict[str, type[Shot]] = {"video": VideoShot, "polaroid": PolaroidShot, "collage": CollageShot,
                                      "photo": PhotoShot, "graphic": GraphicShot}
 

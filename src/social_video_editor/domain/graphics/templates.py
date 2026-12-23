@@ -19,6 +19,7 @@ from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
 from .icons import ICONS, draw_icon, icon_ink, label_icon
+from .links import wordless
 from .measures import chart_values, money_before
 from .paths import cut, length, point_at, poly, rect, round_rect, smooth_points
 from .scene import Scene, template
@@ -677,7 +678,7 @@ class ListScene(Scene):
             cy = y + h / 2
             with kit.boiled(cv, st, 40 + i, t, self.strip_x, cy):
                 with kit.tilted(cv, kit.box_tilt(st, i) * 0.7, self.strip_x, cy):
-                    if grown > self.badge_r:
+                    if grown > self.badge_r and not wordless(cv):
                         kit.box(cv, st, self.strip_x, y, grown, h)
                         with saved(cv):
                             cv.clip(rect(self.strip_x, y, grown, h))

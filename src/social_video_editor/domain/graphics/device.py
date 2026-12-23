@@ -13,6 +13,7 @@ from ..models import PlanError
 from . import colors, kit, motion, sets, space
 from . import timeline as tl
 from .canvas import Canvas, saved
+from .links import wordless
 from .paths import circle, poly, rect, round_rect
 from .scene import template
 from .spec import number, required, seconds, split_list
@@ -346,7 +347,7 @@ class Device(sets.Placed):
         for s, solids in standing:
             space.draw(cv, solids, cam, look=replace(look, shadow=None), halo=halo,
                        after=lambda solid, s=s: self._surface(cv, s, solid, cam, t))
-        if self.area:
+        if self.area and not wordless(cv):
             body = next(x for x in self._solids(self.screens[0], yaw, pitch, roll) if x.name == "body")
             self._raised(cv, body, cam, t)
         self._words(cv, t)

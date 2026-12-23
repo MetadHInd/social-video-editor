@@ -47,6 +47,7 @@ the `Services` bundle of ports (`application/services.py`); `adapters` implement
 | `ImageUpscaler` | `adapters/upscale/realesrgan.py` · `RealEsrganUpscaler` (fallback `lanczos.py` · `LanczosUpscaler`) | `sve enhance`: small photos enlarged ×4 (torch loaded lazily), big ones reduced, into `cache/photos/`. |
 | `GraphicRenderer` | `adapters/skia/renderer.py` · `SkiaGraphicRenderer` | Animated graphics (optional `[graphics]` extra, skia imported lazily): the `Stage` with real text measuring, frames / overlay frames / stills of a `Scene`, contact sheets. Draws each distinct state of a scene once. |
 | `PackRepository` | `adapters/files/packs.py` · `FilePackRepository` | Packs (`<workspace>/packs/<name>/`): a channel's theme, its Python module of elements, templates and illustrations, and its `brands.yaml` (brands whose official channel may be used for b-roll). |
+| `TransitionRenderer` | `adapters/ffmpeg/transition_renderer.py` · `FfmpegTransitionRenderer` | The drawn transitions as short silent clips laid over the change: it reads both pictures as raw NV12, one frame at a time, paints them (`adapters/opencv/transition_painter.py`) and encodes the result. |
 | `FootageSource` (one per source, `Services.footage` by name) | `adapters/footage/` · `PexelsSource`, `PixabaySource`, `WikimediaSource`, `OfficialChannelSource` | `sve broll`: search for clips and download one (`ready`, `search`, `download`). Stock libraries read their API key from the environment; the commons returns each file's license; the official source searches inside a listed brand's channel with yt-dlp, filters the download by channel id and fetches only the piece that is used. HTTP with the standard library (`http.py`; errors never show the request URL). |
 | `SoundEffects` | `adapters/ffmpeg/sfx.py` · `FfmpegSoundEffects` | Mixes all sound effects into one track; synthesizes missing `sfx/*.wav`. |
 | `RecipeRepository` | `adapters/files/recipes.py` · `YamlRecipeRepository` | `base → recipe → settings` merge and language resolution. |
@@ -207,6 +208,9 @@ check:  summary "cutaways" ──footage.issues──▶ third_party_too_long ·
   score minus text), where the subject is (`detail_profile`, `subject_span`) and so how the clip fills the
   frame (`framing`: whole / crop / fit / scene, then `pick_crop` for a scene), the record and the credit
   lines, the limits per kind.
+- `domain/director_flow.py` chooses how some cutaways come in and go by what is said (`script.auto_transitions`), once
+  their place is known; `domain/suggest_solid.py` reads when a sentence asks for one of the solid graphics
+  (`script.auto_templates`). The changes themselves: `domain/changes.py`.
 - `domain/director.py` proposes b-roll (`_auto: director`, `from_word`, a `fallback` title card) where the
   presenter would stay alone on camera too long; `application/explainer.script_plan` adds them before
   the notes (`support.py`), so notes go where the presenter is still alone.
@@ -287,6 +291,7 @@ profiles are defined there too.
 | To add… | Where |
 |---|---|
 | **A transition** | `domain/transitions.py:TRANSITIONS` (duration, fixed, sound) and `adapters/ffmpeg/filters.py:XFADE` (FFmpeg xfade name). Optional Spanish alias in `legacy_es.TRANSITIONS` + `docs/LEGACY_KEYS.md` (a test checks they match). |
+| **A drawn transition** | `domain/transitions.py` (`drawn=True`; XFADE `fade` is what lies under it), where things go in `domain/transition_motion.py`, its pixels in a method `_<name>` of `adapters/opencv/transition_painter.py`. `application/transitions.py` finds the place it starts from; which cutaways it joins is `domain/changes.py`. |
 | **A shot effect** | `domain/effects.py:EFFECT_TYPES` and its drawing in `adapters/ffmpeg/filters.py` (`zoom_expr`, `motion`, `flash_filters`…). If it adds a shot key that changes the picture, add it to `SHOT_SIGNATURE_KEYS` in `application/render.py`. |
 | **A graphic template / illustration / element** | `@template("name")` on a `Scene` subclass in `domain/graphics/templates.py`, `@icon("name", words=…)` in `icons.py`, `@element("name")` in `kit.py` — or the same decorators in a pack's `elements.py` (no engine change). Document it in [GRAPHICS.md](GRAPHICS.md). |
 | **A shot type** | Subclass `DrawnShot` (or `Shot`) in `domain/pieces.py`, register it in `SHOT_TYPES`, add `visit_<kind>` to `PieceVisitor` and `ShotRenderer`, and the drawing method to the `ImageComposer` port + Pillow adapter. |

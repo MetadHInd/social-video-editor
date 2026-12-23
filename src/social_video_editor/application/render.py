@@ -37,6 +37,7 @@ from ..domain.config import EXPORT_PROFILES, labels, output_name, variant_suffix
 from ..domain.explainer import refocus_faces, subtitle_analyses
 from ..domain.footage import CREDITS_FILE, credits_text
 from ..domain.models import Project, UserError
+from ..domain.graphics.scene import Scene
 from ..domain.music import beats_within
 from ..domain.models import PlanError
 from ..domain.photos import auto_tone_setting, photo_crf, photo_settings, resolve_photo_ref
@@ -60,6 +61,7 @@ from .products import visual_search
 from .services import Services
 from .subtitles import render_caption_subtitles
 from .subtitles import wanted as caption_wanted
+from .transitions import Joiner, shot_words
 
 SEGMENT_VERSION = 7
 MUSIC_LEVELS_FILE = "music_levels.json"     # written by the music mix in the version folder (voice_mix.LEVELS_FILE)
@@ -98,6 +100,7 @@ class ShotRenderer:
         self._claims_guard = threading.Lock()
         self._stop = threading.Event()                # set when a pooled shot fails: the pending ones are skipped
         self._theme: dict | None = None               # graphics theme, built on the first graphic shot
+        self.scenes: dict[int, Scene] = {}            # graphic shot → what it drew (its drawn transitions ask it)
         self._graphics = graphics                     # graphic shot → the spec it is drawn with (cutaways.arrange)
         self.voices: dict[str, Path] = {}             # recording name → its cleaned voice (audio.clean_voice)
 
@@ -324,11 +327,14 @@ class ShotRenderer:
             scene = build_scene(self.svc, self.cfg, spec, self.W, self.H, self._theme, beats)
         except PlanError as e:
             raise PlanError(f"Shot {shot.index} (graphic {shot.template}): {e}") from None
+        self.scenes[shot.index] = scene
+        words = shot_words(scene, self.tl, shot.index, self.H >= self.W)
         shot.data["_sounds"] = [[name, round(at, 3)] for name, at in scene.sounds()]
         log(f"{self._header(shot)} graphic {shot.template} ({d['dur']:.2f} s) [{d.get('transition')}]")
         files = files_signature(self.svc, spec)
         path = self._segment_path({"spec": spec, "theme": self._theme, **look_signature(scene), "W": self.W, "H": self.H, "fps": self.fps,
                                    **({"files": files} if files else {}),
+                                   **words,
                                    "language": self.cfg.get("language"), "draft": self.draft, "v": SEGMENT_VERSION},
                                   prefix="graphic_", n=14)
         if self.svc.cache.has(path):
@@ -526,7 +532,9 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
     shots = ShotRenderer(svc, cfg, infos, analyses, tl, W, H, draft, project.cache, jobs, project.dir, beat_grid,
                          arranged.shots)
     segments = shots.render(waves)
-    cuts = render_cutaways(svc, project, cfg, plan, tl, W, H, draft, infos, analyses, beat_grid, arranged)
+    joiner = Joiner(svc, cfg, tl, W, H, project.cache, infos, analyses)
+    changes = joiner.between_shots(segments, shots.scenes)          # drawn transitions, over the joined shots
+    cuts = render_cutaways(svc, project, cfg, plan, tl, W, H, draft, infos, analyses, beat_grid, arranged, joiner, segments)
 
     # Main version = new number (v4). Variants = number of the latest main version + suffix
     # (v4SinMusica / v4NoMusic, v4Borrador / v4Draft, v4Youtube…), so you can see where they come from.
@@ -557,7 +565,7 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
         svc.encoder.compose([{"dur": c.dur, "overlap": c.overlap, "transition": c.piece.transition} for c in tl],
                             segments, layer, music, sfx, cfg, W, H, total, voice, draft, vdir, premaster,
                             stems_dir=vdir / "stems" if stems_wanted(cfg, tl, total) else None,
-                            **({"cutaways": cuts.files + ([track] if track else [])} if cuts.files or track else {}))
+                            **({"cutaways": over} if (over := changes + cuts.files + ([track] if track else [])) else {}))
         lufs = svc.encoder.master_audio(premaster, final, cfg)
     except BaseException:                 # UserError is a SystemExit; Ctrl-C also leaves the folder marked
         failed = svc.projects.mark_failed(vdir, labels(lang)["failed"])

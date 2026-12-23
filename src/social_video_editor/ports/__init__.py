@@ -488,6 +488,15 @@ class GraphicRenderer(Protocol):
         """A stand-in product picture (PNG cut-out) for the style proof."""
 
 
+class TransitionRenderer(Protocol):
+    """Draws the transitions that connect a picture with the next one (domain/transition_motion.py)."""
+
+    def render(self, name: str, before: dict, after: dict, n: int, W: int, H: int, fps: int, marks, out: Path) -> Path:
+        """The n frames of transition `name` as a silent clip: the first is `before` as it is, the last `after`.
+        Both: {"file", "first": frame it is read from} (its last frame goes on when it ends), or
+        {"segments", "files", "first"}: consecutive shots joined as `compose` does. marks: transition_motion.Marks."""
+
+
 class PackRepository(Protocol):
     """Packs: the look and reusable drawings of a channel (<workspace>/packs/<name>/)."""
 
