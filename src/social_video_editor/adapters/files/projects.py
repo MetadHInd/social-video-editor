@@ -55,7 +55,9 @@ class YamlProjectRepository:
         sources = []
         for s in data.get("sources", []):
             s = {"path": s} if isinstance(s, str) else dict(s)
-            s["path"] = str(Path(s["path"]).expanduser())
+            path = Path(s["path"]).expanduser()
+            beside = d / path                       # a relative path is read from the project's folder, then from here
+            s["path"] = str(beside.resolve() if not path.is_absolute() and beside.exists() else path)
             if not Path(s["path"]).exists():
                 raise UserError(f"Source not found: {s['path']}")
             sources.append(s)

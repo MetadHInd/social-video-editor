@@ -19,7 +19,7 @@ is listed in [LEGACY_KEYS.md](LEGACY_KEYS.md).
 ```yaml
 name: my_video                 # default: the folder name
 recipe: unboxing               # default: base
-sources:                       # story order; a string or {path: …}; ~ is expanded; must exist
+sources:                       # story order; a string or {path: …}; ~ is expanded; relative: from this file's folder; must exist
   - ~/clips/opening.mov
   - path: ~/clips/reveal.mov
 settings:                      # optional: any recipe key (see below), deep-merged on top of the recipe

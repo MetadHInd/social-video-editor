@@ -126,6 +126,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- A relative path in `sources` is read from the project's folder (before: only from the folder the command ran in, which still
+  works when the project has no such file).
 - Halftone dots vanished in large illustrations.
 - The marker of `bars` covered its figure in landscape, and full bars grew past their gauge.
 - The rays of `number` and `line_chart` crossed the figure; the drops of a drained battery fell behind the caption.
