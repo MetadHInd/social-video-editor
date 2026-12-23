@@ -222,6 +222,7 @@ class ProjectRepository(Protocol):
     def mark_failed(self, folder: Path, suffix: str) -> Path: ...
     def write_json(self, path: Path, data) -> None: ...
     def read_json(self, path: Path) -> dict | list | None: ...
+    def read_plan(self, path: Path) -> dict | None: ...
     def load_summary(self, folder: Path) -> dict | None: ...
 
     def translate_summary(self, data: dict | list | None) -> dict | list | None:
@@ -469,6 +470,9 @@ class GraphicRenderer(Protocol):
 
     def stage(self, W: int, H: int, theme: dict, language: str = "es"):
         """The Stage for a frame size and theme, measuring text with the theme's real fonts."""
+
+    def footage_problem(self, file: str) -> str | None:
+        """Why a video or a photo cannot go behind a graphic (its first picture is read), or None."""
 
     def frames(self, scene, fps: int, n: int) -> Iterable[bytes]:
         """n raw RGB frames (rgb24, W×H of the scene's stage)."""

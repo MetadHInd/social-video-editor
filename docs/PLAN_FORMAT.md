@@ -122,10 +122,12 @@ with a flash and a shutter sound:
 | `dur` | the template's (2.2–5 s) | Seconds on screen. |
 | `caption` | — | What is being said, drawn in the narration box under the graphic. |
 | `camera` | the theme's (`auto`) | Camera move: `push`, `pull`, `pan`, `tilt`, `orbit`, `reveal`, `none`. Not for graphics drawn over the video. |
+| `backdrop` / `backdrop_query` | none | Real footage behind the graphic: a file, `footage`, `none`, `{footage: file, start, focus_x, focus_y}` or `{broll: "query"}` / words for `sve broll` to find it. See [GRAPHICS.md](GRAPHICS.md#real-footage-behind-a-graphic). |
 | `camera_amount` | `1` | How far the camera goes (0 = still, 4 = the most). |
 
 A graphic shot is silent; its whoosh and pops go to the sound-effects track. Its look comes from the
-`graphics` settings: `pack` (a channel's look, `<workspace>/packs/<name>/`) and `theme` (overrides).
+`graphics` settings: `pack` (a channel's look, `<workspace>/packs/<name>/`), `theme` (overrides) and `backdrop`
+(`footage`: real footage under every graphic that says nothing; or a file; `null` = none).
 Preview one without rendering: `sve graphic <project> --shot N`.
 
 ### Transitions
@@ -1074,7 +1076,12 @@ quality. Search answers are cached for a day in the project cache.
 - `footage/<source>_<id>_<words>.mp4` — the clip.
 - `footage/credits.json` — one record per file: `file`, `sha256`, `source`, `kind`, `url` (its page),
   `author`, `license`, `downloaded_at`, `query`, `used` (whether the plan uses it), and for official clips
-  `brand`, `channel_id`; `piece`: the seconds of the original video that were kept.
+  `brand`, `channel_id`; `piece`: the seconds of the original video that were kept; `behind`: when it is seen under a
+  graphic (`graphic`, `start`, `end`: seconds of the video as the plan was then); `turned_down`: it was refused for a cue, so
+  it never goes behind a graphic by itself, also when that cue is gone.
+- In a graphic that asked for a clip behind it (`backdrop_query`): `backdrop: {broll, footage, start, focus_x, focus_y}`. It
+  is looked for like any other, but nothing is drawn or removed when there is none, a stock clip has no time limit there
+  and it gets no caption on screen (`credits.txt` names it, with its time).
 - In `plan.json`: the cutaway's `file`, `clip_start` and `focus_x` / `focus_y` (where it is cropped); `seconds` when its time on screen is over the
   limit of its kind (`broll.max_seconds`); and, with `broll.credit`, a `lower_third` caption (`Video` +
   author and library, or the brand) the first time each author or brand is on screen (`"_auto": "credit"`).

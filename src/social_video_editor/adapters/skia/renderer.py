@@ -24,6 +24,7 @@ from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
 from ..system import fonts as system_fonts
 from ..system.fonts import find_font_file, split_face
+from .backing import Looks, photo_size
 from .clips import ClipStore
 from .compositor import CACHE_MB, Compositor, PictureCache, resting
 
@@ -513,6 +514,7 @@ class SkiaGraphicRenderer:
         self._books: dict = {}
         self._images = None
         self._grain: dict = {}
+        self._looks = Looks()
 
     def ready(self) -> str | None:
         """None when graphics can be drawn; otherwise why not."""
@@ -537,15 +539,19 @@ class SkiaGraphicRenderer:
     def stage(self, W: int, H: int, theme: dict, language: str = "es") -> Stage:
         book = self._book(theme)
         return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size,
-                     gray=self._images.gray, clip=self._images.clips.about)
+                     gray=self._images.gray, clip=self._images.clips.about, photo=photo_size)
+
+    def footage_problem(self, file: str) -> str | None:
+        return self._looks.problem(file)
 
     def _canvas(self, st: Stage, margin: int = 0, pixels: np.ndarray | None = None) -> SkiaCanvas:
         return SkiaCanvas(self._sk(), st.W, st.H, self._book(st.theme), self._images, margin, pixels)
 
-    def compositor(self, scene: Scene) -> Compositor:
-        """What puts together the frames of a layered scene (Scene.layered)."""
+    def compositor(self, scene: Scene, seconds: float = 0.0) -> Compositor:
+        """What puts together the frames of a layered scene (Scene.layered). seconds: how long it is seen when that is more
+        than its own time (it goes on while the next picture comes in)."""
         return Compositor(self._sk(), scene, lambda margin=0, pixels=None: self._canvas(scene.st, margin, pixels),
-                          self.cache_mb)
+                          self.cache_mb, self._looks, seconds)
 
     def _grain_fields(self, st: Stage) -> list[tuple[np.ndarray, np.ndarray]] | None:
         """A few fields of paper grain (what to add to the picture, what to take away), cached per size and strength."""
@@ -606,8 +612,9 @@ class SkiaGraphicRenderer:
         """n raw RGB frames (rgb24) of the scene on its stage, with paper grain when the theme has it."""
         grain = self._grain_fields(scene.st)
         gfps = float(scene.st.theme["grain"].get("fps", 15))
+        layers = None
         if scene.layered():
-            layers = self.compositor(scene)
+            layers = self.compositor(scene, n / fps)
             pictures = ((layers.frame(i / fps), i / fps) for i in range(n))
         else:
             pictures = ((body, t) for body, t, _ in self._states(scene, fps, n, opaque=True))
@@ -617,6 +624,8 @@ class SkiaGraphicRenderer:
                     body = self._add_grain(body, grain[int(t * gfps + 1e-6) % GRAIN_PHASES])
                 yield body.tobytes()
         finally:
+            if layers is not None:
+                layers.close()
             self._images.clips.close()                   # the videos inside it are not decoded any further
 
     def overlay_frames(self, scene: Scene, fps: int, n: int) -> Iterator[np.ndarray]:
@@ -629,7 +638,11 @@ class SkiaGraphicRenderer:
         st = scene.st
         try:
             if scene.layered():
-                body = self.compositor(scene).frame(t)
+                layers = self.compositor(scene)
+                try:
+                    body = layers.frame(t)
+                finally:
+                    layers.close()
             else:
                 cv = self._canvas(st)
                 cv.begin()

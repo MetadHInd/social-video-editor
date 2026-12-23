@@ -406,4 +406,5 @@ decider:                 # closed questions the hand rules are unsure of, answer
 
 graphics:                # shots {"type": "graphic", "template": "bars", …} — animated graphics drawn from data
   pack: null             # name of a pack (<workspace>/packs/<name>/pack.yaml): a channel's look and drawings
+  backdrop: null         # footage: real clips (footage/, or the project's own) under every graphic that says nothing | a file
   theme: {}              # overrides of the theme on top of the pack (colors, fonts, strokes… see docs/GRAPHICS.md)

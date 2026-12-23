@@ -39,6 +39,7 @@ class Stage:
     image_size: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # None = unreadable
     gray: Callable[[str], object] = lambda file: None    # a small gray copy of a picture (rows × columns, 0-255) or None
     clip: Callable[[str], tuple[int, int, float] | None] = lambda file: None      # a video: width, height, seconds
+    photo: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # the size of any photo (a phone's too); None: unreadable
     varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)
     vertical: bool = field(init=False)
@@ -68,6 +69,9 @@ class Stage:
         return (self.safe[0] + self.safe[2]) / 2, (self.safe[1] + self.safe[3]) / 2
 
 
+BEAMS = 0.3                 # how much of a wall with beams of light is seen through footage: they are what gives it its push
+
+
 class Scene(ABC):
     """One graphic: laid out once (layout) and drawn for any instant (draw)."""
 
@@ -84,6 +88,12 @@ class Scene(ABC):
 
     flat: type | None = None   # how this template is drawn with the theme's decor.style "flat", and when it does not fit
     still_place = False        # True: its scenery() never changes, so the renderer draws it once
+
+    own_picture = False        # True: it draws the whole frame itself (a page on a table): footage never goes behind it
+    unasked_footage = True     # False: footage goes behind it only when it is written on that graphic, not with graphics.backdrop
+    through = 0.0              # how much of its place is seen through footage where it has no floor (a board seen from above)
+    no_footage = ""            # why it has none though it asked for some
+    footage = None             # the real footage behind it (backing.Footage; make_scene sets it), None: its normal place
 
     scales: tuple[float, ...] | None = None      # sizes tried, largest first (None: from the theme)
 
@@ -198,11 +208,23 @@ class Scene(ABC):
         a template draws itself (it has its own light). Override it to choose."""
         return type(self).scenery is Scene.scenery
 
+    def horizon_line(self) -> float | None:
+        """Where the floor of its place starts, in pixels from the top (None: there is no floor): with footage behind the
+        graphic, the floor stays under what stands on it and the footage takes the wall."""
+        return None
+
+    def takes_footage(self) -> bool:
+        """Whether real footage can take the wall of its place: not on an overlay, nor where the template draws a place or a whole
+        picture of its own. A pack's template may say so itself."""
+        return not self.overlay and not self.own_picture and type(self).paint is Scene.paint and self.on_stage()
+
     def layered(self) -> bool:
-        """Whether the renderer has to put the layers together itself (camera, lights, particles). False:
+        """Whether the renderer has to put the layers together itself (camera, lights, particles, footage). False:
         paint() is the whole picture."""
         if self.overlay or type(self).paint is not Scene.paint:
             return False
+        if self.footage is not None:
+            return True
         d = self.st.theme["decor"]
         lit = self.on_stage() and any(float(d.get(k) or 0) > 0 for k in ("lights", "particles", "entrance_light"))
         return lit or self._move() != "none" or bool(self.beats and self.pulse() > 0)
@@ -339,9 +361,11 @@ def style_of(theme: dict) -> str:
 def _check_theme(theme: dict) -> None:
     """PlanError when a value of the theme that only the renderer reads is wrong: told when the scene is
     made, not halfway through a render."""
+    from .backing import look_of
     from .icons import check_depth
 
     check_depth(theme)
+    look_of(theme)
     style_of(theme)
     cameras.parallax_of(theme)
     trail = str(theme["motion"].get("trail") or "none")
@@ -362,6 +386,8 @@ def vary_cameras(specs: list[dict], theme: dict, vertical: bool) -> list[dict]:
 
 
 def make_scene(spec: dict, stage: Stage) -> Scene:
+    from .backing import of_scene
+
     name = str(spec.get("template") or "").lower()
     if name not in TEMPLATES:
         raise PlanError(f"Unknown graphic template '{name}'. Options: {', '.join(sorted(TEMPLATES))}")
@@ -375,6 +401,7 @@ def make_scene(spec: dict, stage: Stage) -> Scene:
                 scene = flat(spec, stage)
             except PlanError:                    # (more than the flat one takes: as it is)
                 pass
+        scene.footage, scene.no_footage = of_scene(scene)
         scene._move()                        # a camera that does not exist is an error of the plan, not of the render
         return scene
     except ValueError as e:                  # e.g. an unknown color name

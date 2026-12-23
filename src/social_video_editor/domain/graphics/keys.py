@@ -14,7 +14,8 @@ SHARED = frozenset("""template dur duration caption color camera camera_amount
     type source start end speed role transition effects beats continuous search from_shot from_shots background_from text tilt columns
     focus_x focus_y volume_db mute freeze note score peak voice group motion motion_amount auto_tone subdivision
     transition_out transition_at item_times said_at
-    at_sentence until_sentence from_word fit said query_local query_lang fallback seconds file query pip brand framing clip_start around before heard
+    at_sentence until_sentence from_word fit said query_local query_lang fallback seconds file query backdrop backdrop_query pip brand framing clip_start
+    around before heard
     times fps sound sounds sfx id name_id layer z""".split())
 KEYS = {
     "title": "text kicker icon", "bars": "data unit prefix title source highlight icon max times",

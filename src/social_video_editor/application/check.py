@@ -340,6 +340,7 @@ class Checker:
         """B-roll fetched from other people's sources: each clip within its limit, the official
         channels' share of the video, and a record (footage/credits.json) for every file."""
         used = [d for d in self.summary.get("cutaways") or [] if d.get("type") == "broll" and d.get("third_party")]
+        used += [{**d, "behind": True} for d in self.summary.get("backdrops") or [] if d.get("third_party")]
         if not used:
             if self.from_file and "cutaways" not in self.summary:
                 self.skip("footage", "no record of its clips: third-party footage check skipped")

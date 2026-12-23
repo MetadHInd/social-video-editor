@@ -48,6 +48,9 @@ DEFAULT_THEME: dict = {
               # soft color lights that breathe behind the graphic and floating particles (far ones small, near
               # ones large and out of focus): how many; the light a graphic comes in with (opacity, 0.35 at most)
               "lights": 2, "particles": 16, "entrance_light": 0.25},
+    # real footage under a graphic (backing.py): footage: false = never; tint 0-1 (1: only the theme's colors), how much of it is
+    # seen, px of blur, how much it grows on screen, how dark the edges get, how much of it shows on the floor
+    "backdrop": {"footage": True, "tint": 0.15, "strength": 0.9, "blur": 4, "zoom": 0.07, "vignette": 0.5, "floor": 0.05},
     "icon_depth": 0,              # depth for the illustrations (shadow, side, lit rim): 0 = flat, 1, or {amount, shadow, side, rim}
     "icon_inks": {},              # illustration name → ink name (phone: blue): the color it gets by default
     "poster": {"extrude": 0, "outline": 0.0, "tilt": 0.0},           # big titles: extrusion steps, ink border, degrees

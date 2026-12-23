@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..domain.graphics import TEMPLATES, build_theme, make_scene, parse_cue
+from ..domain.graphics.backing import look_of, without
 from ..domain.graphics.keys import complaint, misspelled
 from ..domain.graphics.scene import Scene, vary_cameras
 from ..domain.graphics.spec import split_list, spoken
@@ -21,6 +22,7 @@ from ..log import log
 from .services import Services
 
 LOOK_VERSION = 3         # change it when the engine draws the same graphic differently: cached ones are drawn again
+FOOTAGE_VERSION = 2      # the same for the ones with footage behind them (backdrop)
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 
 SAMPLES = {
@@ -164,9 +166,25 @@ def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dic
     scene = make_scene(spec, stage)
     for told in scene.warnings():
         log(f"WARNING graphic '{scene.name}': {told}")
+    if scene.no_footage:
+        log(f"WARNING graphic '{scene.name}': {scene.no_footage}")
     if scene.pulse() > 0:
         scene.beats = list(beats or [])
     return scene
+
+
+def takes_footage(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict, unasked: bool = False) -> bool:
+    """Whether footage behind a graphic would be seen: the one rule (Scene.takes_footage, and the theme) for looking for a clip,
+    putting it there and crediting it. unasked: a clip that nobody wrote on this graphic."""
+    cls = TEMPLATES.get(str(spec.get("template") or "").lower())
+    if cls is None or cls.overlay or cls.own_picture or not look_of(theme).footage or unasked and not cls.unasked_footage:
+        return False
+    if svc.graphics is None or svc.graphics.ready():
+        return True
+    try:                                    # (a template may choose its place by what it says or by its size)
+        return make_scene(with_neighbours(without(spec)), svc.graphics.stage(W, H, theme, cfg.get("language", "es"))).takes_footage()
+    except PlanError:                       # said when it is drawn
+        return False
 
 
 def asks_neighbours(spec: dict) -> bool:
@@ -189,7 +207,8 @@ def with_neighbours(spec: dict, around: tuple[str | None, str | None] = (None, N
 
 def look_signature(scene: Scene) -> dict:
     """What changes the pixels of a graphic besides its spec, theme and size: for the key of its cached clip."""
-    return {"look": LOOK_VERSION, **({"beats": scene.beats} if scene.beats else {})}
+    return {"look": LOOK_VERSION, **({"beats": scene.beats} if scene.beats else {}),
+            **({"footage": FOOTAGE_VERSION} if scene.footage is not None else {})}
 
 
 def preview_times(scene: Scene) -> list[float]:

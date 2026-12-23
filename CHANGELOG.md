@@ -7,6 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Real footage behind a graphic: `backdrop` (a video, a photo, `footage`, `none`, or `{footage, start, focus_x, focus_y}`) and
+  `backdrop_query`, which `sve broll` resolves with its license record. `graphics.backdrop: footage` does it for a whole project,
+  only with licensed stock or the project's own photos and recordings where nobody talks; `diagram` takes it only when asked.
+  The clip is toned with the theme but keeps its own colors and replaces only the place; the shade behind each word grows until
+  it reads as well as over the plain place. Short clips slow down or loop without a jump. `credits.txt`, `credits.json`,
+  `summary.json`, `sve check` and `sve report` include it. Wrong files or keys are told, with their shot, before the render.
 - Graphics follow the voice: in the `explainer` recipe each bar, point, list item, row, step or figure appears when it is said,
   found by its figure ("two hours" is 120 min), its label or its value, in Spanish and English; in doubt the graphic keeps its
   own pace. `bars`, `line_chart`, `list`, `versus`, `diagram` and `number` accept `times` (partial too: `"0.5, -, 2"`), which
@@ -170,6 +176,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- `sve broll --clean` reads plans written in Spanish, and deletes nothing if one of them cannot be read.
 - The words of a graphic that never rests fade before a drawn change too: what counts is when its last item was said, not
   the end of its movement.
 - Cutaway clips no longer repeat or skip a frame at some starts; the generated whoosh is the same in every render.

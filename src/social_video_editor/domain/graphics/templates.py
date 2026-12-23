@@ -825,6 +825,8 @@ class Diagram(Scene):
     drawn around the outside.
     """
 
+    unasked_footage = False         # what it tells is its whole board: footage goes there only when it is written on it
+
     default_dur = 5.0
 
     def layout(self) -> None:

@@ -18,7 +18,7 @@ from .canvas import Canvas, saved
 from .icons import ICONS, label_icon
 from .lands import between, seconds_of
 from .paths import Path, Point, circle, poly, rect, round_rect
-from .scene import Scene, Stage, element
+from .scene import BEAMS, Scene, Stage, element
 from .spec import number, seconds, split_list
 from .theme import ink, is_light
 
@@ -255,6 +255,14 @@ class Placed(Scene):
     def scenery(self, cv: Canvas, t: float) -> None:
         kit.draw_element("place", cv, self.st, *self.ground(), 0.0, color=self.color or None, kind=self.kind,
                          floor=1.0 if self.st.vertical and not self.spec.get("caption") else 0.0)
+
+    def horizon_line(self) -> float | None:
+        return self.ground()[1]
+
+    @property
+    def through(self) -> float:
+        """The beams go on over footage, faint."""
+        return BEAMS if self.kind == "rays" else 0.0
 
     def on_stage(self) -> bool:
         return True                                          # with the lights and particles of the theme

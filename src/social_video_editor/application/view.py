@@ -4,10 +4,12 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+from ..domain.graphics.backing import asked
 from ..domain.models import Project, UserError
 from ..domain.pieces import Group
 from ..domain.timebase import mmss
 from ..domain.timeline import absolute_texts
+from . import backdrops
 from .cutaways import arrange, place_cutaways, project_files
 from .graphic import LANDSCAPE, VERTICAL, asks_neighbours, plan_graphic, preview
 from .render import prepare_edit
@@ -54,7 +56,9 @@ def preview_shot(svc: Services, project: Project, cfg: dict, number: int, out: P
     neighbours gets the spec the render gives it, so the plan is put on the timeline first."""
     plan, name = load_plan(svc, project), f"shot{number}"
     spec = project_files(svc, project.dir, plan_graphic(plan, number))
-    if not asks_neighbours(spec):
+    ask = asked(spec)
+    chosen = ask.project if ask is not None else backdrops.setting(cfg) is not None and "backdrop" not in spec      # what is behind it
+    if not asks_neighbours(spec) and not chosen:
         return preview(svc, cfg, spec, out, name=name)
     cfg = copy.deepcopy(cfg)
     plan, infos, analyses, _, tl = prepare_edit(svc, project, copy.deepcopy(plan), cfg)

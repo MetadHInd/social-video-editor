@@ -19,7 +19,7 @@ from .canvas import Canvas, saved
 from .colors import mix, to_oklab
 from .icons import draw_icon
 from .paths import Path, Point, circle, oval, poly, rect, round_rect
-from .scene import TEMPLATES, Scene, Stage, element
+from .scene import BEAMS, TEMPLATES, Scene, Stage, element
 from .space import _hull
 from .theme import ink, is_light
 
@@ -431,6 +431,14 @@ class Placed(Scene):
     def scenery(self, cv: Canvas, t: float) -> None:
         x = self.st.center[0] if self.lamp_x is None else self.lamp_x
         kit.draw_element("studio", cv, self.st, x, self.horizon, 0.0, color=self.color or None, kind=self.kind, shelf=self.shelf)
+
+    def horizon_line(self) -> float | None:
+        return self.horizon if self.horizon > 0 and self.kind != "table" else None
+
+    @property
+    def through(self) -> float:
+        """The beams go on over footage, faint."""
+        return BEAMS if self.kind == "rays" else 0.0
 
     def on_stage(self) -> bool:
         return True                                                 # with the lights and particles of the theme

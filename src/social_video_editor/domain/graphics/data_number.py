@@ -201,6 +201,9 @@ class Number(FlatNumber):
     def on_stage(self) -> bool:
         return True
 
+    def horizon_line(self) -> float:
+        return self.floor - solids.lift(self.st, max(1.6 * self.depth, self.st.px(130))).y
+
     def scenery(self, cv: Canvas, t: float) -> None:
         st = self.st
         deep = max(1.6 * self.depth, st.px(130))

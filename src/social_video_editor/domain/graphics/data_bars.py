@@ -231,9 +231,15 @@ class Bars(FlatBars):
     def on_stage(self) -> bool:
         return True
 
+    def horizon_line(self) -> float:
+        return self.floor - solids.lift(self.st, self._deep()).y
+
+    def _deep(self) -> float:
+        return 1.8 * self.depth if self.stand else self.st.px(110)
+
     def scenery(self, cv: Canvas, t: float) -> None:
         st = self.st
-        deep = 1.8 * self.depth if self.stand else st.px(110)
+        deep = self._deep()
         d = solids.lift(st, deep)
         x = self.xs[self.hi] if self.stand else self.span[0]
         solids.room(cv, st, self.floor - d.y, self.focus(), self.color, floor=False)

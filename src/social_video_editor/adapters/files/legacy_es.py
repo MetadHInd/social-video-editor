@@ -112,9 +112,12 @@ GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "dat
                 "hasta": "to", "paso": "step",
                 "segundo": "at", "fuente": "source",
                 "aspecto": "look",
-                "centro": "hub", "icono_centro": "hub_icon"})
+                "centro": "hub", "icono_centro": "hub_icon",
+                "fondo": "backdrop", "consulta_fondo": "backdrop_query"})
 # values of graphic keys
 CAMERA_MOVES = AsSaid({**{es: en for en, es in SPANISH.items()}, "ninguno": "none"})
+BACKDROPS = AsSaid({"tomas": "footage", "metraje": "footage", "ninguno": "none", "ninguna": "none"})      # any other text is a file
+BACKDROP = Ctx(keys=AsSaid({"archivo": "footage", "consulta": "broll", "desde": "start", "enfoque_x": "focus_x", "enfoque_y": "focus_y"}))
 DIAGRAM_LAYOUTS = {"cadena": "chain", "flujo": "flow"}
 CODE_RESULTS = {"bien": "ok", "mal": "error", "fallo": "error", "ninguno": "none"}
 SCREEN_FRAMES = {"navegador": "browser", "celular": "phone", "ventana": "window", "ninguno": "none"}
@@ -303,7 +306,8 @@ CONFIG = Ctx(
                             "parecido_toma": "clip_match", "caras": "faces", "guardar_intentos": "keep_attempts"}),
         "vision": VISION,
         "photo": PHOTO,
-        "graphics": Ctx(keys={"paquete": "pack", "tema": "theme"}),      # the theme's own keys are English only
+        "graphics": Ctx(keys={"paquete": "pack", "tema": "theme", "fondo": "backdrop"}, values={"backdrop": BACKDROPS},
+                        children={"backdrop": BACKDROP}),      # the theme's own keys are English only
         "broll": Ctx(keys={"fuentes": "sources", "candidatos": "candidates", "limite_busqueda": "search_limit",
                            "segundos_max": "max_seconds", "proporcion_max": "max_share", "credito": "credit",
                            "segundos_credito": "credit_seconds", "alto_min": "min_height", "megas_max": "max_megabytes",
@@ -335,8 +339,9 @@ SHOT = Ctx(
           "transicion_en": "transition_at", **GRAPHIC_KEYS}),
     # unchanged: dur, zoom, subdivision, color (its keys use the color table)
     values={"role": ROLES, "transition": TRANSITIONS, "type": SHOT_TYPES, "template": GRAPHIC_TEMPLATES,
-            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
-    children={"effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
+            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS,
+            "backdrop": BACKDROPS},
+    children={"backdrop": BACKDROP, "effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
     removed=frozenset({"_apariciones"}),
 )
 TEXT = Ctx(
@@ -356,7 +361,8 @@ CUTAWAY = Ctx(
     values={"transition": TRANSITIONS, "transition_out": TRANSITIONS, "type": {**SHOT_TYPES, **CUE_KINDS},
             "template": AsSaid({**GRAPHIC_TEMPLATES, **CUE_KINDS}), "framing": FRAMING_MODES,
             "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS,
-            "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS},
+            "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS, "backdrop": BACKDROPS},
+    children={"backdrop": BACKDROP},
 )
 PLAN = Ctx(keys={"nota": "note", "tomas": "shots", "textos": "texts", "candidatos_extra": "extra_candidates",
                  "guion": "script", "frases": "sentences", "tomas_encima": "cutaways"},

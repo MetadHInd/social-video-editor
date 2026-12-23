@@ -79,7 +79,8 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   diagrams (chains, branches and loops) with 48 illustrations (phone, router, cell tower, server,
   chip…), written as a few key/value pairs and drawn locally: laid out for vertical or landscape,
   alive (scenery, blinking lights, a marker that travels), themeable per channel with packs — a pack
-  can also draw its own characters and places. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
+  can also draw its own characters and places. Real footage can go behind them (`backdrop`), toned with the theme and
+  with the contrast of every word measured. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - **The engine chooses the graphics** — in the `explainer` recipe a director reads each sentence and
   decides what to show without any cue: figures said aloud become bars (also across two sentences, and
   when the numbers are said in words), dated figures a line chart, two named things a versus, a command

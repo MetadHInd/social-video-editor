@@ -541,10 +541,10 @@ def credit_label(rec: dict) -> str:
 CREDIT_AUTHOR_CHARS = 48                # an author's name in credits.txt (the full name stays in the record)
 # credits.txt goes into the video's description: it is written in the project's language
 CREDIT_WORDS = {
-    "es": {"official": "canal oficial", "unknown": "autor desconocido", "no_license": "licencia desconocida",
+    "es": {"official": "canal oficial", "unknown": "autor desconocido", "no_license": "licencia desconocida", "under": "detrás de los gráficos",
            "licenses": {"pexels license": "Licencia de Pexels", "pixabay content license": "Licencia de contenido de Pixabay",
                         "public domain": "Dominio público"}},
-    "en": {"official": "official channel", "unknown": "unknown author", "no_license": "unknown license",
+    "en": {"official": "official channel", "unknown": "unknown author", "no_license": "unknown license", "under": "under the graphics",
            "licenses": {}},
 }
 
@@ -564,21 +564,33 @@ def credit_line(rec: dict, language: str = "es") -> str:
     return f"Video: {author}{f' / {library}' if library else ''}, {lic}{page}"
 
 
-def credits_text(records: list[dict], language: str = "es") -> str:
-    """credits.txt: one line per clip used, no clip twice, in the project's language (`language`)."""
+def credits_text(records: list[dict], language: str = "es", behind: list[dict] | tuple = ()) -> str:
+    """credits.txt: one line per clip used, no clip twice, in the project's language (`language`). behind: [{"file", "start",
+    "end"}] — the clips seen under a graphic, whose line says when."""
+    when: dict[str, list[str]] = {}
+    for b in behind:
+        when.setdefault(str(b.get("file")), []).append(f"{_clock(b['start'])}–{_clock(b['end'])}")
+    under = CREDIT_WORDS.get(language, CREDIT_WORDS["es"])["under"]
     lines, seen = [], set()
     for r in records:
         line = credit_line(r, language)
+        if r.get("file") in when:
+            line += f" ({under} {', '.join(when[r['file']])})"
         if line not in seen:
             seen.add(line)
             lines.append(line)
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+def _clock(seconds: float) -> str:
+    whole = int(round(float(seconds)))
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
 def issues(used: list[dict], total: float, s: dict) -> list[tuple[str, str]]:
     """Findings about the third-party footage of a rendered video → [(code, message)].
 
-    used: [{"file", "kind" (stock | official | None), "start", "end", "recorded": bool}] — the b-roll
+    used: [{"file", "kind" (stock | official | None), "start", "end", "recorded": bool, "behind": under a graphic}] — the b-roll
     cutaways as they were shown. Codes: third_party_too_long, third_party_share, footage_without_record."""
     out = []
     by_kind: dict[str, float] = {}
@@ -590,7 +602,7 @@ def issues(used: list[dict], total: float, s: dict) -> list[tuple[str, str]]:
             out.append(("footage_without_record",
                         f"footage without a record: {u.get('file')} ({u['start']:.1f}–{u['end']:.1f} s) is not in "
                         f"{FOLDER}/{RECORD} or the file changed since (where does it come from?)"))
-        if length > limit(kind, s) + 0.05:
+        if length > limit(kind, s) + 0.05 and not (u.get("behind") and kind == STOCK):      # (under a graphic it is not the subject)
             out.append(("third_party_too_long",
                         f"third-party footage too long: {u.get('file')} ({kind}) stays {length:.1f} s "
                         f"({u['start']:.1f}–{u['end']:.1f} s), limit {limit(kind, s):g} s (broll.max_seconds)"))
@@ -602,7 +614,15 @@ def issues(used: list[dict], total: float, s: dict) -> list[tuple[str, str]]:
     return out
 
 
+TURNED_DOWN = "turned_down"             # in a clip's record: somebody said no to it, for whatever cue; never chosen without asking
 REFUSED_KEY = "_rejected"                # a cue's clips turned down for it: named by the plan, but not shown
+
+
+def free_to_choose(rec: dict | None) -> bool:
+    """Whether the engine may show a clip nobody asked for by its name: stock, with its license on record, that was not turned
+    down. A brand's own video is a quote: only where somebody writes it."""
+    return (rec is not None and bool(str(rec.get("license") or "").strip()) and rec.get("kind", STOCK) != OFFICIAL
+            and not rec.get(TURNED_DOWN))
 
 
 def has_file(rec: dict) -> bool:

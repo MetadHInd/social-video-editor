@@ -487,6 +487,7 @@ class Headline(Placed, templates.Headline):
     """
 
     kind = "table"
+    own_picture = True                  # the page on its table fills the frame
 
     def layout(self) -> None:
         st, sp, px = self.st, self.spec, self.st.px

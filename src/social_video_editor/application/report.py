@@ -21,6 +21,7 @@ from ..domain import compose as dc
 from ..domain import products as dp
 from ..domain import shorts as dshorts
 from ..domain import pip as pip_window
+from ..domain.cutaways import is_overlay
 from ..domain.cutaways import resolve as resolve_cutaways
 from ..domain.footage import megabytes
 from ..domain.models import Project, UserError
@@ -28,8 +29,10 @@ from ..domain.photos import is_image_name
 from ..domain.pieces import Group, Sequence
 from ..domain.timebase import mmss
 from ..domain.timeline import compute_timeline
+from . import backdrops
 from .analyze import expand_sources, resolve_source_id
 from .broll_unused import unused_footage
+from .cutaways import footage_rule
 from .services import Services
 from .voice import voice_report
 
@@ -108,6 +111,9 @@ def todo(r: dict) -> list[dict]:
         b = (p.get("cutaways") or {}).get("broll")
         if b and b["without_clip"]:
             add(f"{b['without_clip']} b-roll cues without a clip", "sve broll <project> (or sve make <project>)")
+        b = p.get("backdrops")
+        if b and b["without_clip"]:
+            add(f"{b['without_clip']} graphics without the clip of their backdrop", "sve broll <project>")
     missing = [s for s in r["sources"] if not s.get("folder") and not s.get("photo") and s.get("duration") is None]
     if missing:
         add(f"{len(missing)} sources not analyzed yet", "sve analyze <project>")
@@ -239,6 +245,9 @@ def _plan(svc: Services, project: Project) -> dict | None:
                                            "sentences": list(c.sentences) if c.sentences else None} for c in placed]}
     except (UserError, KeyError, TypeError, ValueError) as exc:     # an incomplete plan still gets a report
         out["timeline_error"] = str(exc) or type(exc).__name__
+    behind = _backdrops(svc, project, plan, out)
+    if behind:
+        out["backdrops"] = behind
     if plan.get("sentences"):
         out["script"] = _script(plan)
     if dshorts.shorts_of(plan):
@@ -249,6 +258,34 @@ def _plan(svc: Services, project: Project) -> dict | None:
         out["skipped_photos"] = [{"file": Path(str(x.get("source"))).name, "reason": x.get("reason"),
                                   "why": x.get("why")} for x in skipped]
     return out
+
+
+def _backdrops(svc: Services, project: Project, plan: dict, out: dict) -> dict | None:
+    """The real footage under the graphics: what each one asks for, when it is seen, and which still have no clip."""
+    try:
+        whole = backdrops.setting(project.cfg)
+    except UserError as e:
+        return {"asked": [], "without_clip": 0, "whole": None, "error": str(e)}
+    when = {("shot", c["n"]): (c["at"], c["at"] + c["dur"]) for c in out.get("timeline") or []}
+    when |= {("cutaway", c["n"]): (c["start"], c["end"]) for c in (out.get("cutaways") or {}).get("placed") or []}
+    size = project.cfg["output"]
+    takes = footage_rule(svc, project.cfg, int(size["width"]), int(size["height"]), base=project.dir)
+    entries = {(where, i): entry for where, i, entry in backdrops.graphics_of(plan)}
+    asked, without = [], []
+    for a in backdrops.asked_in(plan):
+        if not takes(entries[a["where"], a["n"]]):
+            without.append(a["template"])
+            continue
+        start, end = when.get((a["where"], a["n"]), (None, None))
+        asked.append({**a, "start": start, "end": end})
+    if whole is not None:                       # (what is drawn over the video never has anything behind it: not worth a word)
+        without += [str(e.get("template")) for e in entries.values()
+                    if backdrops.says_nothing(e) and not is_overlay(e) and not takes(e, unasked=True)]
+    if not asked and not without and whole is None:
+        return None
+    return {"asked": asked, "without_clip": sum(1 for a in asked if a["query"] and not a["file"]),
+            "without_place": dict(Counter(without)),
+            "whole": whole if whole is None or isinstance(whole, str) else "footage"}
 
 
 def _broll(plan: dict) -> dict | None:
@@ -545,6 +582,27 @@ def _cutaway_lines(cu: dict | None, limit: int = MAX_SHOT_LINES) -> list[str]:
     return out
 
 
+def _backdrop_lines(b: dict | None, limit: int = MAX_SHOT_LINES) -> list[str]:
+    if not b:
+        return []
+    if b.get("error"):
+        return [f"BACKDROPS ⚠ {b['error']}"]
+    out = [f"BACKDROPS real footage under {len(b['asked'])} graphics"
+           + (f" · and under every other one (graphics.backdrop: {b['whole']})" if b.get("whole") else "")
+           + (f" · ⚠ {b['without_clip']} to fetch (sve broll <project>)" if b["without_clip"] else "")]
+    tokens = []
+    for a in b["asked"]:
+        time = f" {a['start']:.1f}–{a['end']:.1f} s" if a.get("start") is not None else ""
+        tokens.append(f"{a['template']}{time}: " + (Path(a["file"]).name if a["file"] else f"⚠ “{a['query']}”" if a["query"] else "any of the project"))
+    out += _pack(tokens, max_lines=limit)
+    if b.get("without_place"):
+        n = sum(b["without_place"].values())
+        out.append(_message(f"  {n} graphic{'s do' if n > 1 else ' does'} not take it: "
+                            + ", ".join(f"{name} ×{k}" if k > 1 else name for name, k in b["without_place"].items())
+                            + " (they keep their own picture)"))
+    return out
+
+
 def _tell_voice(v: dict | None, out: list[str], full: bool) -> list[str]:
     """Adds to the lines of the cutaways how many graphics show each thing when it is said: at the end of one that has room
     (the b-roll one, else the first), so the report is no longer; --full names the others on a line of their own.
@@ -648,6 +706,7 @@ def report_lines(r: dict, full: bool = False) -> list[str]:
             out.append(f"  first text: {_message(p['first_text'])}")
         out += _script_lines(p.get("script"), sentences)
         out += _cutaway_lines(p.get("cutaways"), limit)
+        out += _backdrop_lines(p.get("backdrops"), limit)
         out += _shorts_lines(p.get("shorts"), full)
 
     m = r["music"]

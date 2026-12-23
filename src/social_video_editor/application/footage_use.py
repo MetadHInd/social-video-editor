@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ..domain import footage
 from ..domain.models import Project
+from .backdrops import uses_folder
 from .services import Services
 
 
@@ -51,9 +52,12 @@ def named_by(svc: Services, project: Project, plans: list[dict], skip: tuple[str
     texts = footage.strings_in(plans, skip) + footage.strings_in(
         [project.sources, project.settings, project.cfg, svc.projects.project_data(project)])
     values = [v for script in scripts for v in footage.values_in(script)]
+    # footage behind the graphics, whichever it turns out to be
+    cues = [svc.projects.translate_cue({"backdrop": v}) for v in values]                 # (a script that is not planned yet)
+    behind = [project.dir / footage.FOLDER] if uses_folder(project.cfg, [*plans, {"cutaways": cues}]) else []
     linked = [p for s in project.sources for p in svc.projects.links_in(Path(str(s["path"])))]
     return Named([*texts, *scripts, svc.projects.read_text(project.file) or "" if project.file else ""],
-                 [*svc.projects.named_paths(project, [*texts, *values]), *linked])
+                 [*svc.projects.named_paths(project, [*texts, *values]), *linked, *behind])
 
 
 def versions_naming(svc: Services, project: Project) -> dict[str, Named]:
@@ -75,12 +79,12 @@ def in_use(svc: Services, project: Project, file: str, named: Named) -> bool:
 
 def read_plans(svc: Services, project: Project) -> list[dict]:
     """plan.json, plan_previous.json and any other plan*.json kept next to them; Unreadable when one of them is
-    not a plan (broken JSON, or JSON that is not an object)."""
+    not a plan (broken JSON, or JSON that is not one). Their keys may be in Spanish."""
     plans = []
     for name in sorted(n for n in svc.projects.names_in(project.dir)
                        if n.lower().startswith("plan") and n.lower().endswith(".json")):
-        data = svc.projects.read_json(project.dir / name)
-        if not isinstance(data, dict):
+        data = svc.projects.read_plan(project.dir / name)
+        if data is None:
             raise Unreadable(name)
         plans.append(data)
     return plans

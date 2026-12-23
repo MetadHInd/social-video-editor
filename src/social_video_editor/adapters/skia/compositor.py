@@ -19,6 +19,7 @@ from ...domain.graphics.camera import FOREGROUND, IDENTITY, SCENERY, SUBJECT, Af
 from ...domain.graphics.motion import LAPS, LOOP_TICKS, ON_TWOS_FPS
 from ...domain.graphics.scene import Scene
 from ...domain.graphics.theme import is_light
+from .backing import Backing, Looks
 
 LIGHT_FPS = 15            # the breathing of the lights changes this often: in steps too small to see, and cheap
 STILL = 0.1               # pixels: a place that drifts less than this between two frames is the same picture
@@ -104,8 +105,10 @@ def continue_past(pixels: np.ndarray, margin: int, edges: tuple[str, ...], near:
 class Compositor:
     """The frames of one layered scene (Scene.layered)."""
 
-    def __init__(self, skia, scene: Scene, canvas, cap_mb: float = CACHE_MB):
-        """canvas(margin=0, pixels=None): makes a SkiaCanvas for the scene's stage."""
+    def __init__(self, skia, scene: Scene, canvas, cap_mb: float = CACHE_MB, looks: Looks | None = None,
+                 seconds: float = 0.0):
+        """canvas(margin=0, pixels=None): makes a SkiaCanvas for the scene's stage. looks: what the renderer already knows of
+        the footage it put behind other scenes; seconds: how long it is seen, when that is more than its own time."""
         import cv2
 
         self.cv2, self.sk, self.scene, self.st = cv2, skia, scene, scene.st
@@ -143,11 +146,26 @@ class Compositor:
         self._behind: tuple | None = None                     # (lit place, camera, entrance light, the picture of the three)
         self._base = self._draw_place(lambda cv: scene.scenery(cv, 0.0), self._pad) if self._still else None if self._own_place else self._draw_place(
             lambda cv: kit.scenery(cv, self.st, 0.0, self.seed, part="base"))
+        self._footage = Backing(cv2, scene, looks or Looks(), self._pad, self._base if self._base is not None else self._draw_place(
+            lambda cv: scene.scenery(cv, 0.0)), self._lights, self._entrance, self._sign,
+            max(scene.dur, seconds)) if scene.footage is not None else None
         self._has_front = type(scene).foreground is not Scene.foreground
         self._caption = self._cut(self._draw(lambda cv: scene.caption(cv, scene.settle)))
         fixed = [self._sheet.pixels, self._frame, self._rooms, self._base, self._caption.pixels, *(p for _, p, _ in self._lights),
                  self._entrance and self._entrance[0]]
         self.cache.used += sum(p.nbytes for p in fixed if p is not None)     # these count too
+        if self._footage is not None:
+            self.cache.used += self._footage.nbytes
+
+    @property
+    def readings(self) -> list:
+        """How each word is read over the footage behind the graphic (backing.Reading); empty without footage."""
+        return self._footage.readings if self._footage is not None else []
+
+    def close(self) -> None:
+        """Stops reading the footage; a frame drawn later starts again."""
+        if self._footage is not None:
+            self._footage.close()
 
     # ── drawing layers ───────────────────────────────────────────────────────
     def _draw(self, fn, varied: bool = True) -> np.ndarray:
@@ -290,10 +308,27 @@ class Compositor:
             self._blend(self._state(FOREGROUND, state, scene.foreground, cut), m, level)
 
     # ── putting them together ────────────────────────────────────────────────
-    def _lit_place(self, t: float) -> np.ndarray:
-        place = self._base
+    def _place(self, t: float) -> np.ndarray:
         if self._own_place and not self._still:
-            place = self._state(SCENERY, self._once_a_loop(*self.scene.frame_state(t), self._loops), self.scene.scenery, self._draw_place)
+            return self._state(SCENERY, self._once_a_loop(*self.scene.frame_state(t), self._loops), self.scene.scenery, self._draw_place)
+        return self._base
+
+    def _over_footage(self, t: float) -> np.ndarray:
+        """The footage in the wall of the place, both seen by the same camera."""
+        cv2, foot, m = self.cv2, self._footage, self.camera.matrix(SUBJECT if self._pad else SCENERY, t)
+        part = foot.fixed_part(self._place(t))
+        level = atmosphere.entrance_level(t, self.alive, self._shines) if self._entrance else 0.0
+        if self._behind is None or self._behind[0] is not part or _apart(m, self._behind[1], self.W, self.H) >= STILL:
+            self._behind = (part, m, 0.0, self._place_picture(part, m, 0.0))
+        out = foot.moving_part(t, m)
+        cv2.add(out, self._behind[3], dst=out)
+        if level > 0.002:
+            pixels, spot = self._entrance
+            cv2.addWeighted(out[spot], 1.0, pixels, self._sign * level, 0.0, dst=out[spot])
+        return out
+
+    def _lit_place(self, t: float) -> np.ndarray:
+        place = self._place(t)
         if not self._lights:
             return place
         step = math.floor(t * LIGHT_FPS + 1e-6)
@@ -306,6 +341,8 @@ class Compositor:
 
     def _backdrop(self, t: float) -> np.ndarray:
         """The place under its lights, seen by the camera. While it drifts less than STILL pixels, the last one."""
+        if self._footage is not None:
+            return self._over_footage(t)
         place, m = self._lit_place(t), self.camera.matrix(SUBJECT if self._pad else SCENERY, t)
         level = atmosphere.entrance_level(t, self.alive, self._shines) if self._entrance else 0.0
         if self._behind is not None and self._behind[0] is place and abs(self._behind[2] - level) < 0.004 and _apart(
@@ -371,7 +408,7 @@ class Compositor:
         """The frame at `t` as RGB (H×W×3)."""
         cv2, st, scene = self.cv2, self.st, self.scene
         cv2.cvtColor(self._backdrop(t), cv2.COLOR_RGB2RGBA, dst=self._frame)
-        if not self._own_place:
+        if not self._own_place and self._footage is None:         # (its pulses run along traces the footage hides)
             self._live(SCENERY, t, lambda cv: kit.scenery(cv, st, t, self.seed, part="life"))
         if self.far:
             self._live(SCENERY, t, lambda cv: atmosphere.draw_particles(cv, st, self.far, t), atmosphere.FAR_DEPTH)

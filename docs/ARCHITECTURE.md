@@ -144,6 +144,12 @@ spec (cue / plan shot)  ──make_scene──▶  Scene (a template, laid out o
   most) and moves and blends them for every frame. `Scene.layered()` says whether that is needed; overlays and
   themes with everything off are drawn flat by `Scene.paint()`. `scene.vary_cameras` writes the move of each graphic of
   a video in its spec (no two in a row alike), so it is part of the key of its cached clip.
+- Footage under a graphic: `backing.py` (pure) reads `backdrop`, says how a clip fills the time (`timing`), its color matrix
+  (`matrix`), which words lie on the place (`words_on`) and how much of each point is footage, place or shade
+  (`Shares.settle` grows the shade until the words are read). `adapters/skia/backing.py` works the footage at a third of the size and
+  enlarges it onto a fixed full-size part. `application/backdrops.py` shares the project's clips out (`cutaways.graphic_specs`,
+  so the file is part of the spec and of the cached clip's key) and writes the credits; whether a graphic takes footage at all is one
+  rule for everybody (`cutaways.footage_rule` → `Scene.takes_footage`); `application/broll.py` resolves the queries.
 - Beats: `prepare_music` leaves the beats in video time in `cfg["music"]["_beat_grid"]`; `render` takes them out
   and gives each graphic its own (`domain/music.beats_within`). They are part of the key of its cached clip
   (`application/graphic.look_signature`).

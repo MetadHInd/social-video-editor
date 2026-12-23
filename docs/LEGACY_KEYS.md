@@ -606,6 +606,9 @@ Values of `config.texts.styles.<name>.animation`: same as `config.subtitles.anim
 |---|---|
 | `paquete` | `pack` |
 | `tema` | `theme` |
+| `fondo` | `backdrop` |
+
+`backdrop` here takes the same values as in a graphic (`tomas` = `footage`, `ninguno` = `none`).
 
 The keys inside `theme` (colors, fonts, strokes…) are English only: see [GRAPHICS.md](GRAPHICS.md). The values of
 `decor.style` are also read in Spanish: `solido` = `solid`, `plano` = `flat`.
@@ -929,6 +932,27 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `fuente` | `source` |
 | `hasta` | `to` |
 | `paso` | `step` |
+| `fondo` | `backdrop` |
+| `consulta_fondo` | `backdrop_query` |
+
+Values of `backdrop` (any other text is a file):
+
+| Spanish | English |
+|---|---|
+| `tomas` | `footage` |
+| `metraje` | `footage` |
+| `ninguno` | `none` |
+| `ninguna` | `none` |
+
+Keys of `backdrop` written as a group:
+
+| Spanish | English |
+|---|---|
+| `archivo` | `footage` |
+| `consulta` | `broll` |
+| `desde` | `start` |
+| `enfoque_x` | `focus_x` |
+| `enfoque_y` | `focus_y` |
 
 Values of `camera` (any full-frame graphic), with or without accents and capitals (`Órbita`):
 

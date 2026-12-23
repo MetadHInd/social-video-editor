@@ -173,6 +173,9 @@ class Versus(FlatVersus):
     def on_stage(self) -> bool:
         return True
 
+    def horizon_line(self) -> float:
+        return self.floor - solids.lift(self.st, 2.4 * self.depth).y
+
     def scenery(self, cv: Canvas, t: float) -> None:
         st = self.st
         d = solids.lift(st, 2.4 * self.depth)

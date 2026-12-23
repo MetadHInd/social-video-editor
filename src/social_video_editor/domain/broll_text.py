@@ -62,6 +62,9 @@ ES = {
     "license not accepted: unknown": "licencia no aceptada: desconocida",
     "license not accepted: {license}": "licencia no aceptada: {license}",
     "too small ({size})": "muy pequeña ({size})",
+    "{cue}: not looked for": "{cue}: no se busca",
+    "the graphic {template} has no place that footage can take: it would not be seen":
+        "el gráfico {template} no tiene un lugar que la toma pueda ocupar: no se vería",
     # ── why a source could not answer (adapters/footage)
     "{key} is not set (free key: {url})": "falta {key} (clave gratis: {url})",
     "the API key was not accepted": "no se aceptó la clave de la API",

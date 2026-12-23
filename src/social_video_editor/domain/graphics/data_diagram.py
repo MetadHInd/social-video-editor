@@ -99,6 +99,7 @@ class Diagram(FlatDiagram):
     scales = (1.0,)
     flat = FlatDiagram
     still_place = True
+    through = 0.42                      # the ground its town stands on
 
     # ── reading ──────────────────────────────────────────────────────────────
     def layout(self) -> None:

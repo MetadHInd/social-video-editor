@@ -295,14 +295,21 @@ class LineChart(FlatLineChart):
     def on_stage(self) -> bool:
         return True
 
+    def horizon_line(self) -> float:
+        return self.floor - solids.lift(self.st, 1.5 * self.depth).y
+
     def scenery(self, cv: Canvas, t: float) -> None:
-        st, z = self.st, self.st.px
-        p = solids.palette(st)
-        px, py, pw, ph = self.plot
+        st = self.st
         d = solids.lift(st, 1.5 * self.depth)
         solids.room(cv, st, self.floor - d.y, self.pts[0][self.hi], self.inks[0], floor=False)
-        back = solids.lift(st, self.depth)
         solids.step(cv, st, self.floor, 1.5 * self.depth, self.pts[0][self.hi][0], self.inks[0])
+        if self.footage is None:                                       # (over footage they go with the subject: they are read)
+            self._scale_lines(cv)
+
+    def _scale_lines(self, cv: Canvas) -> None:
+        st, z = self.st, self.st.px
+        p, back = solids.palette(st), solids.lift(st, self.depth)
+        px, _, pw, _ = self.plot
         for v in self.ticks:                                           # the scale, on the plane of the front of the ground
             y = self._y(v)
             zero = abs(v) < 1e-9
@@ -436,6 +443,8 @@ class LineChart(FlatLineChart):
 
     def draw(self, cv: Canvas, t: float) -> None:
         st = self.st
+        if self.footage is not None:
+            self._scale_lines(cv)
         self._ground(cv, t)
         self._axis(cv, t)
         if len(self.series) > 1:

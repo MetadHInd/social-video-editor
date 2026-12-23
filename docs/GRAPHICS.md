@@ -342,6 +342,57 @@ whatever the theme says, and it grows over several frames, to its brightest when
 line lands, the ring of a screenshot closes). Then it stays on low (about 40 %) behind the subject, so it stands out
 from the stage. On a light stage (paper) the lights tint it with their color instead of adding to it.
 
+## Real footage behind a graphic
+
+A graphic can stand in front of a video or a photo instead of its drawn place:
+
+```
+[bars data="Before:15, Now:40" backdrop="footage/street.mp4"]          a file (relative to the project folder)
+[bars data="Before:15, Now:40" backdrop_query="city street at night"]  sve broll finds it, with its license on record
+```
+
+| `backdrop` | What goes behind |
+|---|---|
+| `"file.mp4"`, `"photo.jpg"` | That video or photo |
+| `{footage: file, start: 2, focus_x: 0.3, focus_y: 0.5}` | The same, from second 2, keeping that part of it (0–1) in the crop. Without `focus_*` the crop keeps the side with the detail |
+| `{broll: "query"}` = `backdrop_query="query"` | What `sve broll` finds for those words; it then writes the file here |
+| `footage` | One of the project's: the clips of `footage/` whose license is on record (never a brand's own video, nor one that was turned down) or, without any, its own photos and the recordings known to have nobody talking, by face and by voice |
+| `none` | The drawn place, also when the project asks for footage everywhere |
+
+`graphics.backdrop: footage` (settings) puts footage under every graphic that says nothing; a clip whose name or query
+shares words with the graphic goes first, and none twice in a row while there is another. It can also be one file for all.
+`diagram` is left out: what it tells is its whole board, so it takes footage only when it is written on that graphic.
+In Spanish: `fondo`, `consulta_fondo`, `tomas`, `ninguno`.
+
+**The render never searches.** A query without its clip keeps the drawn place, and the log, `sve report` and its to-do
+list say to run `sve broll <project>`. A file that is not there or cannot be read, or a wrong key, is an error that names the
+shot, told before anything is drawn.
+
+**Only the place changes.** The objects, the floor they stand on, their shadows and the lights of the stage stay (5 % of
+the footage shows on the floor), and the beams of light of a `title` go on over it, faint. The picture is cut to fill the frame,
+toned with the theme but keeping its own colors (skin stays skin; `tint` 1 = only the theme's), a little out of focus, darker at the edges and where it meets the floor, and grows slowly. One tone serves the whole clip, so
+its light never pumps. `diagram` has no wall: the footage goes over the ground of its town, which still shows through.
+
+**Words are measured.** A moment of the clip every 0.27 s is compared with the plain place under every word that lies
+directly on it, and the shade behind each word, the same for the whole graphic, grows until its contrast is at least that of the plain place (counted up to 7:1) and never under
+4.5:1 (3:1 for letters over 96 px); 94 % is the most it gets. On the floor, whose picture is the scene's own, it is as good as without footage. A
+color of the theme that does not reach 4.5:1 on its own stage does not get there with footage either. While the light a
+graphic comes in with passes, a figure that is still counting may be under 4.5:1 for a moment, as over the plain place.
+
+**Time.** The clip plays at its own speed whatever its frame rate. One that is too short starts earlier, then plays
+slower (down to half speed, with its frames blended), then goes round with each pass dissolving into the next.
+
+**Who ignores it.** Graphics drawn over the video (`callouts`, `bullets`, `lower_third`, `pip_frame`) have no place, and
+the solid `headline` draws its whole frame: they say so when it was written on them. So does a pack's template that draws a
+place of its own, or sets `own_picture = True`. A theme with `backdrop: {footage: false}` turns it off. Nothing is looked for,
+downloaded or credited for a graphic that ignores it, and `sve report` says how many do.
+
+**Credits.** A clip of `footage/` seen under a graphic is in `vN/credits.txt` with its time, in `summary.json`
+(`backdrops`) and in `footage/credits.json` (`behind`); `sve report` lists them. It gets no caption on screen.
+
+**Cost.** Rendering takes 1.2 to 1.6 times the same graphic over its place with a 720p or 1080p clip (reading it is part of
+it: a 4K one costs more).
+
 ## Theme
 
 The look is data (`domain/graphics/theme.py:DEFAULT_THEME`). The default is a flat dark stage. A theme
@@ -364,6 +415,7 @@ Override any part from a pack or a project (`graphics.theme` in the settings):
 | `grid`, `grain` | `cell` / `width`; `strength` / `fps` |
 | `motion` | `on_twos`, `boil`, `print_in`, `ambient`; `camera` (a move, a list to vary between, or `{vertical: …, landscape: …}`), `camera_amount`, `parallax` (`[scenery, subject, foreground]`), `pulse`, `trail` (what the marker leaves behind when it moves fast: `copies`, `blur`, `none`) |
 | `decor` | `style`: `solid` (default; also `solido`) or `flat` (also `plano`), see below; `traces`, `chips`, `bits`, `sparkles` (how many), `glow`; `lights` (0–4 color lights that breathe), `particles` (0–60), `entrance_light` (opacity, 0–0.35) |
+| `backdrop` | Real footage under a graphic: `footage` (`false` = never), `tint` (0 its own colors – 1 only the theme's), `strength` (how much of it is seen), `blur` (px), `zoom` (how much it grows on screen), `vignette`, `floor` (how much of it shows on the floor) |
 | `poster`, `box`, `sticker` | `extrude` / `outline` / `tilt`; `tilts` / `radius`; `border` |
 | `scale` | `max`, `max_vertical`, `fill`: how large a graphic may grow |
 | `safe` | `vertical` / `landscape`: the safe zone as fractions `[x0, y0, x1, y1]` |

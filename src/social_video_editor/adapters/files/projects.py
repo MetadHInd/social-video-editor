@@ -216,6 +216,15 @@ class YamlProjectRepository:
         except (OSError, ValueError):
             return None
 
+    def read_plan(self, path: Path) -> dict | None:
+        """A plan file by the names of today (its keys may be in Spanish); None when it cannot be read as a plan."""
+        data = self.read_json(path)
+        if not isinstance(data, dict):
+            return None
+        data = legacy_es.plan(data)
+        lists = [data.get(k) for k in ("shots", "cutaways")]
+        return data if all(x is None or isinstance(x, list) for x in lists) else None
+
     def load_summary(self, folder: Path) -> dict | None:
         """summary.json of a version folder (legacy resumen.json is translated)."""
         for name in ("summary.json", legacy_es.FILES["summary.json"]):

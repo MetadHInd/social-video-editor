@@ -17,6 +17,7 @@ from ..domain import pip as pip_window
 from ..domain.backdrop import has_picture
 from ..domain.cutaways import DEFAULT_ENTRANCE, PHOTO_ENTRANCE, TOGETHER, Cutaway, kind_of, resolve, soften, spec_of
 from ..domain.explainer import FACE_MIN_RATIO, script_settings
+from ..domain.graphics.backing import asked, without
 from ..domain.graphics.scene import Scene, vary_cameras
 from ..domain.models import PlanError, Project
 from ..domain.music import beats_within
@@ -24,7 +25,8 @@ from ..domain.photos import ALL_MOTIONS, auto_tone_setting, photo_crf, photo_set
 from ..domain.selection import has_voice
 from ..domain.timeline import Timeline
 from ..log import log
-from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, with_neighbours
+from .backdrops import CHOSEN, find_file, footage_records, named, refused_in, share, shown
+from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, takes_footage, with_neighbours
 from .services import Services
 from .transitions import Joiner, busy, last_words, sounds_of, words_of
 from .voice import follow_voice
@@ -45,6 +47,7 @@ class RenderedCutaways:
     details: list[dict] = field(default_factory=list)     # for summary.json
     warnings: list[str] = field(default_factory=list)
     credits: list[dict] = field(default_factory=list)     # footage/credits.json records of the clips shown
+    backdrops: list[dict] = field(default_factory=list)   # the footage behind the graphics (backdrops.shown)
     scenes: dict[int, Scene] = field(default_factory=dict)     # cutaway → the graphic it drew (the drawn transitions ask it)
 
 
@@ -65,13 +68,32 @@ def project_files(svc: Services, base: Path | None, spec: dict) -> dict:
         inside = Path(base) / path
         if svc.projects.exists(inside):
             out = {**out, key: str(inside)}
-    return out
+    return find_file(svc, base, out)
 
 
 def files_signature(svc: Services, spec: dict) -> dict:
     """What the files a graphic names look like now (size, date), so a replaced picture is drawn again."""
-    return {k: svc.probe.fingerprint(spec[k]) for k in FILE_KEYS
-            if spec.get(k) and not str(spec[k]).startswith("@") and svc.projects.exists(Path(str(spec[k])).expanduser())}
+    behind = asked(spec)
+    named = {**{k: spec.get(k) for k in FILE_KEYS}, "backdrop": behind.file if behind is not None else None}
+    return {k: svc.probe.fingerprint(name) for k, name in named.items()
+            if name and not str(name).startswith("@") and svc.projects.exists(Path(str(name)).expanduser())}
+
+
+def footage_rule(svc: Services, cfg: dict, W: int, H: int, theme: dict | None = None, base: Path | None = None) -> Callable[..., bool]:
+    """takes(plan graphic, unasked=False) → whether footage behind it would be seen (graphic.takes_footage). Each one is laid
+    out once."""
+    known: dict[str, bool] = {}
+    themes = [theme]
+
+    def takes(entry: dict, unasked: bool = False) -> bool:
+        spec = project_files(svc, base, without({k: v for k, v in entry.items() if not str(k).startswith("_")}))
+        key = json.dumps([spec, unasked], sort_keys=True, default=str)
+        if key not in known:
+            if themes[0] is None:
+                themes[0] = graphics_theme(svc, cfg)
+            known[key] = takes_footage(svc, cfg, spec, W, H, themes[0], unasked)
+        return known[key]
+    return takes
 
 
 def entrance_of(svc: Services, cfg: dict, W: int, H: int, theme: dict | None = None,
@@ -89,7 +111,7 @@ def entrance_of(svc: Services, cfg: dict, W: int, H: int, theme: dict | None = N
             return PHOTO_ENTRANCE
         if not ready:
             return DEFAULT_ENTRANCE
-        spec = project_files(svc, base, {k: v for k, v in spec_of(cutaway).items() if k not in ("dur", "duration")})
+        spec = project_files(svc, base, without({k: v for k, v in spec_of(cutaway).items() if k not in ("dur", "duration")}))
         real = (told or {}).get(id(cutaway)) or {}
         spec = with_neighbours(spec, tuple(real.get("around") or (None, None)), real.get("before"))
         key = json.dumps(spec, sort_keys=True, default=str)
@@ -115,7 +137,7 @@ def place_cutaways(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H
     placed = resolve(plan, tl, fps, entrance_of(svc, cfg, W, H, theme, base), pip)
     if infos is None or not any(c.kind == "graphic" and asks_neighbours(c.spec) for c in placed[0]):
         return placed
-    specs = graphic_specs(svc, cfg, tl, placed[0], W, H, infos, analyses, theme, base, bool(plan.get(TOGETHER)))[1]
+    specs = graphic_specs(svc, cfg, tl, placed[0], W, H, infos, analyses, theme, base, bool(plan.get(TOGETHER)), refused_in(plan))[1]
     told = {id(entries[i]): spec for i, spec in specs.items()}
     return resolve(plan, tl, fps, entrance_of(svc, cfg, W, H, theme, base, told), pip)
 
@@ -133,13 +155,21 @@ class Arranged:
 def arrange(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H: int, infos: list[dict] | None,
             analyses: list[dict] | None, base: Path | None = None) -> Arranged:
     placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=base, infos=infos, analyses=analyses)
-    specs = graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base, together=bool(plan.get(TOGETHER)))
-    return Arranged(placed, warnings, *follow_voice(cfg, plan, tl, placed, analyses, *specs))
+    specs = graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base, together=bool(plan.get(TOGETHER)), refused=refused_in(plan))
+    out = Arranged(placed, warnings, *follow_voice(cfg, plan, tl, placed, analyses, *specs))
+    for entries, drawn in ((plan.get("shots") or [], out.shots), (plan.get("cutaways") or [], out.specs)):
+        for i, spec in drawn.items():                    # (the plan a version is kept with says what was behind each graphic)
+            ask = asked(spec)
+            told = asked(entries[i]) if ask is not None and i < len(entries) else None
+            if ask is not None and ask.file and (told is None or not told.file):
+                entries[i][CHOSEN] = ask.file
+    return out
 
 
 def graphic_specs(svc: Services, cfg: dict, tl: Timeline, placed: list[Cutaway], W: int, H: int,
                   infos: list[dict] | None, analyses: list[dict] | None, theme: dict | None = None,
-                  base: Path | None = None, together: bool = False) -> tuple[dict[int, dict], dict[int, dict]]:
+                  base: Path | None = None, together: bool = False,
+                  refused: set[str] = frozenset()) -> tuple[dict[int, dict], dict[int, dict]]:
     """The spec each graphic is drawn with → ({shot index: spec}, {cutaway index: spec}): its files found, its
     length on screen, its camera (no two in a row alike in the same layer; together: in the whole video, shots and
     cutaways in the order they are seen) and, when its template asks, what
@@ -160,21 +190,41 @@ def graphic_specs(svc: Services, cfg: dict, tl: Timeline, placed: list[Cutaway],
         for i, spec in zip(mine, vary_cameras([row[i][3] for i in mine], theme, H > W)):
             row[i] = (*row[i][:3], spec, row[i][4])
     row += [(c.start, 2, c.index, {**c.spec, "dur": _frames(c, fps) / fps}, _beside(c)) for c in over]
+    row.sort(key=lambda r: r[:3])
+    takes = footage_rule(svc, cfg, W, H, theme, base)
+    for _, layer, index, spec, _ in row:
+        try:
+            asked(spec)
+        except PlanError as e:
+            raise PlanError(f"{named('cutaway' if layer else 'shot', index, spec)}: {e}") from None
+    behind = share(svc, cfg, [r[3] for r in row], base, infos, analyses, takes, refused)
+    row = [(*r[:3], spec, r[4]) for r, spec in zip(row, behind)]
     chained = any(asks_neighbours(r[3]) for r in row) and svc.graphics is not None and not svc.graphics.ready()
     out: tuple[dict[int, dict], dict[int, dict]] = ({}, {})
     left: dict = {}
-    for _start, layer, index, spec, (first, last) in sorted(row, key=lambda r: r[:3]):
+    for _start, layer, index, spec, (first, last) in row:
         spec = project_files(svc, base, spec)
+        _check_backdrop(svc, spec, takes, named("cutaway" if layer else "shot", index, spec))
         if asks_neighbours(spec):
             spec = with_neighbours(spec, (seen_at(first, tl, placed, infos, analyses),
                                           seen_at(last, tl, placed, infos, analyses)), left)
         out[min(layer, 1)][index] = spec
         if chained and layer < 2:
             try:
-                left = build_scene(svc, cfg, spec, W, H, theme).leaves() or left
+                left = build_scene(svc, cfg, without(spec), W, H, theme).leaves() or left
             except PlanError:                              # said when it is drawn, with the shot or cutaway it is
                 continue
     return out
+
+
+def _check_backdrop(svc: Services, spec: dict, takes: Callable[..., bool], name: str) -> None:
+    """PlanError when the file behind a graphic cannot be read: before anything is drawn, not in the middle of a render."""
+    ask = asked(spec)
+    if ask is None or not ask.file or svc.graphics is None or svc.graphics.ready() or not takes(spec):
+        return
+    why = svc.graphics.footage_problem(ask.file)
+    if why:
+        raise PlanError(f"{name}: backdrop: {why}")
 
 
 def _frames(c: Cutaway, fps: int) -> int:
@@ -240,7 +290,7 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
                     out.warnings.append(f"cutaway {c.index} ({c.label}): the clip is shorter than its {dur:.1f} s "
                                         "on screen; the presenter comes back before it ends")
                 if records is None:
-                    records = footage_records(svc, project)
+                    records = footage_records(svc, project.dir)
                 extra = _footage_detail(svc, project, records, str(c.spec["file"]), out)
         except PlanError as e:
             raise PlanError(f"Cutaway {c.index} ({c.kind} {c.label}): {e}") from None
@@ -331,6 +381,8 @@ def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict,
     """spec: what is drawn (graphic_specs), not the plan's own c.spec. tail: frames drawn after its end, seen while the
     next one comes in; found: the changes of the plan, which say when its words go and come."""
     scene = build_scene(svc, cfg, spec, W, H, theme, beats_within(beat_grid, c.start, c.end))
+    if scene.footage is not None:
+        out.backdrops.append(shown(svc, project.dir, footage_records(svc, project.dir), scene, f"cutaway {c.index}", c.start, c.end, out.credits))
     out.scenes[c.index] = scene
     hushed = found.hushed.get(c.index) if found else None
     words = words_of(scene, None if hushed is None else n / fps + hushed, last_words(n, tail, hushed) / fps, c.index in found.beside,
@@ -349,12 +401,6 @@ def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict,
         return svc.encoder.encode_overlay(frames, n, W, H, fps, path)
     n += tail
     return svc.encoder.encode_frames(svc.graphics.frames(scene, fps, n), n, W, H, fps, path, draft=draft)
-
-
-def footage_records(svc: Services, project: Project) -> dict[str, dict]:
-    """footage/credits.json as {file (relative to the project): record}."""
-    data = svc.projects.read_json(project.dir / footage.FOLDER / footage.RECORD)
-    return {str(r["file"]): r for r in data or [] if isinstance(r, dict) and r.get("file")}
 
 
 def _footage_detail(svc: Services, project: Project, records: dict[str, dict], file: str, out: RenderedCutaways) -> dict:
