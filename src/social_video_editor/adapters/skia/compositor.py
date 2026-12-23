@@ -281,7 +281,7 @@ class Compositor:
         """Two RGBA pictures to work on, in memory that is used again for every frame."""
         return [room[:w * h * 4].reshape(h, w, 4) for room in self._rooms]
 
-    def _blend(self, picture: Picture, m: Affine = IDENTITY) -> None:
+    def _blend(self, picture: Picture, m: Affine = IDENTITY, level: float = 1.0) -> None:
         """Puts a picture on the frame, moved by the camera (cubic sampling: the letters stay sharp)."""
         if picture.pixels is None:
             return
@@ -304,7 +304,10 @@ class Compositor:
             x, y = x0, y0
         image = self.sk.Image.fromarray(np.ascontiguousarray(pixels), colorType=self.sk.kRGBA_8888_ColorType,
                                         alphaType=self.sk.kPremul_AlphaType, copy=False)
-        self._top.cv.drawImage(image, x, y)
+        if level < 1.0:
+            self._top.cv.drawImage(image, x, y, self.sk.SamplingOptions(), self.sk.Paint(Alphaf=max(level, 0.0)))
+        else:
+            self._top.cv.drawImage(image, x, y)
 
     def _live(self, layer: str, t: float, draw, depth: float | None = None) -> None:
         """Small moving things, drawn anew for every frame under the camera of their layer."""
@@ -329,7 +332,9 @@ class Compositor:
                         self.camera.matrix(FOREGROUND, t))
         if self.near:
             self._live(FOREGROUND, t, lambda cv: atmosphere.draw_particles(cv, st, self.near, t))
-        self._blend(self._caption)
+        level = scene.caption_level(t)
+        if level > 0.0:
+            self._blend(self._caption, level=level)
         return cv2.cvtColor(self._frame, cv2.COLOR_RGBA2RGB)
 
 

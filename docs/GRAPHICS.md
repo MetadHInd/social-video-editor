@@ -347,6 +347,20 @@ A pack may also draw places and decide how a card is dressed:
 - `@dresser def fn(spec, words, language) -> dict | None` completes the graphic the engine chose for a
   sentence with what the whole sentence says (the director calls `dress(spec, words, language)` on
   every card it draws; without a pack nothing is registered and the plan is unchanged);
+- a template class with `neighbours = True` finds in its spec `around`, always two values: what is on screen just
+  before and just after it, over the main track or in it (`"presenter"`, `"graphic"`, `"photo"`, `"clip"`, or `""`:
+  nothing, or not known, as in `--cue`, `--proof` and the check of a script). Wherever the presenter's face is seen
+  it is `"presenter"`: also in their window over a cutaway, or in an instant photo of their shot. An overlay is told
+  what it is laid on when it comes in and when it goes. It also finds `before`: what the last full-frame graphic
+  that started before it, shot or cutaway, returned from `leaves()` (e.g. `{"place": "street"}`); one that returns
+  nothing is skipped, and **the first graphic has no `before` key**: read it with `spec.get("before")`. So a
+  template can leave the drawn person out next to a real face, or not repeat a place. A value written in the plan
+  wins (in a cue, `around="clip, photo"`); templates that do not ask keep their cached clips. Before it is drawn, the
+  scene is built once more only to read `leaves()`: `layout()` must give the same result each time;
+- a scene that never settles (`self.settle = self.dur`) says in `entrance` after how many seconds it can be
+  read: that is what keeps a cutaway on screen long enough;
+- `caption_level(t)` (0 to 1) says how visible the caption is: a scene can fade it just before the end, so the words are
+  gone when the next picture comes in.
 - `SceneAction.arrange((x0, y0, x1, y1), tall=None)` and `play(cv, t)` draw a scene's action in any box
   (for example inside a speech bubble).
 

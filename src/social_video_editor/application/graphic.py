@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ..domain.graphics import TEMPLATES, build_theme, make_scene, parse_cue
 from ..domain.graphics.scene import Scene, vary_cameras
+from ..domain.graphics.spec import split_list
 from ..domain.models import UserError
 from ..log import log
 from .services import Services
@@ -116,13 +117,33 @@ def graphics_theme(svc: Services, cfg: dict) -> dict:
 
 def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict | None = None,
                 beats: list | None = None) -> Scene:
-    """beats: the music under the graphic, [[seconds from its start, downbeat], …] (domain/music.beats_within)."""
+    """beats: the music under the graphic, [[seconds from its start, downbeat], …] (domain/music.beats_within).
+    A template that asks for its neighbours always finds `around`, even where nobody knows them."""
     require_graphics(svc)
+    spec = with_neighbours(spec)
     stage = svc.graphics.stage(W, H, theme or graphics_theme(svc, cfg), cfg.get("language", "es"))
     scene = make_scene(spec, stage)
     if scene.pulse() > 0:
         scene.beats = list(beats or [])
     return scene
+
+
+def asks_neighbours(spec: dict) -> bool:
+    cls = TEMPLATES.get(str(spec.get("template") or "").lower())
+    return cls is not None and cls.neighbours
+
+
+def with_neighbours(spec: dict, around: tuple[str | None, str | None] = (None, None), before: dict | None = None) -> dict:
+    """The spec of a graphic whose template asks for its neighbours (Scene.neighbours), with `around`: what is
+    on screen just before and just after it ("presenter", "graphic", "photo", "clip", "" for nothing or not
+    known), always a list of two, and `before`: what the last graphic that left something said (Scene.leaves);
+    no key when there is none. A key written in the plan wins (`around` may be written "clip, photo"). Any
+    other template keeps its spec, the same object, so its cached clip stays valid."""
+    if not asks_neighbours(spec):
+        return spec
+    sides = around if spec.get("around") is None else spec["around"]
+    sides = [str(a or "").strip().lower() for a in (split_list(sides) if isinstance(sides, str) else sides)]
+    return {**({"before": dict(before)} if before else {}), **spec, "around": (sides + ["", ""])[:2]}
 
 
 def look_signature(scene: Scene) -> dict:

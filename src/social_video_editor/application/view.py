@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 
 from ..domain.models import Project, UserError
 from ..domain.pieces import Group
 from ..domain.timebase import mmss
 from ..domain.timeline import absolute_texts
-from .cutaways import place_cutaways
+from .cutaways import arrange, place_cutaways, project_files
+from .graphic import LANDSCAPE, VERTICAL, asks_neighbours, plan_graphic, preview
 from .render import prepare_edit
 from .services import Services
 
@@ -21,7 +23,7 @@ def load_plan(svc: Services, project: Project) -> dict:
 
 def view_lines(svc: Services, project: Project) -> list[str]:
     cfg = copy.deepcopy(project.cfg)
-    plan, _, _, _, tl = prepare_edit(svc, project, load_plan(svc, project), cfg)
+    plan, infos, analyses, _, tl = prepare_edit(svc, project, load_plan(svc, project), cfg)
     lines = [f"{project.name} — recipe '{project.recipe}' — {len(tl)} shots — {tl.total:.1f} s"]
 
     def shot_line(clip) -> str:
@@ -39,9 +41,24 @@ def view_lines(svc: Services, project: Project) -> list[str]:
     for tx in absolute_texts(plan, tl):
         lines.append(f"   text [{mmss(tx['start'])}–{mmss(tx['end'])}] ({tx.get('style', 'simple')}) {tx['text']}")
     placed, warnings = place_cutaways(svc, cfg, plan, tl, int(cfg["output"]["width"]), int(cfg["output"]["height"]),
-                                      base=project.dir)
+                                      base=project.dir, infos=infos, analyses=analyses)
     for c in placed:
         lines.append(f"   cutaway [{mmss(c.start)}–{mmss(c.end)}] {c.kind} {c.label}"
                      + (" (over the picture)" if c.overlay else ""))
     lines += [f"   ⚠ {w}" for w in warnings]
     return lines
+
+
+def preview_shot(svc: Services, project: Project, cfg: dict, number: int, out: Path) -> list[Path]:
+    """`sve graphic <project> --shot N`: graphic shot N of the plan alone. One whose template asks for its
+    neighbours gets the spec the render gives it, so the plan is put on the timeline first."""
+    plan, name = load_plan(svc, project), f"shot{number}"
+    spec = project_files(svc, project.dir, plan_graphic(plan, number))
+    if not asks_neighbours(spec):
+        return preview(svc, cfg, spec, out, name=name)
+    cfg = copy.deepcopy(cfg)
+    plan, infos, analyses, _, tl = prepare_edit(svc, project, copy.deepcopy(plan), cfg)
+    index = [k.index for k in tl if k.piece.kind == "graphic"][number - 1]
+    return [path for W, H in (VERTICAL, LANDSCAPE)
+            for path in preview(svc, cfg, arrange(svc, cfg, plan, tl, W, H, infos, analyses, project.dir).shots[index],
+                                out, sizes=((W, H),), name=name)]

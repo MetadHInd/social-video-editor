@@ -17,6 +17,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Graphics beat with the music (`motion.pulse`), also when a short song loops, and half as much on charts, lists and code.
 - For packs: canvas calls `fill_linear`, `fill_radial`, `light`, `push_blur`, `perspective`, `kept` and `later`;
   `space.draw(halo=…)`; `Scene.foreground`, `focus`, `shines`, `beat_share`, `on_stage` and `shot`.
+- A graphic template can ask what is around it (`neighbours = True`): `around` (presenter, graphic, photo or clip, before and
+  after) and `before` (what the last graphic left said, `Scene.leaves()`), across graphic shots and cutaways alike. The
+  presenter's face always counts, also in a window or an instant photo; overlays are told what they are laid on.
+  `sve graphic <project> --shot N` draws such a graphic with the same spec as the render.
+- For packs: `Scene.entrance`, when a scene that never settles can be read, and `Scene.caption_level(t)`, to fade the caption
+  before the end.
 - `sve broll --query "…"` (no project): a sheet of the clips found, with id, length, size, license and author; `--pick`
   downloads the chosen ones with `credits.json` and `credits.txt`, framed around the subject with `--vertical` or
   `--landscape`. Options `--source`, `--count`, `--language`, `--out`. Nothing without an accepted license is downloaded,

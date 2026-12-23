@@ -14,18 +14,21 @@ import numpy as np
 
 from ..domain import color_math, footage
 from ..domain import pip as pip_window
+from ..domain.backdrop import has_picture
 from ..domain.cutaways import DEFAULT_ENTRANCE, PHOTO_ENTRANCE, Cutaway, kind_of, resolve, soften, spec_of
-from ..domain.explainer import script_settings
+from ..domain.explainer import FACE_MIN_RATIO, script_settings
 from ..domain.graphics.scene import vary_cameras
 from ..domain.models import PlanError, Project
 from ..domain.music import beats_within
 from ..domain.photos import ALL_MOTIONS, auto_tone_setting, photo_crf, photo_settings
+from ..domain.selection import has_voice
 from ..domain.timeline import Timeline
 from ..log import log
-from .graphic import build_scene, graphics_theme, look_signature
+from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, with_neighbours
 from .services import Services
 
 CUTAWAY_VERSION = 2
+BESIDE = 0.05               # what is next to a graphic is what is on screen this long (s) before and after it
 PHOTO_MOTION = "zoom_in"
 CLIP_MIN_SPEED = 0.5        # a clip shorter than its time on screen is slowed down, at most to this
 CLIP_KEYS = ("focus_x", "focus_y", "zoom", "color", "fit")     # shot keys a clip cutaway may carry
@@ -69,10 +72,11 @@ def files_signature(svc: Services, spec: dict) -> dict:
 
 
 def entrance_of(svc: Services, cfg: dict, W: int, H: int, theme: dict | None = None,
-                base: Path | None = None) -> Callable[[dict], float]:
+                base: Path | None = None, told: dict[int, dict] | None = None) -> Callable[[dict], float]:
     """entrance(plan cutaway) → seconds it takes to come in: a graphic's `settle` (measured by laying
     it out; an estimate when graphics cannot be drawn here), a short moment for photos and clips.
-    base: the project folder (files a graphic names are relative to it)."""
+    base: the project folder (files a graphic names are relative to it). told: id(plan cutaway) → its spec with
+    the neighbours it turned out to have; one that is not there is measured as if nothing were known."""
     ready = svc.graphics is not None and not svc.graphics.ready()
     known: dict[str, float] = {}
     themes = [theme]
@@ -83,29 +87,106 @@ def entrance_of(svc: Services, cfg: dict, W: int, H: int, theme: dict | None = N
         if not ready:
             return DEFAULT_ENTRANCE
         spec = project_files(svc, base, {k: v for k, v in spec_of(cutaway).items() if k != "dur"})
+        real = (told or {}).get(id(cutaway)) or {}
+        spec = with_neighbours(spec, tuple(real.get("around") or (None, None)), real.get("before"))
         key = json.dumps(spec, sort_keys=True, default=str)
         if key not in known:
             if themes[0] is None:
                 themes[0] = graphics_theme(svc, cfg)
-            known[key] = float(build_scene(svc, cfg, spec, W, H, themes[0]).settle)
+            scene = build_scene(svc, cfg, spec, W, H, themes[0])
+            known[key] = float(scene.settle if scene.entrance is None else scene.entrance)
         return known[key]
     return entrance
 
 
 def place_cutaways(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H: int,
-                   theme: dict | None = None, base: Path | None = None) -> tuple[list[Cutaway], list[str]]:
-    """The plan's cutaways on the timeline → (cutaways, warnings). base: the project folder."""
-    if not plan.get("cutaways"):
+                   theme: dict | None = None, base: Path | None = None, infos: list[dict] | None = None,
+                   analyses: list[dict] | None = None) -> tuple[list[Cutaway], list[str]]:
+    """The plan's cutaways on the timeline → (cutaways, warnings). base: the project folder.
+    infos, analyses: with them, a graphic that asks for its neighbours is measured with the real ones
+    (they are only known once everything has a place, so it is placed, told and placed again)."""
+    entries = plan.get("cutaways")
+    if not entries:
         return [], []
-    return resolve(plan, tl, int(cfg["output"]["fps"]), entrance_of(svc, cfg, W, H, theme, base),
-                   pip_window.settings(cfg))
+    fps, pip = int(cfg["output"]["fps"]), pip_window.settings(cfg)
+    placed = resolve(plan, tl, fps, entrance_of(svc, cfg, W, H, theme, base), pip)
+    if infos is None or not any(c.kind == "graphic" and asks_neighbours(c.spec) for c in placed[0]):
+        return placed
+    specs = graphic_specs(svc, cfg, tl, placed[0], W, H, infos, analyses, theme, base)[1]
+    told = {id(entries[i]): spec for i, spec in specs.items()}
+    return resolve(plan, tl, fps, entrance_of(svc, cfg, W, H, theme, base, told), pip)
+
+
+@dataclass
+class Arranged:
+    """Everything the render draws, decided before drawing: the cutaways in their place and the final spec
+    of every graphic (camera, neighbours), by index of its shot or of its cutaway."""
+    cutaways: list[Cutaway]
+    warnings: list[str]
+    shots: dict[int, dict]
+    specs: dict[int, dict]
+
+
+def arrange(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H: int, infos: list[dict] | None,
+            analyses: list[dict] | None, base: Path | None = None) -> Arranged:
+    placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=base, infos=infos, analyses=analyses)
+    return Arranged(placed, warnings, *graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base))
+
+
+def graphic_specs(svc: Services, cfg: dict, tl: Timeline, placed: list[Cutaway], W: int, H: int,
+                  infos: list[dict] | None, analyses: list[dict] | None, theme: dict | None = None,
+                  base: Path | None = None) -> tuple[dict[int, dict], dict[int, dict]]:
+    """The spec each graphic is drawn with → ({shot index: spec}, {cutaway index: spec}): its files found, its
+    length on screen, its camera (no two in a row alike in the same layer) and, when its template asks, what
+    is on screen around it and what the last full-frame graphic that started before it left said, whatever
+    the layer either of them is in."""
+    fps = int(cfg["output"]["fps"])
+    shots = [k for k in tl if k.piece.kind == "graphic"]
+    full = sorted((c for c in placed if c.kind == "graphic" and not c.overlay), key=lambda c: (c.start, c.index))
+    over = [c for c in placed if c.kind == "graphic" and c.overlay]
+    if not (shots or full or over):
+        return {}, {}
+    theme = theme or graphics_theme(svc, cfg)
+    row = [(k.out_start, 0, k.index, {**spec, "dur": k.dur}, (k.out_start - BESIDE, k.out_end + BESIDE))
+           for k, spec in zip(shots, vary_cameras([k.piece.spec() for k in shots], theme, H > W))]
+    row += [(c.start, 1, c.index, {**spec, "dur": _frames(c, fps) / fps}, _beside(c))
+            for c, spec in zip(full, vary_cameras([c.spec for c in full], theme, H > W))]
+    row += [(c.start, 2, c.index, {**c.spec, "dur": _frames(c, fps) / fps}, _beside(c)) for c in over]
+    chained = any(asks_neighbours(r[3]) for r in row) and svc.graphics is not None and not svc.graphics.ready()
+    out: tuple[dict[int, dict], dict[int, dict]] = ({}, {})
+    left: dict = {}
+    for _start, layer, index, spec, (first, last) in sorted(row, key=lambda r: r[:3]):
+        spec = project_files(svc, base, spec)
+        if asks_neighbours(spec):
+            spec = with_neighbours(spec, (seen_at(first, tl, placed, infos, analyses),
+                                          seen_at(last, tl, placed, infos, analyses)), left)
+        out[min(layer, 1)][index] = spec
+        if chained and layer < 2:
+            try:
+                left = build_scene(svc, cfg, spec, W, H, theme).leaves() or left
+            except PlanError:                              # said when it is drawn, with the shot or cutaway it is
+                continue
+    return out
+
+
+def _frames(c: Cutaway, fps: int) -> int:
+    return int(round((c.end - c.start) * fps))
+
+
+def _beside(c: Cutaway) -> tuple[float, float]:
+    """The two moments that tell what is next to a cutaway: just outside it; for an overlay, just inside: the
+    picture it is laid on when it comes in and when it goes; for one with the presenter's window, itself."""
+    if c.overlay or c.pip:
+        return c.start + BESIDE, c.end - BESIDE
+    return c.start - BESIDE, c.end + BESIDE
 
 
 def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: Timeline, W: int, H: int,
                     draft: bool, infos: list[dict] | None = None, analyses: list[dict] | None = None,
-                    beat_grid: dict | None = None) -> RenderedCutaways:
+                    beat_grid: dict | None = None, arranged: Arranged | None = None) -> RenderedCutaways:
     """Renders every cutaway to a cached silent segment (cache/segments/cut_*).
     beat_grid: the beats of the music in video time ({"beats", "downbeats"}): full-frame graphics beat with it.
+    arranged: what `arrange` decided, when the caller already has it.
 
     Full-frame cutaways go first, each followed by the presenter's window when it has one (the window
     and its paper frame), then the overlays: that is the order they are laid over the video."""
@@ -114,16 +195,13 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
         return out
     fps = int(cfg["output"]["fps"])
     theme = graphics_theme(svc, cfg) if any(kind_of(c, i) == "graphic" for i, c in enumerate(plan["cutaways"])) else None
-    placed, out.warnings = place_cutaways(svc, cfg, plan, tl, W, H, theme, project.dir)
+    arranged = arranged or arrange(svc, cfg, plan, tl, W, H, infos, analyses, project.dir)
+    placed, out.warnings = sorted(arranged.cutaways, key=lambda c: (c.overlay, c.start, c.index)), list(arranged.warnings)
     sound_on = cfg["sfx"].get("enabled", True)
     base = float(cfg["sfx"].get("volume_db", -12))
     records = None                                         # footage/credits.json, read for the first clip
-    placed.sort(key=lambda c: (c.overlay, c.start, c.index))
-    full = [i for i, c in enumerate(placed) if c.kind == "graphic" and not c.overlay]
-    for i, spec in zip(full, vary_cameras([placed[i].spec for i in full], theme, H > W) if full else []):
-        placed[i].spec = spec                              # no two in a row take the same camera move
     for c in placed:
-        n = int(round((c.end - c.start) * fps))
+        n = _frames(c, fps)
         dur = n / fps
         window = _window(cfg, tl, c, W, H, infos, analyses) if c.pip else None
         extra: dict = {}
@@ -134,7 +212,8 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
         try:
             if c.kind == "graphic":
                 shaped = theme if not window else {**theme, "safe": {"vertical": window["safe"], "landscape": window["safe"]}}
-                path = _graphic(svc, project, cfg, c, n, W, H, fps, shaped, draft, out, sound_on, base, beat_grid)
+                path = _graphic(svc, project, cfg, c, arranged.specs[c.index], n, W, H, fps, shaped, draft, out, sound_on,
+                                base, beat_grid)
             elif c.kind == "photo":
                 path = _photo(svc, project, cfg, c, dur, W, H, fps, draft)
             else:
@@ -158,7 +237,8 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
             frame = Cutaway(c.index, "graphic", {"template": "pip_frame", "rect": list(window["frame"])}, c.start, c.end, True)
             if theme is None:
                 theme = graphics_theme(svc, cfg)
-            out.files.append({"file": _graphic(svc, project, cfg, frame, n, W, H, fps, theme, draft, out, False, base),
+            out.files.append({"file": _graphic(svc, project, cfg, frame, {**frame.spec, "dur": dur}, n, W, H, fps, theme,
+                                               draft, out, False, base),
                               "start": c.start, "end": c.end, "alpha": True})
         out.details.append({"n": c.index, "type": c.kind, "what": c.label, "start": c.start, "end": c.end,
                             "overlay": c.overlay, **({"sentences": list(c.sentences)} if c.sentences else {}),
@@ -168,6 +248,40 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
     for w in out.warnings:
         log(f"  ⚠ {w}")
     return out
+
+
+def shown_by(piece, infos: list[dict] | None, analyses: list[dict] | None) -> str:
+    """What a shot of the main track shows: "presenter" (a recording where somebody's face was found most of
+    the time or, when faces were not looked for, where most of the shot is speech), "graphic", "photo" or "clip"."""
+    if piece.source_window() is None:
+        return "graphic" if piece.kind == "graphic" else "photo"         # a photo, a polaroid, a collage
+    source, start, end = piece.source_window()[:3]
+    if not infos or not analyses or not source < min(len(infos), len(analyses)) or not has_picture(infos[source]):
+        return "clip"
+    known = analyses[source] or {}
+    if "face" in known:
+        return "presenter" if float((known["face"] or {}).get("ratio", 0)) >= FACE_MIN_RATIO else "clip"
+    return "presenter" if known.get("voice") and has_voice(known, start, end) else "clip"
+
+
+def seen_at(t: float, tl: Timeline, placed: list[Cutaway], infos: list[dict] | None,
+            analyses: list[dict] | None) -> str | None:
+    """What is on screen at second `t`: the full-frame cutaway over the video, or else the shot of the main
+    track. None: outside the video. Wherever the presenter's face is part of the picture the answer is
+    "presenter": also in their window over a cutaway and in an instant photo or a collage of their shots.
+    A b-roll with no clip yet covers nothing (it is left out of the render)."""
+    if t < 0 or t >= tl.total:
+        return None
+    over = next((c for c in placed if not c.overlay and c.start <= t < c.end
+                 and (c.kind != "broll" or c.spec.get("file"))), None)
+    if over is not None:
+        return "presenter" if over.pip else "clip" if over.kind == "broll" else over.kind
+    clip = next((k for k in tl if k.out_start <= t < k.out_end), None)
+    if clip is None:
+        return None
+    pieces = [clip.piece, *(tl[i].piece for i in clip.piece.dependencies())]
+    shown = [shown_by(p, infos, analyses) for p in pieces]
+    return "presenter" if "presenter" in shown else shown[0]
 
 
 def _window(cfg: dict, tl: Timeline, c: Cutaway, W: int, H: int, infos: list[dict] | None,
@@ -190,10 +304,10 @@ def _path(svc: Services, project: Project, signature: dict, suffix: str = ".mkv"
     return svc.cache.file(project.cache, f"segments/cut_{hashlib.sha1(key.encode()).hexdigest()[:14]}{suffix}")
 
 
-def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, n: int, W: int, H: int, fps: int,
+def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict, n: int, W: int, H: int, fps: int,
              theme: dict, draft: bool, out: RenderedCutaways, sound_on: bool, base: float,
              beat_grid: dict | None = None) -> Path:
-    spec = project_files(svc, project.dir, {**c.spec, "dur": n / fps})
+    """spec: what is drawn (graphic_specs), not the plan's own c.spec."""
     scene = build_scene(svc, cfg, spec, W, H, theme, beats_within(beat_grid, c.start, c.end))
     if sound_on:
         out.sounds += [(name, c.start + at, base - 2) for name, at in scene.sounds() if at < n / fps]

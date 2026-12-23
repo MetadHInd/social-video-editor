@@ -165,7 +165,7 @@ def frame_plan(svc: Services, project: Project, plan: dict, infos: list[dict], a
     cfg = project.cfg
     tl = compute_timeline(plan, cfg)
     W, H = int(cfg["output"]["width"]), int(cfg["output"]["height"])
-    placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=project.dir)
+    placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=project.dir, infos=infos, analyses=analyses)
     counts = explainer.frame_shots(plan, tl, placed, cfg, infos, analyses)
     windows = sum(c.pip for c in placed)
     log(f"Explainer: {len(tl)} shots, {tl.total:.1f} s, {len(placed)} cutaways"

@@ -71,6 +71,9 @@ class Scene(ABC):
     name = ""
     overlay = False            # True: drawn over the video on a transparent background
     default_dur = 3.5
+    neighbours = False                     # True: its spec gets `around` and `before` (application/graphic.py)
+    entrance: float | None = None          # seconds until it can be read, when it is not `settle` (a scene that
+    #                                        never settles sets settle = dur, and says here when it has come in)
     camera: str | None = None  # a move this template always takes ("none": it stays still); None: from the theme
     beat_share = 1.0           # how much of the theme's pulse it takes: less where small letters or figures are read
     parallax: tuple[float, float, float] | None = None     # depths of scenery, draw and foreground (None: the theme's)
@@ -140,6 +143,11 @@ class Scene(ABC):
         if self.spec.get("caption"):
             kit.caption(cv, self.st, str(self.spec["caption"]), t)
 
+    def caption_level(self, t: float) -> float:
+        """How visible the caption is at `t` (0-1). A template lowers it at the end, so that two captions are
+        never read at once while one graphic dissolves into the next."""
+        return 1.0
+
     def paint(self, cv: Canvas, t: float) -> None:
         """Every layer flat, without camera, lights or particles."""
         if not self.overlay:
@@ -167,6 +175,11 @@ class Scene(ABC):
     def pulse(self) -> float:
         """How much the camera beats with the music (theme motion.pulse; 0: not at all)."""
         return 0.0 if self.overlay or self.camera == "none" else self.beat_share * cameras.pulse_of(self.st.theme)
+
+    def leaves(self) -> dict:
+        """What the next graphic of the video may want to know of this one (e.g. {"place": "street"}): it
+        arrives in the `before` of a template that asks for its neighbours."""
+        return {}
 
     def _move(self) -> str:
         if self.overlay:

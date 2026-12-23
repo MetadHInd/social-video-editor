@@ -67,7 +67,7 @@ from .application.project import new_project, recipe_lines
 from .application.render import render
 from .application.report import build_report, report_json, report_lines
 from .application.thumbs import contact_sheets
-from .application.view import load_plan, view_lines
+from .application.view import load_plan, preview_shot, view_lines
 from .container import build_services
 from .domain.config import EXPORT_PROFILES, PROFILE_ALIASES, canonical_profile
 from .domain.music import tempo_lines
@@ -265,8 +265,7 @@ def cmd_graphic(svc, a):
     elif a.shot is not None:
         if project is None:
             raise UserError("--shot needs a project (sve graphic <project> --shot N)")
-        spec = project_files(svc, project.dir, graphic.plan_graphic(load_plan(svc, project), a.shot))
-        paths = graphic.preview(svc, cfg, spec, out, name=f"shot{a.shot}")
+        paths = preview_shot(svc, project, cfg, a.shot, out)
     else:
         raise UserError("Say what to draw: --proof, --shot N or --cue 'bars data=\"A:1, B:2\"'")
     for p in paths:
