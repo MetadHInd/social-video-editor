@@ -170,6 +170,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- The words of a graphic that never rests fade before a drawn change too: what counts is when its last item was said, not
+  the end of its movement.
 - Cutaway clips no longer repeat or skip a frame at some starts; the generated whoosh is the same in every render.
 - Sources and kickers are never cut; code lines separated with `;` keep their indentation; `//` in a web address is no longer
   colored as a comment; no white fragments where a tilted page crosses the edge of the frame.

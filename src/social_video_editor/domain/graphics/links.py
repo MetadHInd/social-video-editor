@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from . import camera as cameras
+from . import lands
 from .motion import ease_in_out
 from .probe import ProbeCanvas
 
@@ -49,7 +50,15 @@ def read_until(until: float, scene, end: float) -> float:
     on screen READ seconds before its words start to go; never after `end`, the last moment it is seen."""
     if not any(scene.spec.get(k) not in (None, "", []) for k in ("times", "at")):
         return until
-    return max(until, min(scene.settle + READ + WORDS_FADE, end))
+    return max(until, min(_landed(scene) + READ + WORDS_FADE, end))
+
+
+def _landed(scene) -> float:
+    """When everything has come in. A graphic that never rests (its settle is its end) says so with its last item."""
+    given = lands.entries(scene.spec.get("times")) if scene.spec.get("times") is not None else []
+    if scene.settle < scene.dur - 1e-6 or all(v is None for v in given):
+        return scene.settle
+    return lands.lands(scene.spec, len(given), scene.dur, str(getattr(scene, "name", "")))[-1]
 
 
 def words_fading_from(until: float | None) -> float | None:
