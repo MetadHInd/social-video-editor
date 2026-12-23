@@ -231,14 +231,10 @@ def text_animation(text: dict, styles: dict) -> str | None:
 
 # ── auto subtitles ───────────────────────────────────────────────────────────
 
-def subtitle_groups(analyses: list[dict], timeline, cfg: dict) -> list[dict]:
-    """Words of every source → groups of 2-3 words in final-video time.
-
-    Returns [{"words": [{"word", "start", "end", "shot"}, …], "start", "end"}, …].
-    """
+def spoken_words(analyses: list[dict], timeline) -> list[dict]:
+    """The words of every source as they are heard in the final video: [{"word", "start", "end", "shot"}, …]."""
     from .text_units import clean
 
-    s = cfg["subtitles"]
     words = []
     clips = list(timeline)
     for k, clip in enumerate(clips):     # every word belongs to ONE shot
@@ -266,7 +262,16 @@ def subtitle_groups(analyses: list[dict], timeline, cfg: dict) -> list[dict]:
                 continue                                    # the shot coming in has it
             t1 = clip.out_start + (min(w["end"], w["start"] + 1.5) - start) / v
             words.append({"word": clean(w["word"]), "start": t0, "end": max(t1, t0 + 0.12), "shot": clip.index})
-    words.sort(key=lambda w: w["start"])
+    return sorted(words, key=lambda w: w["start"])
+
+
+def subtitle_groups(analyses: list[dict], timeline, cfg: dict) -> list[dict]:
+    """Words of every source → groups of 2-3 words in final-video time.
+
+    Returns [{"words": [{"word", "start", "end", "shot"}, …], "start", "end"}, …].
+    """
+    s = cfg["subtitles"]
+    words = spoken_words(analyses, timeline)
     groups, current = [], []
     for w in words:
         if not w["word"]:
@@ -281,11 +286,58 @@ def subtitle_groups(analyses: list[dict], timeline, cfg: dict) -> list[dict]:
         current.append(w)
     if current:
         groups.append(current)
+    if cfg.get("explainer"):                # (the other recipes keep the captions they have always had)
+        groups = whole_phrases(groups, int(s["max_words"]), int(s["max_chars"]))
     res = []
     for i, g in enumerate(groups):
         nxt = groups[i + 1][0]["start"] if i + 1 < len(groups) else g[-1]["end"] + 0.4
         res.append({"words": g, "start": g[0]["start"], "end": min(g[-1]["end"] + 0.15, nxt)})
     return res
+
+
+# words that lead to the next one: a caption that ends on them is read as if something were missing
+LEADING = set("y e o u ni que de del a al el la los las lo un una unos unas en con por para sin su sus mi mis tu tus se me te le "
+              "les nos si como pero porque cuando muy más and or but the a an of to in on at for with by from your my his her "
+              "its their our that if as than very".split())
+VERBS = set("es son is are was were".split())            # they lead to the next one too, but read better at the end than "of"
+_GROUP, _ALONE, _LEADS, _COMMA = 1.0, 2.0, 1.1, 1.2      # what a caption costs, and what it does to be read badly
+
+
+def whole_phrases(groups: list[list[dict]], max_words: int, max_chars: int) -> list[list[dict]]:
+    """The same words in captions that leave no word alone and do not end on one that leads to the next ("y", "the"), when
+    the captions next to them have room. A change of shot, a pause and the end of a sentence still separate them; a comma
+    does too, unless a word would be alone."""
+    out: list[list[dict]] = []
+    run: list[dict] = []
+    for g in groups:
+        if run and (g[0]["shot"] != run[-1]["shot"] or g[0]["start"] - run[-1]["end"] > 0.5 or run[-1]["word"][-1:] in ".?!"):
+            out += _phrases(run, max_words, max_chars)
+            run = []
+        run = run + g
+    return out + (_phrases(run, max_words, max_chars) if run else [])
+
+
+def _phrases(words: list[dict], max_words: int, max_chars: int) -> list[list[dict]]:
+    """The best way to cut a run of words; among equals, the one with the fullest captions first."""
+    n = len(words)
+    best: list[tuple[float, int]] = [(0.0, n)] * (n + 1)                # from each word on: (cost, where its caption ends)
+    for i in range(n - 1, -1, -1):
+        options = []
+        for j in range(i + 1, min(i + max(max_words, 1), n) + 1):
+            text = [w["word"] for w in words[i:j]]
+            if j > i + 1 and len(" ".join(text)) > max_chars:
+                break
+            cost = _GROUP + _ALONE * (j == i + 1 and n > 1) + _COMMA * sum(t.endswith(",") for t in text[:-1])
+            last = text[-1].strip("¿¡\"'(«").lower() if j < n else ""
+            cost += _LEADS * ((last in LEADING) + 0.6 * (last in VERBS))
+            options.append((round(cost + best[j][0], 6), -j))
+        cost, end = min(options)
+        best[i] = (cost, -end)
+    out, i = [], 0
+    while i < n:
+        out.append(words[i:best[i][1]])
+        i = best[i][1]
+    return out
 
 
 def _plays(window, source: int, t: float) -> bool:

@@ -10,6 +10,7 @@ from .canvas import Canvas, saved
 from .charts import Versus as FlatVersus
 from .colors import mix
 from .icons import icon_ink
+from .lands import LEAD, lands
 from .links import wordless
 from .paths import circle, poly
 from .scene import template
@@ -55,6 +56,11 @@ class Versus(FlatVersus):
         self.starts = [t0 + i * step for i in range(n)]
         self.grow = min(0.55, max(0.9 * step, 0.25))
         self.slam = min(0.34, 0.6 * t0)
+        self.rise, self.rising = self.starts[0] * 0.55, self.grow * 1.7          # a duel: its podiums are the bars
+        told = lands(self.spec, n, self.dur, "versus", "rows")
+        if told:
+            self.starts, self.grow = [at - LEAD for at in told], LEAD
+            self.rise, self.rising = self.starts[0], LEAD
         self.crown = min(self.starts[-1] + self.grow + 0.12, self.dur - 0.1)
         self.settle = min(self.crown + 0.6, self.dur)
 
@@ -182,7 +188,7 @@ class Versus(FlatVersus):
             up = motion.action(motion.progress(t, self.crown, 0.45)) if self.champion == side else 0.0
             return self.pod_h + self.st.px(34) * up
         low = min(self.st.px(16), self.heights[side])
-        p = motion.progress(t, self.starts[0] * 0.55, self.grow * 1.7)
+        p = motion.progress(t, self.rise, self.rising)
         return max(low, self.heights[side] * motion.ease_out(p)) if p < 1 else self.heights[side]
 
     def _won(self, i: int, side: int, t: float) -> bool:
@@ -353,7 +359,7 @@ class Versus(FlatVersus):
     def _face(self, cv: Canvas, t: float) -> None:
         """What is compared in a duel, and the figures on the podiums (under them when one is too low for its figure)."""
         st = self.st
-        p, q = solids.palette(st), motion.progress(t, self.starts[0] * 0.55, self.grow * 1.7)
+        p, q = solids.palette(st), motion.progress(t, self.rise, self.rising)
         label, a, b, _ = self.rows[0]
         low = min(self.heights) < 1.5 * self.value_size
         y = self.floor + st.px(166 if st.vertical else 122)

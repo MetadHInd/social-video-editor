@@ -12,6 +12,7 @@ from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas
 from .icons import ICONS, draw_icon, icon_ink, label_icon
+from .lands import ARRIVES, DRAWN, LEAD, SEEN, lands, reached
 from .links import wordless
 from .measures import chart_values, compare, money_before, winner
 from .paths import circle, cut, poly, rect
@@ -172,7 +173,15 @@ class LineChart(Scene):
         self.delay = [0.0, 0.18]
         self.pops = [[self._reach(s, i) + self.delay[k] for i in range(n)] for k, s in enumerate(self.pts)]
         self.stamp = max(self.pops[0][self.hi], self.t_line + self.draw_dur) + 0.05
-        self.settle = self.stamp + 0.55
+        self.stamping, self.counting = 0.3, 0.4              # seconds its paper and its figure take
+        self.told = lands(self.spec, n, self.dur, "line_chart", "points")
+        if self.told:
+            self.t_line, self.delay = self.told[0] - DRAWN - ARRIVES, [0.0, 0.0]
+            self.draw_dur = self.told[-1] - ARRIVES - self.t_line
+            self.pops = [[at - SEEN for at in self.told] for _ in self.pts]
+            self.stamping = self.counting = LEAD
+            self.stamp = self.told[self.hi] - LEAD
+        self.settle = max(self.stamp, self.pops[0][-1]) + 0.55
 
     def _y(self, v: float) -> float:
         px, py, pw, ph = self.plot
@@ -183,6 +192,14 @@ class LineChart(Scene):
         total = sum(math.dist(a, b) for a, b in zip(pts, pts[1:])) or 1.0
         frac = sum(math.dist(a, b) for a, b in zip(pts[:i], pts[1:i + 1])) / total
         return self.t_line + self.draw_dur * (1 - (1 - min(frac, 1.0)) ** (1 / 3))
+
+    def _drawn(self, k: int, t: float) -> float:
+        """The part of the line `k` that is drawn at `t` (0-1)."""
+        if not self.told:
+            return motion.ease_out(motion.progress(t, self.t_line + self.delay[k], self.draw_dur))
+        steps = [math.dist(a, b) for a, b in zip(self.pts[k], self.pts[k][1:], strict=False)]
+        q = reached(self.told, t)
+        return (sum(steps[:int(q)]) + (q - int(q)) * (steps[int(q)] if q < len(steps) else 0.0)) / (sum(steps) or 1.0)
 
     def _tick(self, v: float) -> str:
         return format_number(v, self.st.language, self.tick_decimals)
@@ -227,7 +244,7 @@ class LineChart(Scene):
             cv.stroke(poly([(x, base), (x, base + z(14))], closed=False), c["muted"], z(4), cap="butt")
             kit.text(cv, st, lb, x, self.xl_y, "label", self.x_size, c["paper"] if hi else c["muted"], "center")
         # the area under the main line, then the lines (the second one behind), up to where they are drawn
-        drawn = [motion.ease_out(motion.progress(t, self.t_line + d, self.draw_dur)) for d in self.delay]
+        drawn = [self._drawn(k, t) for k in range(len(self.pts))]
         main = cut(self.pts[0], drawn[0])
         if len(main) > 1:
             area = poly(main + [(main[-1][0], base), (main[0][0], base)])
@@ -256,14 +273,14 @@ class LineChart(Scene):
     def _marker(self, t: float) -> tuple[float, float]:
         """Where the marker is at `t`: on the tip of the line, then on the highlighted point."""
         hx, hy = self.pts[0][self.hi]
-        tip = cut(self.pts[0], motion.ease_out(motion.progress(t, self.t_line, self.draw_dur)))[-1]
+        tip = cut(self.pts[0], self._drawn(0, t))[-1]
         hop = motion.ease_in_out(motion.progress(t, self.t_line + self.draw_dur, 0.35))
         return motion.lerp(tip[0], hx, hop), motion.lerp(tip[1], hy, hop) - self.z(30) * math.sin(math.pi * hop)
 
     def _highlight(self, cv: Canvas, t: float, base: float) -> None:
         st, c, z = self.st, self.st.theme["colors"], self.z
         hx, hy = self.pts[0][self.hi]
-        landed = motion.progress(t, self.stamp, 0.3)
+        landed = motion.progress(t, self.stamp, self.stamping)
         if landed > 0:                                                         # a dashed drop line down to the axis
             kit.rail(cv, st, [(hx, hy + z(24)), (hx, base - z(6))], t, color=self.color, width=z(4), alpha=0.8)
             kit.glow(cv, st, hx, hy, z(120), self.color, t)
@@ -274,7 +291,7 @@ class LineChart(Scene):
             kit.draw_element("marker", cv, st, mx, my + _bob(self, t, t >= self.settle), t, scale=self.k)
         if landed <= 0:
             return
-        txt = self._value(self.series[0][self.hi] * motion.ease_out(motion.progress(t, self.stamp, 0.4)))
+        txt = self._value(self.series[0][self.hi] * motion.ease_out(motion.progress(t, self.stamp, self.counting)))
         final = self._value(self.series[0][self.hi])
         size, usize = self.value_size, self.value_size * 0.55
         w = self.st.measure(final, "number", size) + (z(10) + st.measure(self.unit, "number", usize) if self.unit else 0)
@@ -298,7 +315,7 @@ class LineChart(Scene):
         kit.sparkles(cv, st, (bx, by, bw, bh), t, seed=13, size=z(18), appear=landed)
 
     def sounds(self):
-        return [("whoosh", 0.0), ("pop", self.stamp)]
+        return [("whoosh", 0.0), ("pop", self.told[self.hi] if self.told else self.stamp)]
 
     def lines(self):
         return [x for x in (" ".join(self.title_rows), *self.names, self.labels[0], self.labels[-1], self.source) if x]
@@ -438,8 +455,9 @@ class Versus(Scene):
         self.source_y = top + height
         self.value_w = value_w
         step = min(max((self.dur - 1.9) / n, 0.32), 0.75)
-        self.starts = [0.55 + i * step for i in range(n)]
-        self.grow = 0.5
+        told = lands(self.spec, n, self.dur, "versus", "rows")
+        self.starts = [at - LEAD for at in told] if told else [0.55 + i * step for i in range(n)]
+        self.grow = LEAD if told else 0.5
         self.crown = self.starts[-1] + self.grow + 0.25
         self.settle = self.crown + 0.5
 
@@ -548,7 +566,7 @@ class Versus(Scene):
         kit.source_line(cv, st, self.source, self.cx, self.source_y, "center", p=kit.printed(t, 0.3), size=z(26))
 
     def sounds(self):
-        return [("whoosh", 0.0), ("pop", 0.5)] + [("pop", s + self.grow) for s, r in zip(self.starts, self.rows)
+        return [("whoosh", 0.0), ("pop", 0.5)] + [("pop", max(s + self.grow, 0.0)) for s, r in zip(self.starts, self.rows)
                                                   if r[3] is not None]
 
     def lines(self):

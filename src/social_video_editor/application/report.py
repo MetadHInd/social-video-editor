@@ -31,6 +31,7 @@ from ..domain.timeline import compute_timeline
 from .analyze import expand_sources, resolve_source_id
 from .broll_unused import unused_footage
 from .services import Services
+from .voice import voice_report
 
 LOW_CONFIDENCE = 0.5      # products below this confidence: look at the images before trusting them
 MAX_SHOT_LINES = 3        # condensed shot / cutaway lines (several per line); --full shows them all
@@ -232,7 +233,7 @@ def _plan(svc: Services, project: Project) -> dict | None:
                                                 pip=pip_window.settings(project.cfg))
             out["cutaways"] = {"count": len(plan["cutaways"]), "warnings": warnings,
                                "proposed": sum(1 for c in placed if c.auto),
-                               "broll": _broll(plan),
+                               "broll": _broll(plan), "voice": voice_report(project.cfg, plan, tl, placed),
                                "placed": [{"n": c.index, "type": c.kind, "what": c.label, "start": c.start,
                                            "end": c.end, "overlay": c.overlay, "pip": c.pip, "auto": c.auto,
                                            "sentences": list(c.sentences) if c.sentences else None} for c in placed]}
@@ -534,12 +535,33 @@ def _cutaway_lines(cu: dict | None, limit: int = MAX_SHOT_LINES) -> list[str]:
     if b:
         out.append(f"  b-roll: {b['cues']} cues · {b['cues'] - b['without_clip']} with a clip"
                    + (f" · ⚠ {b['without_clip']} to fetch (sve broll <project>)" if b["without_clip"] else ""))
+    still = _tell_voice(cu.get("voice"), out, full=limit >= FULL)
     shown = MAX_MESSAGES - 1 if limit < FULL else FULL
-    for w in cu["warnings"][:shown]:
-        out.append("  " + _message(f"⚠ {w}"))
-    if len(cu["warnings"]) > shown:
-        out.append(_more(len(cu["warnings"]) - shown, "warnings"))
+    kept = min(len(cu["warnings"]), max(shown - len(still), shown - 1))      # one line of them is for a graphic that stays still
+    told = (cu["warnings"][:kept] + still)[:shown]
+    out += ["  " + _message(f"⚠ {w}") for w in told]
+    if len(cu["warnings"]) + len(still) > len(told):
+        out.append(_more(len(cu["warnings"]) + len(still) - len(told), "warnings"))
     return out
+
+
+def _tell_voice(v: dict | None, out: list[str], full: bool) -> list[str]:
+    """Adds to the lines of the cutaways how many graphics show each thing when it is said: at the end of one that has room
+    (the b-roll one, else the first), so the report is no longer; --full names the others on a line of their own.
+    → a warning for each graphic in which nothing new comes in for long."""
+    if not v:
+        return []
+    total = len(v["follow"]) + len(v["own_pace"])
+    says = f" · voice: {len(v['follow'])}/{total} graphics follow it"
+    row = next((i for i in (*((len(out) - 1,) if "b-roll:" in out[-1] else ()), *range(len(out))) if len(out[i]) + len(says) <= WIDTH), None)
+    if row is None:
+        out.append("  " + says[3:])
+    else:
+        out[row] += says
+    if full and v["own_pace"]:
+        out += _pack(["at their own pace: " + ", ".join(f"{c['what']} {c['start']:.1f} s" for c in v["own_pace"])])
+    return [f"{c['what']} {c['start']:.1f} s: nothing new in it from {c['from']} to {c['to']} s (name another item there, or make it shorter)"
+            for c in v["still"]]
 
 
 def _skipped_lines(skipped: list[dict] | None, limit: int) -> list[str]:

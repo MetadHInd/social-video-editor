@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- Graphics follow the voice: in the `explainer` recipe each bar, point, list item, row, step or figure appears when it is said,
+  found by its figure ("two hours" is 120 min), its label or its value, in Spanish and English; in doubt the graphic keeps its
+  own pace. `bars`, `line_chart`, `list`, `versus`, `diagram` and `number` accept `times` (partial too: `"0.5, -, 2"`), which
+  always wins; `script.anchor_graphics: false` turns it off. `sve report` says which graphics follow the voice and warns about
+  long still stretches. Templates with `hears = True` receive the words said while they are on screen (`heard`).
 - Drawn transitions `wipe_circle`, `crystal`, `through`, `out_of`, `follow` and `glide` between any two full-frame pictures,
   graphics included; cutaways take them with `transition`, `transition_out` and `transition_at`. The voice and every start stay
   where they were.
@@ -109,6 +114,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- Captions of the `explainer` recipe no longer leave a word alone, nor end on "and", "the", "of", "y", "que"… when the next
+  caption has room.
 - Between two graphics the words of the first fade together with their plates, once its last item has been read, before the next
   one comes in: two texts are never read at once.
 - In new plans, shots and the cutaways over them take turns at the camera moves.

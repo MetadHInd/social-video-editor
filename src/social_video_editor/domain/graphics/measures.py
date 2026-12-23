@@ -286,6 +286,12 @@ def compare(a, b, language: str = "") -> tuple[float, float] | None:
     return None if both is None else (both[0], both[1])
 
 
+def known_unit(text: str) -> bool:
+    """Whether a figure is written with a unit the engine knows ("20 min", "40 %"), not with any word ("20 cars")."""
+    figure = _read(text)
+    return figure is not None and figure.unit.known
+
+
 # ── the figures of a chart ───────────────────────────────────────────────────
 def _decimals(values: list[float]) -> int | None:
     """The fewest decimals that write the values: exact with up to two, else within half a percent of each."""

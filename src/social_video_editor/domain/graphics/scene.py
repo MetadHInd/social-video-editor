@@ -75,6 +75,7 @@ class Scene(ABC):
     overlay = False            # True: drawn over the video on a transparent background
     default_dur = 3.5
     neighbours = False                     # True: its spec gets `around` and `before` (application/graphic.py)
+    hears = False                          # True: its spec gets `heard`, what is said while it is seen: [[word, start, end], …]
     entrance: float | None = None          # seconds until it can be read, when it is not `settle` (a scene that
     #                                        never settles sets settle = dur, and says here when it has come in)
     camera: str | None = None  # a move this template always takes ("none": it stays still); None: from the theme

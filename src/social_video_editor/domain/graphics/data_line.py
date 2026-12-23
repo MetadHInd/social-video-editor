@@ -11,11 +11,13 @@ from . import kit, motion, sets, solids
 from .canvas import Canvas, saved
 from .charts import LineChart as FlatLineChart
 from .colors import mix
+from .lands import ARRIVES, DRAWN, SEEN, lands, reached
 from .links import wordless
 from .paths import Point, circle, poly, rect, round_rect
 from .scene import template
 
 Box = tuple[float, float, float, float]
+LANDING = 0.3                  # seconds the value takes to land over its point
 
 
 def _over(a: Box, b: Box) -> float:
@@ -100,6 +102,13 @@ class LineChart(FlatLineChart):
         self.pops = [[self.t_line + i * self.seg for i in range(n)] for _ in self.series]
         self.stamp = self.t_line + self.draw_dur + min(0.08, 0.1 * rest)
         self.settle = min(self.stamp + 0.75, self.dur)
+        self.told = lands(self.spec, n, self.dur, "line_chart", "points")
+        if self.told:
+            self.t_line = self.told[0] - DRAWN - ARRIVES
+            self.draw_dur = self.told[-1] - ARRIVES - self.t_line
+            self.pops = [[at - SEEN for at in self.told] for _ in self.series]
+            self.stamp = self.told[self.hi] - LANDING
+            self.settle = min(self.told[-1] + 0.75, self.dur)
         self._plate()
         self._small_values()
 
@@ -254,6 +263,8 @@ class LineChart(FlatLineChart):
     # ── time ─────────────────────────────────────────────────────────────────
     def _tip(self, t: float) -> float:
         """How many segments are built at `t`: each one leaves and arrives softly, and never goes past its point."""
+        if self.told:
+            return reached(self.told, t)
         q = motion.clamp01((t - self.t_line) / self.draw_dur) * (len(self.labels) - 1)
         i = min(int(q), len(self.labels) - 2)
         return i + 0.45 * (q - i) + 0.55 * motion.ease_in_out(q - i)
@@ -441,11 +452,11 @@ class LineChart(FlatLineChart):
         st, z = self.st, self.st.px
         color = self.inks[0]
         hx, hy = self.pts[0][self.hi]
-        landed = motion.progress(t, self.stamp, 0.3)
+        landed = motion.progress(t, self.stamp, LANDING)
         if landed > 0:
             kit.rail(cv, st, [(hx, hy + z(26)), (hx, self.floor - z(6))], t, color=solids.over(st, color), width=z(5), alpha=0.75)
         x, y = self._marker(t)
-        if t < self.stamp:
+        if t < max(self.stamp, self.t_line + self.draw_dur):
             kit.trail(cv, st, "marker", self._marker, t, scale=1.2)
         elif solids.alive(st):
             y -= z(7) * motion.wave(t, 0.1, 2)
@@ -471,7 +482,7 @@ class LineChart(FlatLineChart):
         kit.sparkles(cv, st, (x0, y0, x1 - x0, y1 - y0), t, seed=13, size=z(22), appear=landed)
 
     def sounds(self):
-        return [("whoosh", 0.0), ("pop", self.stamp)]
+        return [("whoosh", 0.0), ("pop", self.told[self.hi] if self.told else self.stamp)]
 
     def lines(self):
         named = self.names if len(self.series) > 1 else []

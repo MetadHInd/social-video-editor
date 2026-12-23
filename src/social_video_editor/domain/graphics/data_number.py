@@ -8,6 +8,7 @@ from . import kit, motion, sets, solids
 from .canvas import Canvas, saved
 from .colors import mix
 from .icons import icon_ink
+from .lands import LEAD as COMING, lands
 from .links import figures
 from .paths import Point, circle, poly
 from .scene import template
@@ -32,6 +33,7 @@ class Number(FlatNumber):
     scales = (1.0,)
     parallax = (1.0, 1.0, 1.4)
     still_place = True
+    waits = False
 
     def layout(self) -> None:
         st, z, sp = self.st, self.st.px, self.spec
@@ -85,6 +87,12 @@ class Number(FlatNumber):
         self.right = self.left + self.total_w
         self.count_dur = min(0.7, 0.42 * self.dur) if self.counts else 0.0
         self.impact = max(self.count_dur, min(0.28, 0.3 * self.dur))
+        self.comes = -0.12                                                    # it is already coming down at the cut
+        told = lands(sp, 1, self.dur, "number", "figure")
+        self.waits = bool(told)                                               # the step waits for its figure
+        if told:
+            self.impact, self.comes = told[0], told[0] - COMING
+            self.count_dur = COMING - 0.12 if self.counts else 0.0
         self.settle = min(self.impact + 0.8, self.dur)
         self.block = (st.safe_w, st.safe_h * self.fill)
         self._around()
@@ -202,8 +210,15 @@ class Number(FlatNumber):
     # ── drawing ──────────────────────────────────────────────────────────────
     def _fall(self, t: float) -> float:
         """How far above its step the figure is: it is already coming down at the cut, and it does not bounce."""
+        if self.waits:
+            q = motion.progress(t, self.comes, COMING)
+            return 0.0 if self._lifts() else self.drop * (1 - q * q)
         q = motion.clamp01((t + 0.12) / (self.impact + 0.12))
         return self.drop * (1 - q * q)
+
+    def _lifts(self) -> bool:
+        """Whether the figure comes up from the step with its thing on top (it was standing there), instead of falling."""
+        return self.waits and bool(self.icon) and not self.side
 
     def draw(self, cv: Canvas, t: float) -> None:
         st, z = self.st, self.st.px
@@ -211,6 +226,11 @@ class Number(FlatNumber):
         since, up = t - self.impact, self._fall(t)
         hit = motion.shake(since) if since >= 0 else 0.0
         near = 1 - up / self.drop if self.drop > 1 else 1.0                    # its shadow closes as it comes
+        here, tall = t >= self.comes or not self.waits, 1.0
+        if self._lifts():
+            near = tall = motion.ease_out(motion.progress(t, self.comes, COMING))
+        elif not here:
+            near = 0.0
         base = self.base - up
         live = solids.alive(st)
         glow = motion.wave(t, 0.1) if live else 0.5
@@ -224,12 +244,13 @@ class Number(FlatNumber):
             self._thing(cv, self.icon_x, self.floor - 0.35 * d.y, t, since, hit)
         solids.dust(cv, st, self.left, self.right + d.x, self.floor, since, mix(self.color, p.text, 0.3), 1.2)
         press = 0.05 * hit
-        with saved(cv), figures(cv, self.figures_stay):
-            cv.translate(0, base)
-            cv.scale(1.0, 1 - press)
-            self._figure(cv, t, hit, p)
+        if here and tall > 0.01:
+            with saved(cv), figures(cv, self.figures_stay):
+                cv.translate(0, base)
+                cv.scale(1.0, (1 - press) * tall)
+                self._figure(cv, t, hit, p)
         if self.icon and not self.side:
-            top = base - self._tall(self.size) * (1 - press) - 0.45 * d.y
+            top = base - self._tall(self.size) * (1 - press) * tall - 0.45 * d.y * tall
             self._thing(cv, self.icon_x + 0.3 * d.x, top, t, since, hit)
         self.head.draw(cv, t)
         for k, row in enumerate(self.sub_rows):
@@ -241,7 +262,7 @@ class Number(FlatNumber):
     def _figure(self, cv: Canvas, t: float, hit: float, p) -> None:
         """The figure on y = 0, its unit at its right. It counts to its value before it touches the ground."""
         st = self.st
-        rows = [self._text(motion.progress(t, -0.12, self.count_dur + 0.12))] if self.counts else self.rows
+        rows = [self._text(motion.progress(t, self.comes, self.count_dur + 0.12))] if self.counts else self.rows
         for k, row in enumerate(rows):
             y = -(len(rows) - 1 - k) * LEAD * self.size - self._word_h(self.size)
             w = st.measure(row, "number", self.size)

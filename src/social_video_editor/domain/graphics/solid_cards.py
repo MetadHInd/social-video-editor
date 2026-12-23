@@ -9,6 +9,7 @@ from . import kit, motion, props, templates
 from .canvas import Canvas
 from .colors import mix
 from .icons import ICONS, find_icon
+from .lands import LEAD, lands
 from .links import wordless
 from .paths import circle, poly, rect, round_rect
 from .props import Heading, Placed, on, slab, tone
@@ -121,6 +122,10 @@ class ListScene(Placed, templates.ListScene):
         self.tints = [inks[i % len(inks)] if m == "n" else self.color for i, m in enumerate(self.marks)]      # numbers: each in an ink
         self.starts = [s - min(0.10, 0.05 * d) for s in props.spread(n, 0.0, min(0.62 * d, d - 0.9) if d > 1.8 else 0.4 * d, 1.5)]
         self.fly = min(0.42, 0.16 * d)
+        told = lands(sp, n, d, "list")
+        if told:
+            self.fly = LEAD
+            self.starts = [at - LEAD for at in told]
         self.settle = self.starts[-1] + self.fly + 0.5
 
     def focus(self) -> tuple[float, float]:
@@ -221,7 +226,7 @@ class ListScene(Placed, templates.ListScene):
             props.bits(cv, st, bx, top + h / 2, t - self._lands(i), px(140), [color, *props.many(st, color)[1:3]], n=9, seed=i * 7, spread_deg=300, dur=0.5)
 
     def sounds(self):
-        return [ev for i, s in enumerate(self.starts) for ev in ((("whoosh", max(s, 0.0)),) if i == 0 else ()) + (("pop", self._lands(i)),)]
+        return [ev for i, s in enumerate(self.starts) for ev in ((("whoosh", max(s, 0.0)),) if i == 0 else ()) + (("pop", max(self._lands(i), 0.0)),)]
 
 
 # ── product card ─────────────────────────────────────────────────────────────

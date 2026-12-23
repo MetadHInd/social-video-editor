@@ -237,6 +237,7 @@ Removed (dropped on load) in `config.output`: `perfiles`
 | `cifras_en_contexto` | `figure_context` |
 | `escenas_ajustadas` | `scene_fit` |
 | `barras_con_verbos` | `verb_bars` |
+| `graficos_con_la_voz` | `anchor_graphics` |
 | `transiciones_auto` | `auto_transitions` |
 | `plantillas_auto` | `auto_templates` |
 

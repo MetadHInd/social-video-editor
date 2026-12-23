@@ -163,6 +163,7 @@ script.md ──parse_script──▶ Script (sentences, cues)
                                ▼  pauses.shorten_plan_pauses, then explainer.frame_shots (punch-ins, face focus)
                             plan.json
 render: timeline ──cutaways.resolve──▶ Cutaway(start, end) ──▶ one silent segment each (cache/segments/cut_*)
+        ──voice.follow_voice (domain/anchors.py)──▶ the spec each graphic is drawn with: the second its items are said (`times`)
         ──compose──▶ joined shots ▸ cutaways overlaid by time ▸ text layer ▸ audio (untouched by cutaways)
 ```
 

@@ -21,7 +21,7 @@ from .paths import Path, Point, circle, poly, rect
 from .scene import template
 from .spec import required, split_list
 from .templates import Diagram as FlatDiagram
-from .templates import _icon_name
+from .templates import _icon_name, arrivals
 from .theme import ink
 
 Box = tuple[float, float, float, float]
@@ -153,6 +153,14 @@ class Diagram(FlatDiagram):
         first = self.t0 + 0.1 * self.seg
         self.leaves = [first + i * self.seg for i in range(len(parsed))]
         self.arrives = [a + self.travel_dur for a in self.leaves]
+        self.travels, self.gaps = [self.travel_dur] * len(parsed), [self.seg] * len(parsed)      # of each step, and what it has
+        told = arrivals(self.spec, len(parsed), self.dur)
+        if told:                                                       # it gets to each thing when the thing is said
+            self.arrives = told[1:]
+            self.gaps = [b - a for a, b in zip(told, told[1:], strict=False)]
+            self.follows = self.dur >= 2.4 and self.arrives[0] >= 0.5 and all(g >= 0.9 for g in self.gaps[1:])
+            self.travels = [min(0.55 * g, g - PAUSE - MOVE, 1.3) if self.follows and k else min(0.75 * g, 1.3) for k, g in enumerate(self.gaps)]
+            self.leaves = [at - way for at, way in zip(self.arrives, self.travels, strict=True)]
         self.end = self.arrives[-1] if parsed else self.t0
         self.settle = min(self.end + (PAUSE + 0.75 if self.follows else 0.4), self.dur)
 
@@ -468,7 +476,7 @@ class Diagram(FlatDiagram):
         if k < 0:
             return (self.edges[0]["way"][0] if self.edges else self.spots[0]), -1
         way = self.edges[k]["way"]
-        q = motion.ease_in_out(motion.progress(t, self.leaves[k], self.travel_dur)) * (len(way) - 1)
+        q = motion.ease_in_out(motion.progress(t, self.leaves[k], self.travels[k])) * (len(way) - 1)
         i = min(int(q), len(way) - 2)
         a, b, f = way[i], way[i + 1], q - i
         at = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
@@ -507,7 +515,7 @@ class Diagram(FlatDiagram):
             last = k
             while last + 1 < len(self.edges):
                 more, s = self._shot(list(range(k, last + 2)), near)
-                if self.seg >= 1.05 or (s < 0.72 * size and s < 0.95 * st.px(290)):
+                if self.gaps[last + 1] >= 1.05 or (s < 0.72 * size and s < 0.95 * st.px(290)):
                     break
                 last, shot = last + 1, more
             steps.append((k, last, shot))
@@ -696,7 +704,7 @@ class Diagram(FlatDiagram):
         cv.fill(self._ribbon(view, way, CABLE * 1.5, 0.0).moved(st.px(4), st.px(7)), p.shadow, 0.35)
         cv.fill(self._ribbon(view, way, CABLE * 1.3), dark)
         cv.fill(self._ribbon(view, way, CABLE * 0.62), mix(p.line, p.floor_lit, 0.2))
-        done = motion.ease_in_out(motion.progress(t, self.leaves[k], self.travel_dur))
+        done = motion.ease_in_out(motion.progress(t, self.leaves[k], self.travels[k]))
         last = len(way) - 1
         if done > 0.01:
             lit = way[:max(int(done * last), 1) + 1]

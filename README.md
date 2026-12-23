@@ -95,7 +95,8 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   voice, with subtitles that say what the script says. While the presenter is on screen, small
   illustrated notes pop up around them as things are named, and cuts and long shots rotate three
   framings and drift slowly, so one camera reads like several. Optionally the presenter stays in a
-  corner window (picture-in-picture) over the graphics. Mark stretches with `[short name]` … `[/short]`
+  corner window (picture-in-picture) over the graphics. The data of a graphic waits for the voice: each bar, point,
+  row or step comes in when it is said. Mark stretches with `[short name]` … `[/short]`
   (or let the engine propose them, `script.shorts: auto`) and `sve render <project> --short name` makes each a
   vertical video of its own; a voice memo works as the recording too (drawn on the theme's backdrop), and
   `subtitles.style: caption` draws the subtitles in the graphics' narration box.

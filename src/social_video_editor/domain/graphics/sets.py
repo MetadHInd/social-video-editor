@@ -16,6 +16,7 @@ from ..models import PlanError
 from . import colors, kit, motion, space
 from .canvas import Canvas, saved
 from .icons import ICONS, label_icon
+from .lands import between, seconds_of
 from .paths import Path, Point, circle, poly, rect, round_rect
 from .scene import Scene, Stage, element
 from .spec import number, seconds, split_list
@@ -49,24 +50,23 @@ def second(spec: dict, key: str, default: float) -> float:
 def times(spec: dict, n: int, dur: float, name: str, first: float = 0.5, step: float = 0.7, rest: float = 0.6,
           key: str = "times") -> list[float]:
     """When each of n things happens: the seconds written in `times`, else one after another every `step`
-    seconds from `first`. They never go back, and they are drawn together as much as it takes for the last one to
+    seconds from `first` ("-": between its neighbours). They never go back, and they are drawn together as much as it takes for the last one to
     have `rest` seconds left (a short graphic shows everything too)."""
-    given = spec.get(key)
-    values = [given] if isinstance(given, (int, float)) and not isinstance(given, bool) else split_list(given)
-    out: list[float] = []
-    if not values:
+    values = seconds_of(spec.get(key), name, key)
+    if all(v is None for v in values):
         room = max(dur - rest, 0.0)
         first = min(first, room * 0.4)
         step = min(step, (room - first) / max(n - 1, 1))
         return [first + i * step for i in range(n)]
-    for i in range(n):
-        v = number(values[i]) if i < len(values) else None
-        if i < len(values) and v is None:
-            raise PlanError(f"Graphic '{name}': {key} must be seconds, not {values[i]!r}")
-        at = v if v is not None else out[-1] + step
-        out.append(max(at, out[-1] if out else 0.0, 0.0))
-    last = max(dur - min(rest, 0.35), 0.0)
-    return [min(at, last) for at in out]
+    last, top = max(dur - min(rest, 0.35), 0.0), 0.0
+    values = [*values, *[None] * (n - len(values))][:n]
+    told = max((i for i, v in enumerate(values) if v is not None), default=-1)
+    for i, v in enumerate(values):
+        if v is not None:
+            top = values[i] = max(v, top, 0.0)
+        elif i > told:
+            values[i] = values[i - 1] + step if i else first
+    return [min(at, last) for at in between(values, last)]
 
 
 # ── reading ──────────────────────────────────────────────────────────────────

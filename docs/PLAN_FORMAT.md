@@ -543,7 +543,10 @@ With `framing.face` the presenter's face is found (one frame per second) and the
 keeps the face centered with the eyes on the upper third.
 
 Subtitles show the **script's own words**, timed by the voice (`script.subtitles: script`), so a word
-the transcription misheard is still written right; `speech` shows what was heard.
+the transcription misheard is still written right; `speech` shows what was heard. In this recipe a caption
+does not leave a word alone nor end on one that leads to the next ("and", "the", "of", "y", "que"…) when the
+captions next to it have room; `subtitles.max_words` / `max_chars`, a pause and the end of a sentence still
+separate them. It is the same for every `subtitles.style`.
 
 ### The plan
 
@@ -594,6 +597,26 @@ length; a `broll` cutaway with `seconds` never stays longer than that. What does
 is not in the video) is left out with a warning in `sve plan`, `sve report`, the render log and
 `summary.json` (`cutaway_warnings`). Cutaways are rendered once and cached (`cache/segments/cut_*`);
 graphics bring their sound effects; the text layer (subtitles) is drawn over them.
+
+### Graphics that follow the voice
+
+In the `explainer` recipe the data of a graphic appears **when the voice says it**. While a graphic is on screen, its items
+(the bars, the points of a line, the points of a list, the rows of a `versus`, the stops of a `diagram`, the figure of a
+`number`; also the items of `stamps`, `pile`, `radar`, `callouts` and `bullets`) are looked for in the words of the script,
+or in the transcription where there is none, and each one gets the second it is said as its
+[`times`](GRAPHICS.md#when-each-item-appears).
+
+- An item is known by its figure ("two hours" is `120 min`, "forty percent" is `40 %`), by its label or by the words of its
+  value, in Spanish and in English, with plurals and other endings. The figure wins over the label.
+- What it is not sure of is left open (the graphic puts it between its neighbours): a word several items share, a small number
+  without its unit or its label, a number that counts something else ("20 people" for `20 %`), a part of a longer amount
+  ("two point five" is no 5, "an hour and twenty" is no hour), another unit. When fewer than half of the items are found, or they are said in another order than the
+  data, the graphic keeps its own pace: write the data in the order you say it.
+- What is said of its sentence before the graphic comes in is there from its first frame.
+- It is worked out when the video is rendered and never written in `plan.json`: another take, a faster shot or a shorter
+  pause moves it by itself. `times` in the cue or the plan wins; `times="-"` leaves that graphic at its own pace, and
+  `script.anchor_graphics: false` all of them.
+- `sve report` says how many graphics follow the voice, and points at one of 4 s or more in which nothing new comes in for over 2.5 s.
 
 ### A presenter who is never alone on a still frame
 
@@ -748,6 +771,7 @@ saturation or sharpening; exposure only nudged) and measures it once for the who
 | `script.join_gap` | 0.6 | Consecutive sentences this close in the recording stay in one shot. |
 | `script.punch_in` | 1.08 | Zoom alternated at every visible jump cut (0 = off). |
 | `script.subtitles` | `script` | Subtitles from the script's words (`script`) or from the transcription (`speech`). |
+| `script.anchor_graphics` | `true` in `explainer` | Each item of a graphic appears when the voice says it ([above](#graphics-that-follow-the-voice)); `false`: every graphic at its own pace. In another recipe `true` turns it on, from the transcription. |
 | `script.support` | `true` | Propose `callouts` notes around the presenter where nothing else is on screen. |
 | `script.support_spread` | `false` | The notes of words said under a full-frame cutaway come in earlier, over the part said on camera (instead of being left out). |
 | `script.close_up` | 1.15 | A third framing: visible cuts go wide → punch-in → wide → close-up (0 = wide / punch-in only). |

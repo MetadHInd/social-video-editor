@@ -13,6 +13,7 @@ from . import kit, motion, sets, solids
 from .canvas import Canvas
 from .colors import mix
 from .icons import ICONS, icon_ink, label_icon
+from .lands import LEAD, lands
 from .paths import Point, circle, poly, rect
 from .scene import template
 from .templates import Bars as FlatBars
@@ -63,7 +64,14 @@ class Bars(FlatBars):
         self.block = (st.safe_w, st.safe_h * self.fill)
 
     def _times(self, n: int) -> None:
-        """One after another, and the one that is the point the last."""
+        """One after another, and the one that is the point the last; or each one at its time (lands.py)."""
+        told = lands(self.spec, n, self.dur, "bars", "bars")
+        if told:
+            self.grow = LEAD
+            self.starts = [at - LEAD for at in told]
+            self.landed, self.leveled = told[self.hi], told[-1]
+            self.settle = min(told[-1] + 0.7, self.dur)
+            return
         rest = min(max(0.36 * self.dur, 0.4), 2.2)
         self.grow = min(0.75, 0.4 * self.dur)
         pace = min(max((self.dur - rest - self.grow) / max(n - 0.6, 1), 0.03), 0.9)
@@ -72,6 +80,7 @@ class Bars(FlatBars):
         for k, i in enumerate(order):
             self.starts[i] = (k - 0.4 * (n > 1)) * pace - (0.12 if n == 1 else 0.0)      # (at the cut the first is already rising)
         self.landed = self.starts[self.hi] + self.grow
+        self.leveled = self.landed                                     # when its line goes along the others
         self.settle = min(self.landed + 0.7, self.dur)
 
     def _title(self, column: bool) -> None:
@@ -321,7 +330,7 @@ class Bars(FlatBars):
     def _level(self, cv: Canvas, t: float) -> None:
         """A line at the height of the one that is the point, along all the others."""
         st, z = self.st, self.st.px
-        q = motion.ease_out(motion.progress(t, self.landed + 0.05, 0.45))
+        q = motion.ease_out(motion.progress(t, self.leveled + 0.05, 0.45))
         if q <= 0 or len(self.values) < 2 or not self.values[self.hi]:
             return
         v = self.values[self.hi] * self.scale

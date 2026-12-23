@@ -27,6 +27,7 @@ from ..log import log
 from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, with_neighbours
 from .services import Services
 from .transitions import Joiner, busy, sounds_of, words_of
+from .voice import follow_voice
 
 CUTAWAY_VERSION = 2
 BESIDE = 0.05               # what is next to a graphic is what is on screen this long (s) before and after it
@@ -122,7 +123,7 @@ def place_cutaways(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H
 @dataclass
 class Arranged:
     """Everything the render draws, decided before drawing: the cutaways in their place and the final spec
-    of every graphic (camera, neighbours), by index of its shot or of its cutaway."""
+    of every graphic (camera, neighbours, what the voice says in it), by index of its shot or of its cutaway."""
     cutaways: list[Cutaway]
     warnings: list[str]
     shots: dict[int, dict]
@@ -132,8 +133,8 @@ class Arranged:
 def arrange(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H: int, infos: list[dict] | None,
             analyses: list[dict] | None, base: Path | None = None) -> Arranged:
     placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=base, infos=infos, analyses=analyses)
-    return Arranged(placed, warnings, *graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base,
-                                                     together=bool(plan.get(TOGETHER))))
+    specs = graphic_specs(svc, cfg, tl, placed, W, H, infos, analyses, base=base, together=bool(plan.get(TOGETHER)))
+    return Arranged(placed, warnings, *follow_voice(cfg, plan, tl, placed, analyses, *specs))
 
 
 def graphic_specs(svc: Services, cfg: dict, tl: Timeline, placed: list[Cutaway], W: int, H: int,

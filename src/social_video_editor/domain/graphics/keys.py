@@ -14,13 +14,13 @@ SHARED = frozenset("""template dur duration caption color camera camera_amount
     type source start end speed role transition effects beats continuous search from_shot from_shots background_from text tilt columns
     focus_x focus_y volume_db mute freeze note score peak voice group motion motion_amount auto_tone subdivision
     transition_out transition_at item_times said_at
-    at_sentence until_sentence from_word fit said query_local query_lang fallback seconds file query pip brand framing clip_start around before
+    at_sentence until_sentence from_word fit said query_local query_lang fallback seconds file query pip brand framing clip_start around before heard
     times fps sound sounds sfx id name_id layer z""".split())
 KEYS = {
-    "title": "text kicker icon", "bars": "data unit prefix title source highlight icon max",
-    "number": "value label unit prefix sub source icon from count", "product_card": "name image specs price source icon",
-    "headline": "text outlet date highlight icon", "list": "items title marks icon", "diagram": "nodes icons edges title layout source",
-    "line_chart": "data data2 series unit prefix title source highlight min max", "versus": "left right rows icons title source",
+    "title": "text kicker icon", "bars": "data unit prefix title source highlight icon max times",
+    "number": "value label unit prefix sub source icon from count times", "product_card": "name image specs price source icon",
+    "headline": "text outlet date highlight icon", "list": "items title marks icon times", "diagram": "nodes icons edges title layout source times",
+    "line_chart": "data data2 series unit prefix title source highlight min max times", "versus": "left right rows icons title source times",
     "code": "lines text lang prompt output highlight result file title", "screen": "image focus_x focus_y zoom frame url label title source",
     "lower_third": "text kicker", "callouts": "items times icons link", "bullets": "items times", "pip_frame": "rect label",
     "scene": "subject action target text kicker icon icons",

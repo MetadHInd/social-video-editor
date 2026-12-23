@@ -19,6 +19,7 @@ from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
 from .icons import ICONS, draw_icon, icon_ink, label_icon
+from .lands import LEAD, lands
 from .links import wordless
 from .measures import chart_values, money_before
 from .paths import cut, length, point_at, poly, rect, round_rect, smooth_points
@@ -57,6 +58,8 @@ class Bars(Scene):
     data="Before:15, 2026:40" · unit · prefix · title · source · highlight (label or 1-based index;
     default the last) · max · color
     """
+
+    grow = GROW
 
     def _read(self) -> None:
         st, sp = self.st, self.spec
@@ -121,8 +124,10 @@ class Bars(Scene):
         self.title_y = top_y + self.title_size * 0.9
         self.rows_y = [top_y + title_h + i * pitch for i in range(n)]
         self.source_y = top_y + height
-        self.starts = [i * STAGGER for i in range(n)]
-        self.settle = self.starts[-1] + GROW + 0.3
+        told = lands(sp, n, self.dur, "bars", "bars")
+        self.grow = LEAD if told else GROW
+        self.starts = [at - LEAD for at in told] if told else [i * STAGGER for i in range(n)]
+        self.settle = self.starts[-1] + self.grow + 0.3
 
     def _highlight(self, value) -> int:
         if value in (None, ""):
@@ -145,7 +150,7 @@ class Bars(Scene):
         return self.zero_x + math.copysign(self.widths[self.hi], self.values[self.hi]), self.rows_y[self.hi] + self.bar_dy + self.bar_h / 2
 
     def shines(self) -> float:
-        return self.starts[self.hi] + 0.6 * GROW                          # its bar is about there
+        return self.starts[self.hi] + 0.6 * self.grow                          # its bar is about there
 
     def draw(self, cv: Canvas, t: float) -> None:
         st, c, z = self.st, self.st.theme["colors"], self.z
@@ -169,7 +174,7 @@ class Bars(Scene):
             for q in (0.25, 0.5, 0.75):                                            # quarter marks on the empty gauge
                 qx = self.bar_x + self.track_w * q
                 cv.stroke(rect(qx, by + self.bar_h * 0.66, 0.1, self.bar_h * 0.34), c["bg"], z(4), 0.8, cap="butt")
-            p = motion.progress(t, start, GROW)
+            p = motion.progress(t, start, self.grow)
             room = self.bar_x + self.track_w - self.zero_x if val > 0 else self.zero_x - self.bar_x
             cur = min(max(w * motion.action(p), 0.0), room) if p > 0 else 0.0       # it bounces inside its gauge
             left = self.zero_x if val >= 0 else self.zero_x - cur
@@ -178,7 +183,7 @@ class Bars(Scene):
             if cur > 0:
                 with kit.boiled(cv, st, i + 1, t, self.zero_x, cy):
                     kit.shape(cv, st, rect(left, by, cur, self.bar_h), self.color if hi else c["muted"],
-                              self.ink if hi else None, halo=False, shake=motion.shake(t - start - GROW) if hi else 0.0)
+                              self.ink if hi else None, halo=False, shake=motion.shake(t - start - self.grow) if hi else 0.0)
                     kit.shade(cv, st, rect(left, by + self.bar_h * 0.64, cur, self.bar_h * 0.36), 0.3)
                     cv.fill(rect(left + z(8), by + z(9), max(cur - z(16), 0), z(6)), c["paper"], 0.35)    # a shine
             if st.vertical:                                # right end of the label line (fixed, so it does not jump)
@@ -191,7 +196,7 @@ class Bars(Scene):
                 if self.unit:
                     kit.text(cv, st, self.unit, vx + vw + z(10), vy, "number", self.unit_size, c["paper"], p=kit.printed(t, start))
             if hi and p > 0:
-                landed = motion.progress(t, start + GROW, 0.3)
+                landed = motion.progress(t, start + self.grow, 0.3)
                 kit.draw_element("marker", cv, st, self.zero_x + math.copysign(cur, val), cy + _bob(self, t, landed >= 1), t, scale=self.k)
                 if landed > 0:
                     kit.sparkle(cv, st, vx - z(20), vy - self.value_size * 0.9, z(15) * landed, t, 0.3)
@@ -199,7 +204,7 @@ class Bars(Scene):
         kit.source_line(cv, st, self.source, x0, self.source_y, p=kit.printed(t, 0.25), size=z(26))
 
     def sounds(self):
-        return [("whoosh", 0.0), ("pop", self.starts[self.hi] + GROW)]
+        return [("whoosh", 0.0), ("pop", max(self.starts[self.hi] + self.grow, 0.0))]
 
     def lines(self):
         return [x for x in (" ".join(self.title_rows), *self.labels, self.source) if x]
@@ -215,6 +220,8 @@ class Number(Scene):
     """
 
     default_dur = 3.0
+
+    comes = 0.0
 
     def _read(self) -> None:
         st, sp = self.st, self.spec
@@ -272,7 +279,10 @@ class Number(Scene):
         self.source_y = top + height
         self.lh = lh
         self.count_dur = 0.7 if self.counts else 0.0
-        self.impact = max(self.count_dur, 0.28)
+        self.impact, self.comes = max(self.count_dur, 0.28), 0.0            # when it lands, and when it starts to come
+        told = lands(sp, 1, self.dur, "number", "figure")
+        if told:
+            self.impact, self.comes, self.count_dur = told[0], told[0] - LEAD, LEAD if self.counts else 0.0
         self.settle = self.impact + 0.6
 
     def _text(self, p: float) -> str:
@@ -297,15 +307,16 @@ class Number(Scene):
                       active=motion.shake(since))
         if self.label:
             kit.tag(cv, st, self.label, self.cx, self.label_y, self.label_size, anchor="center")
-        shown = self._text(motion.progress(t, 0, self.count_dur) if self.counts else 1.0)
+        shown = self._text(motion.progress(t, self.comes, self.count_dur) if self.counts else 1.0)
         x = self.cx - self.total_w / 2
-        scale = motion.stamp_scale(motion.progress(t, 0, 0.36)) + 0.05 * motion.shake(since)
-        with kit.tilted(cv, 0.0, self.cx, self.mid_y, scale):
-            path = cv.text_path(shown, x, self.base_y, "number", self.size)
-            kit.shape(cv, st, path, self.color, self.ink, halo=False, shake=motion.shake(since))
-            if self.unit:
-                kit.text(cv, st, self.unit, x + st.measure(shown, "number", self.size) + self.gap, self.base_y, "number",
-                         self.unit_size, c["paper"])
+        scale = motion.stamp_scale(motion.progress(t, self.comes, 0.36)) + 0.05 * motion.shake(since)
+        if t >= self.comes:
+            with kit.tilted(cv, 0.0, self.cx, self.mid_y, scale):
+                path = cv.text_path(shown, x, self.base_y, "number", self.size)
+                kit.shape(cv, st, path, self.color, self.ink, halo=False, shake=motion.shake(since))
+                if self.unit:
+                    kit.text(cv, st, self.unit, x + st.measure(shown, "number", self.size) + self.gap, self.base_y, "number",
+                             self.unit_size, c["paper"])
         kit.thread(cv, st, kit.squiggle(self.cx - self.total_w * 0.36, self.cx + self.total_w * 0.36, self.base_y + z(26), z(6), 4),
                    motion.ease_out(motion.progress(t, self.impact, 0.4)))
         for k, row in enumerate(self.sub_rows):
@@ -616,6 +627,7 @@ class ListScene(Scene):
 
     default_dur = 4.5
     beat_share = 0.5
+    lead = 0.0
 
     def layout(self) -> None:
         st, sp, z = self.st, self.spec, self.z
@@ -659,7 +671,9 @@ class ListScene(Scene):
             y += hh + gap
         n = len(self.items)
         step = min(max((self.dur - 1.4) / n, 0.18), 0.5)
-        self.starts = [i * step for i in range(n)]
+        told = lands(sp, n, self.dur, "list")
+        self.starts = [at - LEAD for at in told] if told else [i * step for i in range(n)]
+        self.lead = LEAD if told else 0.0                  # from when a point starts to come in to its sound
         self.settle = self.starts[-1] + 0.7
 
     def draw(self, cv: Canvas, t: float) -> None:
@@ -701,7 +715,7 @@ class ListScene(Scene):
                      appear=motion.progress(t, self.starts[-1] + 0.3, 0.3))
 
     def sounds(self):
-        return [("pop", s) for s in self.starts]
+        return [("pop", max(s + self.lead, 0.0)) for s in self.starts]
 
     def lines(self):
         return [x for x in (" ".join(self.title_rows), *self.items) if x]
@@ -786,6 +800,11 @@ def _bezier(p0, c1, c2, p3, n: int = 24) -> list:
         a, b, c, d = (1 - s) ** 3, 3 * (1 - s) ** 2 * s, 3 * (1 - s) * s ** 2, s ** 3
         out.append((a * p0[0] + b * c1[0] + c * c2[0] + d * p3[0], a * p0[1] + b * c1[1] + c * c2[1] + d * p3[1]))
     return out
+
+
+def arrivals(spec: dict, arrows: int, dur: float) -> list[float] | None:
+    """When the marker gets to each stop of its way (`times`): the thing it leaves from, then where each arrow ends."""
+    return lands(spec, arrows + 1, dur, "diagram", "stops of the way (where it starts, then the end of each arrow)", gap=0.25) if arrows else None
 
 
 @template("diagram")
@@ -890,6 +909,12 @@ class Diagram(Scene):
         if self.seg < 0.35:
             raise PlanError(f"Graphic 'diagram': {len(self.edges)} steps do not fit in {self.dur} s (give it more 'dur')")
         self.settle = self.t0 + len(self.edges) * self.seg + 0.35
+        self.begins, self.segs = [self.t0 + i * self.seg for i in range(len(self.edges))], [self.seg] * len(self.edges)     # each arrow
+        told = arrivals(sp, len(self.edges), self.dur)
+        if told:
+            self.segs = [min((b - a) / 0.9, 1.3) for a, b in zip(told, told[1:], strict=False)]
+            self.begins = [at - 0.9 * seg for at, seg in zip(told[1:], self.segs, strict=True)]
+            self.settle = told[-1] + 0.45
 
     def _links(self, time: bool = True) -> list[tuple[int, int, str]]:
         """The arrows: the ones written; without any, a chain joins its things in order (if there is `time` to)."""
@@ -1127,7 +1152,7 @@ class Diagram(Scene):
     def _node(self, cv: Canvas, i: int, t: float) -> None:
         st, z = self.st, self.z
         cx, cy = self.centers[i]
-        arrivals = [self.t0 + k * self.seg + self.seg * 0.9 for k, e in enumerate(self.edges) if e["to"] == i]
+        arrivals = [self._arrives(k) for k, e in enumerate(self.edges) if e["to"] == i]
         pulse = sum(motion.shake(t - a) for a in arrivals)
         scale = motion.stamp_scale(motion.progress(t, i * 0.08, 0.36), 0.6) + 0.1 * pulse
         color, _ = self.fills[i]
@@ -1143,10 +1168,14 @@ class Diagram(Scene):
         kit.tag(cv, st, self.names[i], cx, cy + self.s / 2 + z(12) + self.tag_h / 2, self.tag_size, anchor="center", index=i,
                 p=motion.progress(t, i * 0.08, 0.3))
 
+    def _arrives(self, k: int) -> float:
+        """When the marker gets to the end of the arrow `k`."""
+        return self.begins[k] + self.segs[k] * 0.9
+
     def _marker(self, t: float) -> tuple[float, float]:
         """Where the marker is at `t`: on the arrow being played."""
-        k = min(max(int((t - self.t0) / self.seg + 1e-9), 0), len(self.edges) - 1)
-        travel = motion.ease_in_out(motion.progress(t, self.t0 + k * self.seg + self.seg * 0.15, self.seg * 0.75))
+        k = max((i for i, start in enumerate(self.begins) if t >= start - 1e-9), default=0)
+        travel = motion.ease_in_out(motion.progress(t, self.begins[k] + self.segs[k] * 0.15, self.segs[k] * 0.75))
         return cut(self.edges[k]["pts"], travel)[-1]
 
     def _steps(self, cv: Canvas, t: float, current: int) -> None:
@@ -1159,7 +1188,7 @@ class Diagram(Scene):
         if len(xs) > 1:
             kit.thread(cv, st, [(xs[0], y), (xs[-1], y)], motion.ease_out(motion.progress(t, 0.1, 0.4)), alpha=0.5)
         for k, x in enumerate(xs):
-            arrive = self.t0 + k * self.seg + self.seg * 0.9
+            arrive = self._arrives(k)
             done = t >= arrive
             p = motion.progress(t, 0.12 + k * 0.06, 0.3)
             if p <= 0:
@@ -1180,11 +1209,11 @@ class Diagram(Scene):
         marker_at = self.edges[0]["pts"][0] if self.edges else None
         current = -1
         for k, e in enumerate(self.edges):
-            start = self.t0 + k * self.seg
+            start = self.begins[k]
             if t < start:
                 break
             current = k
-            drawn = motion.ease_out(motion.progress(t, start, self.seg * 0.35))
+            drawn = motion.ease_out(motion.progress(t, start, self.segs[k] * 0.35))
             part = kit.thread(cv, st, e["pts"], drawn)
             if drawn >= 1 and length(part) > 0:
                 (hx, hy), deg = point_at(e["pts"], 1.0)
@@ -1192,10 +1221,10 @@ class Diagram(Scene):
             marker_at = self._marker(t)
         if current >= 0:                                    # the connection in use: dashes march along it
             e = self.edges[current]
-            if t >= self.t0 + current * self.seg + self.seg * 0.35:
+            if t >= self.begins[current] + self.segs[current] * 0.35:
                 kit.rail(cv, st, cut(e["pts"], 0.93), t, color=self.fills[e["to"]][0], width=st.px(4))
         lit = self.edges[current]["to"] if current >= 0 else None
-        if current >= 0 and t < self.t0 + current * self.seg + self.seg * 0.9:
+        if current >= 0 and t < self._arrives(current):
             lit = None                                      # the light comes on when the marker arrives
         if lit is not None:
             kit.glow(cv, st, *self.centers[lit], self.s * 0.82, self.fills[lit][0], t)
@@ -1210,10 +1239,10 @@ class Diagram(Scene):
         for k, e in enumerate(self.edges[:current + 1]):
             if e["label"]:
                 kit.tag(cv, st, e["label"], *e["label_at"], self.edge_size, anchor=e["anchor"], index=k + 1,
-                        p=motion.progress(t, self.t0 + k * self.seg + 0.05, 0.3))
+                        p=motion.progress(t, self.begins[k] + 0.05, 0.3))
 
     def sounds(self):
-        return [("whoosh", 0.0)] + [("pop", self.t0 + k * self.seg + self.seg * 0.9) for k in range(len(self.edges))]
+        return [("whoosh", 0.0)] + [("pop", self._arrives(k)) for k in range(len(self.edges))]
 
     def lines(self):
         return [x for x in (" ".join(self.title_rows), *self.names, *(e["label"] for e in self.edges)) if x]
