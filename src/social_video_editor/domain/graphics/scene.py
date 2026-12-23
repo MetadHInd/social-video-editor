@@ -1,5 +1,9 @@
 """A graphic as a scene: where it is drawn (Stage), what it draws at each instant (Scene) and the
-registries of templates and reusable elements (packs add to both)."""
+registries of templates and reusable elements (packs add to both).
+
+A full-frame scene has three layers at different depths — scenery() behind, draw() the subject,
+foreground() in front — that the camera (camera.py) moves by different amounts, plus the narration
+caption, which stays still on top. An overlay (drawn over the video) is a single flat picture."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -7,8 +11,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..models import PlanError
+from . import camera as cameras
 from . import motion
 from .canvas import Canvas, fake_measure
+from .probe import ProbeCanvas, union
 from .spec import seconds
 
 # safe zone as fractions (x0, y0, x1, y1): vertical keeps clear of the apps' buttons on the right and
@@ -31,6 +37,7 @@ class Stage:
     measure: Callable[[str, str, float], float] = fake_measure
     language: str = "es"
     image_size: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # None = unreadable
+    varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)
     vertical: bool = field(init=False)
     safe: tuple[float, float, float, float] = field(init=False)
@@ -64,12 +71,17 @@ class Scene(ABC):
     name = ""
     overlay = False            # True: drawn over the video on a transparent background
     default_dur = 3.5
+    camera: str | None = None  # a move this template always takes ("none": it stays still); None: from the theme
+    beat_share = 1.0           # how much of the theme's pulse it takes: less where small letters or figures are read
+    parallax: tuple[float, float, float] | None = None     # depths of scenery, draw and foreground (None: the theme's)
 
     scales: tuple[float, ...] | None = None      # sizes tried, largest first (None: from the theme)
 
     def __init__(self, spec: dict, stage: Stage):
         self.spec, self.st = spec, stage
         self.dur = seconds(spec, "dur", self.default_dur)
+        self.beats: list = []              # the music under it: [[second from its start, downbeat], …]
+        self.laps = 1                      # ambient loops before the settled picture repeats (motion.LAPS at most)
         self.exit_at: float | None = None  # when a closing animation starts (None: it just stays)
         sc = stage.theme.get("scale") or {}
         top = float(sc.get("max_vertical" if stage.vertical else "max", 1.8))
@@ -101,6 +113,15 @@ class Scene(ABC):
     def draw(self, cv: Canvas, t: float) -> None:
         """Draws the graphic at `t` seconds (the backdrop is already there)."""
 
+    def focus(self) -> tuple[float, float] | None:
+        """The point the graphic is about (the main bar, the figure, the product): the camera moves around it
+        and the light falls on it. None: the middle of what is drawn."""
+        return None
+
+    def shines(self) -> float | None:
+        """When the light on that point is at its brightest: when what the graphic is about gets there. None: at once."""
+        return None
+
     def scenery(self, cv: Canvas, t: float) -> None:
         """The place behind a full-frame graphic: the theme's stage (kit.scenery). A template — a pack's
         one too — may draw a place of its own here instead (a room, a street)."""
@@ -108,20 +129,89 @@ class Scene(ABC):
 
         kit.scenery(cv, self.st, t, seed=sum(map(ord, self.name)))
 
-    def paint(self, cv: Canvas, t: float) -> None:
+    def foreground(self, cv: Canvas, t: float) -> None:
+        """What is in front of the subject (nothing by default): out-of-focus leaves, a window frame, the back
+        of a chair. It moves more than the subject; keep it off the words. Not drawn on overlays."""
+
+    def caption(self, cv: Canvas, t: float) -> None:
+        """What is being said while the graphic is on screen: fixed, the camera does not move it."""
         from . import kit
 
+        if self.spec.get("caption"):
+            kit.caption(cv, self.st, str(self.spec["caption"]), t)
+
+    def paint(self, cv: Canvas, t: float) -> None:
+        """Every layer flat, without camera, lights or particles."""
         if not self.overlay:
             self.scenery(cv, t)
         self.draw(cv, t)
-        if self.spec.get("caption"):               # what is being said while the graphic is on screen
-            kit.caption(cv, self.st, str(self.spec["caption"]), t)
+        if not self.overlay:
+            self.foreground(cv, t)
+        self.caption(cv, t)
+
+    # ── depth: what the renderer does with the layers ────────────────────────
+    def on_stage(self) -> bool:
+        """Whether the theme's lights and particles belong here: yes on the theme's own stage, no in a place
+        a template draws itself (it has its own light). Override it to choose."""
+        return type(self).scenery is Scene.scenery
+
+    def layered(self) -> bool:
+        """Whether the renderer has to put the layers together itself (camera, lights, particles). False:
+        paint() is the whole picture."""
+        if self.overlay or type(self).paint is not Scene.paint:
+            return False
+        d = self.st.theme["decor"]
+        lit = self.on_stage() and any(float(d.get(k) or 0) > 0 for k in ("lights", "particles", "entrance_light"))
+        return lit or self._move() != "none" or bool(self.beats and self.pulse() > 0)
+
+    def pulse(self) -> float:
+        """How much the camera beats with the music (theme motion.pulse; 0: not at all)."""
+        return 0.0 if self.overlay or self.camera == "none" else self.beat_share * cameras.pulse_of(self.st.theme)
+
+    def _move(self) -> str:
+        if self.overlay:
+            return "none"
+        spec = self.spec if self.camera is None or self.spec.get("camera") else {**self.spec, "camera": self.camera}
+        move = cameras.choose(spec, self.st.theme, self.st.vertical, self.name)
+        return move if cameras.amount_of(self.spec, self.st.theme) > 0 else "none"
+
+    def shot(self) -> cameras.Camera:
+        """The camera of this graphic, with its move fitted to what the graphic draws."""
+        st, move = self.st, self._move()
+        moves = move != "none" or bool(self.beats and self.pulse() > 0)
+        words, edges, middle = self.extent() if moves else (None, (), None)
+        return cameras.Camera(st.W, st.H, move, cameras.amount_of(self.spec, st.theme), self.dur, self.settle, st.safe,
+                              words, edges, self.beats, self.pulse(), self.parallax or cameras.parallax_of(st.theme),
+                              cameras._seed(self.spec, self.name), self.focus() or middle)
+
+    def extent(self) -> tuple[tuple[float, float, float, float] | None, tuple[str, ...], tuple[float, float] | None]:
+        """(the box all its words take, the frame edges something of the subject is drawn up to all the time
+        — a table, not what flies by — and the middle of all it draws)."""
+        st, words, edges, drawn = self.st, [], None, []
+        near, inside = st.px(40), st.px(5)             # (a wobbling line may stay a little inside)
+        for t in sorted({self.settle * 0.6, self.settle, (self.settle + self.dur) / 2, max(self.dur - 0.04, 0.0)}):
+            cv = ProbeCanvas(st.W, st.H, st.measure)
+            self.draw(cv, t)
+            words += [box for _, box in cv.text_boxes]
+            drawn += [box for _, box in cv.text_boxes + cv.shapes]
+            now = set()
+            for _, (x0, y0, x1, y1) in cv.shapes:
+                tall, wide = y1 - y0 > 0.08 * st.H, x1 - x0 > 0.08 * st.W
+                now |= {e for e, there in (("left", tall and -near < x0 < inside), ("right", tall and st.W - inside < x1 < st.W + near),
+                                             ("top", wide and -near < y0 < inside), ("bottom", wide and st.H - inside < y1 < st.H + near))
+                        if there}
+            if t >= self.settle:
+                edges = now if edges is None else edges & now
+        box = union(drawn)
+        middle = ((max(box[0], 0.0) + min(box[2], st.W)) / 2, (max(box[1], 0.0) + min(box[3], st.H)) / 2) if box else None
+        return union(words), tuple(sorted(edges or ())), middle
 
     def frame_state(self, t: float) -> tuple[tuple, float]:
         """(key, time to draw) for the frame at `t`: frames with the same key look the same, so the
         renderer draws each key once. Objects move on twos when the theme says so. After the
         entrances the picture keeps living (ambient motion, stroke wobble) in a loop of
-        motion.LOOP_TICKS steps, so a settled graphic costs LOOP_TICKS drawings at most."""
+        motion.LOOP_TICKS steps (`laps` of them when what varies is on), so a settled graphic costs that
+        many drawings at most."""
         m = self.st.theme["motion"]
         tick = motion.ticks(t)
         td = tick / motion.ON_TWOS_FPS if m.get("on_twos") else t
@@ -129,7 +219,7 @@ class Scene(ABC):
         if (self.exit_at is not None and td >= self.exit_at) or tick < first:
             return ("moving", round(td, 4)), td
         alive = m.get("boil") or m.get("ambient", True)
-        phase = (tick - first) % motion.LOOP_TICKS if alive else 0
+        phase = (tick - first) % (motion.LOOP_TICKS * (self.laps if m.get("ambient", True) else 1)) if alive else 0
         return ("settled", phase), (first + phase) / motion.ON_TWOS_FPS
 
     def sounds(self) -> list[tuple[str, float]]:
@@ -181,11 +271,38 @@ def dress(spec: dict, words: list[str], language: str = "es") -> dict:
     return spec
 
 
+def _check_theme(theme: dict) -> None:
+    """PlanError when a value of the theme that only the renderer reads is wrong: told when the scene is
+    made, not halfway through a render."""
+    from .icons import check_depth
+
+    check_depth(theme)
+    cameras.parallax_of(theme)
+    trail = str(theme["motion"].get("trail") or "none")
+    if trail not in ("copies", "blur", "none"):
+        raise PlanError(f"theme motion.trail: unknown value '{trail}'. Options: copies, blur, none")
+    cameras.pulse_of(theme)
+    for key in ("lights", "particles", "entrance_light"):
+        cameras.number(theme["decor"].get(key) or 0, f"theme decor.{key}")
+
+
+def vary_cameras(specs: list[dict], theme: dict, vertical: bool) -> list[dict]:
+    """The specs of the graphics of a video in order, so that no two in a row take the same camera move."""
+    def fixed(spec: dict) -> bool:
+        kind = TEMPLATES.get(str(spec.get("template") or "").lower())
+        return kind is None or kind.overlay or kind.camera is not None
+
+    return cameras.varied(specs, theme, vertical, fixed)
+
+
 def make_scene(spec: dict, stage: Stage) -> Scene:
     name = str(spec.get("template") or "").lower()
     if name not in TEMPLATES:
         raise PlanError(f"Unknown graphic template '{name}'. Options: {', '.join(sorted(TEMPLATES))}")
     try:
-        return TEMPLATES[name](spec, stage)
+        _check_theme(stage.theme)
+        scene = TEMPLATES[name](spec, stage)
+        scene._move()                        # a camera that does not exist is an error of the plan, not of the render
+        return scene
     except ValueError as e:                  # e.g. an unknown color name
         raise PlanError(f"Graphic '{name}': {e}") from None

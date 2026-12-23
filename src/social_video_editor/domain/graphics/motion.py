@@ -9,6 +9,7 @@ import math
 
 ON_TWOS_FPS = 15
 LOOP_TICKS = 32               # ambient motion repeats every 32 steps (≈2.1 s): a settled graphic is a loop
+LAPS = 3                      # …and this many loops go by before what may vary (kit.sparkles) comes back the same
 BOIL_TICKS = 2                # the stroke wobble changes every 2 steps (7.5 times a second)…
 BOIL_PHASES = 4               # …and has 4 states, so it repeats inside the ambient loop
 PRINT_SECONDS = 0.27          # a text "prints": its two color ghosts meet in this time

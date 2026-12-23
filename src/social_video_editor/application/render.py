@@ -37,6 +37,8 @@ from ..domain.config import EXPORT_PROFILES, labels, output_name, variant_suffix
 from ..domain.explainer import refocus_faces, subtitle_analyses
 from ..domain.footage import CREDITS_FILE, credits_text
 from ..domain.models import Project, UserError
+from ..domain.graphics.scene import vary_cameras
+from ..domain.music import beats_within
 from ..domain.models import PlanError
 from ..domain.photos import auto_tone_setting, photo_crf, photo_settings, resolve_photo_ref
 from ..domain.pieces import CollageShot, GraphicShot, PhotoShot, PolaroidShot, Sequence, VideoShot
@@ -53,7 +55,7 @@ from ..log import log
 from .analyze import prepare_sources
 from .cutaways import files_signature, project_files, render_cutaways
 from .enhance import enhanced_or_none
-from .graphic import build_scene, graphics_theme, require_graphics
+from .graphic import LOOK_VERSION, build_scene, graphics_theme, look_signature, require_graphics
 from .music import COMPOSE_DIR, prepare_music
 from .products import visual_search
 from .services import Services
@@ -83,10 +85,12 @@ class ShotRenderer:
     """
 
     def __init__(self, svc: Services, cfg: dict, infos: list[dict], analyses: list[dict], timeline: Timeline,
-                 W: int, H: int, draft: bool, cache: Path, jobs: int = 1, base: Path | None = None):
+                 W: int, H: int, draft: bool, cache: Path, jobs: int = 1, base: Path | None = None,
+                 beat_grid: dict | None = None):
         self.svc, self.cfg, self.infos, self.analyses, self.tl = svc, cfg, infos, analyses, timeline
         self.W, self.H, self.draft, self.cache = W, H, draft, cache
         self.base = base                              # the project folder: files a graphic names are relative to it
+        self.beat_grid = beat_grid                    # beats of the music in video time: graphics beat with it
         self.fps = int(cfg["output"]["fps"])
         self.jobs = max(1, int(jobs))
         self.segments: list[Path | None] = [None] * len(timeline)
@@ -95,6 +99,7 @@ class ShotRenderer:
         self._claims_guard = threading.Lock()
         self._stop = threading.Event()                # set when a pooled shot fails: the pending ones are skipped
         self._theme: dict | None = None               # graphics theme, built on the first graphic shot
+        self._cameras: dict[int, str] = {}            # graphic shot → its camera move (no two in a row alike)
         self.voices: dict[str, Path] = {}             # recording name → its cleaned voice (audio.clean_voice)
 
     def render(self, waves: list[list[int]]) -> list[Path]:
@@ -195,7 +200,7 @@ class ShotRenderer:
                  "gain_db": 0.0, "fade": 0.01}
         path = self._segment_path({
             "sound_only": {k: d.get(k) for k in ("start", "end", "speed", "volume_db", "mute", "dur")},
-            "src": source["path"], "theme": self._theme, "W": self.W, "H": self.H, "fps": self.fps,
+            "src": source["path"], "theme": self._theme, "look": LOOK_VERSION, "W": self.W, "H": self.H, "fps": self.fps,
             "cfg": self.cfg.get("audio"), "draft": self.draft, "v": SEGMENT_VERSION}, prefix="sound_", n=14)
         with self._claim(path):
             if self.svc.cache.has(path):
@@ -310,15 +315,23 @@ class ShotRenderer:
         d = self.tl[shot.index].as_dict()
         if self._theme is None:
             self._theme = graphics_theme(self.svc, self.cfg)
+        if not self._cameras:
+            shots = [c.piece for c in self.tl if isinstance(c.piece, GraphicShot)]
+            varied = vary_cameras([s.spec() for s in shots], self._theme, self.H > self.W)
+            self._cameras = {s.index: v["camera"] for s, v in zip(shots, varied) if "camera" in v}
         spec = project_files(self.svc, self.base, {**shot.spec(), "dur": d["dur"]})
+        if shot.index in self._cameras:
+            spec["camera"] = self._cameras[shot.index]
+        start = self.tl[shot.index].out_start
+        beats = beats_within(self.beat_grid, start, start + d["dur"])
         try:
-            scene = build_scene(self.svc, self.cfg, spec, self.W, self.H, self._theme)
+            scene = build_scene(self.svc, self.cfg, spec, self.W, self.H, self._theme, beats)
         except PlanError as e:
             raise PlanError(f"Shot {shot.index} (graphic {shot.template}): {e}") from None
         shot.data["_sounds"] = [[name, round(at, 3)] for name, at in scene.sounds()]
         log(f"{self._header(shot)} graphic {shot.template} ({d['dur']:.2f} s) [{d.get('transition')}]")
         files = files_signature(self.svc, spec)
-        path = self._segment_path({"spec": spec, "theme": self._theme, "W": self.W, "H": self.H, "fps": self.fps,
+        path = self._segment_path({"spec": spec, "theme": self._theme, **look_signature(scene), "W": self.W, "H": self.H, "fps": self.fps,
                                    **({"files": files} if files else {}),
                                    "language": self.cfg.get("language"), "draft": self.draft, "v": SEGMENT_VERSION},
                                   prefix="graphic_", n=14)
@@ -505,14 +518,17 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
         if moved:
             log(f"Framing: {moved} shots framed on the face again for {new[0]}×{new[1]}")
     mix_timeline = cfg["music"].pop("_automix_timeline", None)      # playlist: written to vN/automix.json
+    beat_grid = cfg["music"].pop("_beat_grid", None)
+    if not music:                                    # nothing to hear (--no-music): the graphics do not beat
+        beat_grid = None
     waves = tl.sequence.render_waves()               # validates shot references before encoding anything
     jobs = svc.encoder.parallel_jobs(cfg)            # also validates render.jobs / $SVE_JOBS
     total = tl.total
     log(f"Timeline: {len(tl)} shots, {total:.1f} s, {W}×{H}{' (draft)' if draft else ''}")
 
-    shots = ShotRenderer(svc, cfg, infos, analyses, tl, W, H, draft, project.cache, jobs, project.dir)
+    shots = ShotRenderer(svc, cfg, infos, analyses, tl, W, H, draft, project.cache, jobs, project.dir, beat_grid)
     segments = shots.render(waves)
-    cuts = render_cutaways(svc, project, cfg, plan, tl, W, H, draft, infos, analyses)
+    cuts = render_cutaways(svc, project, cfg, plan, tl, W, H, draft, infos, analyses, beat_grid)
 
     # Main version = new number (v4). Variants = number of the latest main version + suffix
     # (v4SinMusica / v4NoMusic, v4Borrador / v4Draft, v4Youtube…), so you can see where they come from.

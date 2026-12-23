@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Graphics with depth.** Full-frame graphics are drawn in three layers (scenery, subject, optional foreground) and get a
+  camera: `push`, `pull`, `pan`, `tilt`, `orbit`, `reveal` or `none` (`camera`, `camera_amount`, theme `motion.camera`; Spanish
+  names work with or without accents and capitals). It leans towards what the graphic is about, is level when it is read and
+  settles into a slow drift; two graphics in a row never move alike, words stay in the safe zone, no edge is ever empty and the
+  caption does not move. Everything can be switched off in the theme.
+- Color lights that breathe, floating particles and a soft light (never a flash) that peaks when the subject arrives; on light
+  stages it tints. Fast markers leave a trail (`motion.trail`).
+- Graphics beat with the music (`motion.pulse`), also when a short song loops, and half as much on charts, lists and code.
+- For packs: canvas calls `fill_linear`, `fill_radial`, `light`, `push_blur`, `perspective`, `kept` and `later`;
+  `space.draw(halo=…)`; `Scene.foreground`, `focus`, `shines`, `beat_share`, `on_stage` and `shot`.
 - `sve broll --query "…"` (no project): a sheet of the clips found, with id, length, size, license and author; `--pick`
   downloads the chosen ones with `credits.json` and `credits.txt`, framed around the subject with `--vertical` or
   `--landscape`. Options `--source`, `--count`, `--language`, `--out`. Nothing without an accepted license is downloaded,
@@ -69,6 +79,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- Diagram labels stand beside their arrows. The theme's numbers are checked when a graphic is made, with an error that names
+  the key.
 - What `sve broll` prints is in the project's language (es / en).
 - `--clean --yes` deletes only regular files inside `footage/` recorded as unused that are still the file downloaded
   (`sha256`) and that no plan, rendered version, `project.yaml`, source folder or script names; when in doubt a clip stays,
@@ -108,6 +120,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- Halftone dots vanished in large illustrations.
+- The marker of `bars` covered its figure in landscape, and full bars grew past their gauge.
+- The rays of `number` and `line_chart` crossed the figure; the drops of a drained battery fell behind the caption.
+- A negative music `start_at` shifted the beats.
 - A subject that fits whole in the crop is cropped instead of shown over blurred bars.
 - `broll.max_megabytes` is applied (it was always 250).
 - An API key is no longer quoted in an error nor sent on after a redirect; only http(s) addresses are opened.

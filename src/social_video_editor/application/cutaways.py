@@ -16,11 +16,13 @@ from ..domain import color_math, footage
 from ..domain import pip as pip_window
 from ..domain.cutaways import DEFAULT_ENTRANCE, PHOTO_ENTRANCE, Cutaway, kind_of, resolve, soften, spec_of
 from ..domain.explainer import script_settings
+from ..domain.graphics.scene import vary_cameras
 from ..domain.models import PlanError, Project
+from ..domain.music import beats_within
 from ..domain.photos import ALL_MOTIONS, auto_tone_setting, photo_crf, photo_settings
 from ..domain.timeline import Timeline
 from ..log import log
-from .graphic import build_scene, graphics_theme
+from .graphic import build_scene, graphics_theme, look_signature
 from .services import Services
 
 CUTAWAY_VERSION = 2
@@ -100,8 +102,10 @@ def place_cutaways(svc: Services, cfg: dict, plan: dict, tl: Timeline, W: int, H
 
 
 def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: Timeline, W: int, H: int,
-                    draft: bool, infos: list[dict] | None = None, analyses: list[dict] | None = None) -> RenderedCutaways:
+                    draft: bool, infos: list[dict] | None = None, analyses: list[dict] | None = None,
+                    beat_grid: dict | None = None) -> RenderedCutaways:
     """Renders every cutaway to a cached silent segment (cache/segments/cut_*).
+    beat_grid: the beats of the music in video time ({"beats", "downbeats"}): full-frame graphics beat with it.
 
     Full-frame cutaways go first, each followed by the presenter's window when it has one (the window
     and its paper frame), then the overlays: that is the order they are laid over the video."""
@@ -114,7 +118,11 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
     sound_on = cfg["sfx"].get("enabled", True)
     base = float(cfg["sfx"].get("volume_db", -12))
     records = None                                         # footage/credits.json, read for the first clip
-    for c in sorted(placed, key=lambda c: (c.overlay, c.start, c.index)):
+    placed.sort(key=lambda c: (c.overlay, c.start, c.index))
+    full = [i for i, c in enumerate(placed) if c.kind == "graphic" and not c.overlay]
+    for i, spec in zip(full, vary_cameras([placed[i].spec for i in full], theme, H > W) if full else []):
+        placed[i].spec = spec                              # no two in a row take the same camera move
+    for c in placed:
         n = int(round((c.end - c.start) * fps))
         dur = n / fps
         window = _window(cfg, tl, c, W, H, infos, analyses) if c.pip else None
@@ -126,7 +134,7 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
         try:
             if c.kind == "graphic":
                 shaped = theme if not window else {**theme, "safe": {"vertical": window["safe"], "landscape": window["safe"]}}
-                path = _graphic(svc, project, cfg, c, n, W, H, fps, shaped, draft, out, sound_on, base)
+                path = _graphic(svc, project, cfg, c, n, W, H, fps, shaped, draft, out, sound_on, base, beat_grid)
             elif c.kind == "photo":
                 path = _photo(svc, project, cfg, c, dur, W, H, fps, draft)
             else:
@@ -183,12 +191,13 @@ def _path(svc: Services, project: Project, signature: dict, suffix: str = ".mkv"
 
 
 def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, n: int, W: int, H: int, fps: int,
-             theme: dict, draft: bool, out: RenderedCutaways, sound_on: bool, base: float) -> Path:
+             theme: dict, draft: bool, out: RenderedCutaways, sound_on: bool, base: float,
+             beat_grid: dict | None = None) -> Path:
     spec = project_files(svc, project.dir, {**c.spec, "dur": n / fps})
-    scene = build_scene(svc, cfg, spec, W, H, theme)
+    scene = build_scene(svc, cfg, spec, W, H, theme, beats_within(beat_grid, c.start, c.end))
     if sound_on:
         out.sounds += [(name, c.start + at, base - 2) for name, at in scene.sounds() if at < n / fps]
-    path = _path(svc, project, {"spec": spec, "theme": theme, "W": W, "H": H, "fps": fps, "overlay": c.overlay,
+    path = _path(svc, project, {"spec": spec, "theme": theme, **look_signature(scene), "W": W, "H": H, "fps": fps, "overlay": c.overlay,
                                 **({"files": files_signature(svc, spec)} if files_signature(svc, spec) else {}),
                                 "language": cfg.get("language"), "draft": draft, "v": CUTAWAY_VERSION},
                  ".mov" if c.overlay else ".mkv")

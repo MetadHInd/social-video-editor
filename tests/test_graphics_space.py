@@ -5,6 +5,7 @@ import math
 import random
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
 from social_video_editor.domain.graphics import RecordingCanvas, Stage, build_theme, colors, paths
@@ -514,3 +515,77 @@ def test_a_character_the_font_lacks_is_an_error(canvas):
     assert sp.lettering(RecordingCanvas(9, 9), "\U000F0000", "display", 100)          # no font to ask
     with pytest.raises(ValueError, match="'display' has no '\U0001F9FF'"):
         sp.lettering(canvas, "ok \U0001F9FF", "display", 100)
+
+
+def test_a_halo_goes_round_the_solids_it_names_only(canvas):
+    pair = [box(-2, 0, 0, 1, 1, 1, BLUE, name="a"), box(2, 0, 0, 1, 1, 1, BLUE, name="b")]
+    cam = Camera(20, 20).fit(corners(pair), (120, 120, 480, 480))
+
+    def shot(**more):
+        canvas.begin()
+        canvas.fill(paths.rect(0, 0, 600, 600), "#000000")
+        draw(canvas, pair, cam, look=INKED, **more)
+        return canvas.rgb().astype(int)
+    changed = abs(shot(halo={"a": ("#FFFFFF", 6)}) - shot()).sum(axis=2) > 60
+    assert changed[:, :300].sum() > 200 and not changed[:, 300:].any()
+
+
+@pytest.mark.parametrize("size, move", [((270, 480), "push"), ((270, 480), "reveal"), ((480, 270), "pan"), ((480, 270), "orbit")])
+def test_a_solid_scene_moves_smoothly_under_the_camera_of_the_graphic(size, move):
+    """Two cameras at once: the one that turns around the towers and the one over the finished picture."""
+    from social_video_editor.adapters.skia.renderer import SkiaGraphicRenderer
+    from social_video_editor.domain.graphics import Scene, make_scene
+    from social_video_editor.domain.graphics.scene import TEMPLATES
+
+    class Towers(Scene):
+        def layout(self):
+            self.settle = 1.0
+            self.cam = Camera(30, 22).fit(corners(self.solids(1.0)), self.st.safe)
+
+        def solids(self, p):
+            return [box(i * 1.3, 0, 0, 1, max(h * p, 0.02), 1, BLUE) for i, h in enumerate((1.2, 3.4, 2.1))]
+
+        def draw(self, cv, t):
+            p = min(t, 1.0)
+            draw(cv, self.solids(1 - (1 - p) ** 3), self.cam.turned(yaw=-14 * (1 - p) ** 3), look=INKED)
+
+    renderer = SkiaGraphicRenderer()
+    TEMPLATES["towers"] = Towers
+    try:
+        scene = make_scene({"template": "towers", "dur": 3, "camera": move}, renderer.stage(*size, build_theme({"motion": {"ambient": False}})))
+        frames = [np.frombuffer(f, np.uint8).reshape(size[1], size[0], 3).astype(int) for f in renderer.frames(scene, 30, 90)]
+    finally:
+        del TEMPLATES["towers"]
+    change = [abs(a - b).mean() for a, b in zip(frames, frames[1:])]
+    late = change[45:]
+    assert max(change) > 4 * np.median(late) > 0                     # they come in, then drift: never stopped…
+    assert max(late) < 3 * np.median(late) + 0.05                    # …and never a jump
+
+
+# ── the picture of what never changes ────────────────────────────────────────
+def test_a_kept_picture_is_drawn_once_and_looks_the_same(canvas):
+    calls = []
+
+    def place(cv):
+        calls.append(1)
+        cv.fill(paths.rect(40, 40, 300, 200), BLUE)
+        cv.fill(paths.circle(300, 300, 90), RED, 0.5)
+
+    def shot(paint, dx=0):
+        canvas.begin()
+        canvas.fill(paths.rect(0, 0, 600, 600), "#E9E4D4")
+        canvas.save()
+        canvas.translate(dx, 0)
+        paint(canvas)
+        canvas.restore()
+        return canvas.rgb().astype(int)
+    plain = shot(place)
+    calls.clear()
+    for _ in range(3):
+        assert abs(shot(lambda cv: cv.kept("place", place)) - plain).max() <= 2
+    assert len(calls) == 1
+    moved = shot(lambda cv: cv.kept("place", place), 50)                # another matrix: drawn again, in its place
+    assert len(calls) == 2 and abs(moved - shot(place, 50)).max() <= 2
+    recorder = RecordingCanvas(600, 600)
+    recorder.kept("place", place)
+    assert len(recorder.calls) == 2

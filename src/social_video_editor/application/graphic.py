@@ -13,11 +13,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..domain.graphics import TEMPLATES, build_theme, make_scene, parse_cue
-from ..domain.graphics.scene import Scene
+from ..domain.graphics.scene import Scene, vary_cameras
 from ..domain.models import UserError
 from ..log import log
 from .services import Services
 
+LOOK_VERSION = 1         # change it when the engine draws the same graphic differently: cached ones are drawn again
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 
 SAMPLES = {
@@ -113,10 +114,20 @@ def graphics_theme(svc: Services, cfg: dict) -> dict:
     return build_theme(pack, g.get("theme"))
 
 
-def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict | None = None) -> Scene:
+def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict | None = None,
+                beats: list | None = None) -> Scene:
+    """beats: the music under the graphic, [[seconds from its start, downbeat], …] (domain/music.beats_within)."""
     require_graphics(svc)
     stage = svc.graphics.stage(W, H, theme or graphics_theme(svc, cfg), cfg.get("language", "es"))
-    return make_scene(spec, stage)
+    scene = make_scene(spec, stage)
+    if scene.pulse() > 0:
+        scene.beats = list(beats or [])
+    return scene
+
+
+def look_signature(scene: Scene) -> dict:
+    """What changes the pixels of a graphic besides its spec, theme and size: for the key of its cached clip."""
+    return {"look": LOOK_VERSION, **({"beats": scene.beats} if scene.beats else {})}
 
 
 def preview_times(scene: Scene) -> list[float]:
@@ -159,7 +170,7 @@ def proof(svc: Services, cfg: dict, out_dir: Path, video: bool = False) -> list[
     out = []
     for W, H in (VERTICAL, LANDSCAPE):
         tag = "vertical" if H > W else "landscape"
-        scenes = [build_scene(svc, cfg, s, W, H, theme) for s in specs]
+        scenes = [build_scene(svc, cfg, s, W, H, theme) for s in vary_cameras(specs, theme, H > W)]
         pictures = []
         for scene in scenes:
             t0, t1, t2, t3 = preview_times(scene)

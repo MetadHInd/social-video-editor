@@ -4,25 +4,32 @@ SkiaCanvas implements the canvas interface of domain/graphics/canvas.py; SkiaGra
 Scene into frames. skia is imported only when a graphic is actually drawn.
 
 A scene says which frames look the same (Scene.frame_state): each distinct state is drawn once and
-reused, so a graphic that has settled costs almost nothing per frame.
+reused, so a graphic that has settled costs almost nothing per frame. A full-frame graphic with a camera,
+lights or particles is put together from its layers (compositor.py); one without them, and any overlay,
+is one flat picture per state.
 """
 from __future__ import annotations
 
 import importlib.util
+import math
 from collections.abc import Iterator
 from pathlib import Path as FilePath
 
 import numpy as np
 
 from ...domain.graphics import kit
+from ...domain.graphics.canvas import LIGHT_FALLOFF, check_quad
 from ...domain.graphics.paths import Path
 from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
 from ..system import fonts as system_fonts
 from ..system.fonts import find_font_file, split_face
+from .compositor import CACHE_MB, Compositor, PictureCache
 
 MISSING = "skia-python is not installed (pip install \"social-video-editor[graphics]\")"
 GRAIN_PHASES = 4
+HALFTONE_STEPS = 4        # resolutions of a halftone tile per doubling of the scale (within ±9 % of 1: the plain tile)
+MAX_TILES = 256
 FALLBACK_FAMILIES = ("Inter", "Helvetica Neue", "Arial", "DejaVu Sans")
 MONO_ROLE = "mono"
 # monospace fonts tried after the theme's own "mono" (macOS, Linux, Windows): code never falls back to
@@ -149,23 +156,42 @@ class ImageStore:
         return (img.width(), img.height()) if img is not None else None
 
 
+KEPT = 4                                  # whole-frame pictures a canvas keeps (SkiaCanvas.kept): about 8 MB each,
+#                                           counted in what the graphic may keep in memory (SkiaCanvas.budget)
+
+
 class SkiaCanvas:
-    def __init__(self, skia, W: int, H: int, fonts: FontBook, images: ImageStore):
+    """margin: extra pixels around the frame that keep what is drawn beyond its edges; pixels: draw on this
+    H×W×4 array (opaque RGBA) instead of a surface of its own."""
+
+    def __init__(self, skia, W: int, H: int, fonts: FontBook, images: ImageStore, margin: int = 0,
+                 pixels: np.ndarray | None = None):
         self.sk, self.W, self.H, self.fonts, self.images = skia, W, H, fonts, images
-        self.surface = skia.Surface(W, H)
+        self.margin = margin
+        self.pixels = pixels if pixels is not None else np.zeros((H + 2 * margin, W + 2 * margin, 4), np.uint8)
+        self.surface = skia.Surface(self.pixels, skia.kRGBA_8888_ColorType, skia.kPremul_AlphaType)
         self.cv = self.surface.getCanvas()
         self._paths: dict = {}
         self._text_paths: dict = {}
         self._tiles: dict = {}
+        self._kept: dict = {}
+        self.budget: PictureCache | None = None        # the memory its kept pictures are counted in
+        self.aside: list | None = None                 # a list: what was asked for `later` goes there, with its matrix
+        self.mixed = False                             # something for `later` was drawn in the picture all the same
+        self._plain, self._outer = True, []            # no clip, no layer open (and what it was before each save)
         self._sampling = skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear)
 
     # ── frame ────────────────────────────────────────────────────────────────
     def begin(self) -> None:
         self.cv.restoreToCount(1)
         self.cv.clear(self.sk.ColorTRANSPARENT)
+        self.cv.save()
+        self.cv.translate(self.margin, self.margin)
+        self.mixed, self._plain, self._outer = False, True, []
 
     def rgb(self) -> np.ndarray:
-        return self.surface.toarray(colorType=self.sk.kRGBA_8888_ColorType)[:, :, :3].copy()
+        """The picture of an opaque frame."""
+        return self.pixels[:, :, :3].copy()
 
     def rgba(self) -> np.ndarray:
         """Straight (not premultiplied) alpha."""
@@ -173,8 +199,14 @@ class SkiaCanvas:
         return img.toarray(colorType=self.sk.kRGBA_8888_ColorType, alphaType=self.sk.kUnpremul_AlphaType).copy()
 
     # ── state ────────────────────────────────────────────────────────────────
-    def save(self): self.cv.save()
-    def restore(self): self.cv.restore()
+    def save(self):
+        self.cv.save()
+        self._outer.append(self._plain)
+
+    def restore(self):
+        self.cv.restore()
+        self._plain = self._outer.pop() if self._outer else True
+
     def translate(self, dx, dy): self.cv.translate(dx, dy)
     def rotate(self, degrees, cx=0.0, cy=0.0): self.cv.rotate(degrees, cx, cy)
 
@@ -184,9 +216,62 @@ class SkiaCanvas:
         self.cv.translate(-cx, -cy)
 
     def push_alpha(self, alpha):
+        self._outer.append(self._plain)
+        self._plain = False
         self.cv.saveLayerAlpha(None, int(round(255 * max(0.0, min(alpha, 1.0)))))
 
-    def clip(self, path): self.cv.clipPath(self._native(path), True)
+    def push_blur(self, sigma, alpha=1.0):
+        self._outer.append(self._plain)
+        self._plain = False
+        p = self.sk.Paint(ImageFilter=self.sk.ImageFilters.Blur(max(sigma, 0.0), max(sigma, 0.0)))
+        p.setAlphaf(max(0.0, min(alpha, 1.0)))
+        self.cv.saveLayer(None, p)
+
+    def kept(self, key, draw):
+        m = self.cv.getTotalMatrix()
+        key = (key, tuple(m.get9()))
+        picture = self._kept.pop(key, None)
+        if picture is None:
+            surface = self.sk.Surface(self.pixels.shape[1], self.pixels.shape[0])
+            mine, self.cv = self.cv, surface.getCanvas()
+            self.cv.setMatrix(m)
+            state, self.aside = (self.aside, self.mixed, self._plain, self._outer), None
+            try:
+                draw(self)
+            finally:
+                self.cv = mine
+                self.aside, self.mixed, self._plain, self._outer = state
+            picture = surface.makeImageSnapshot()
+            while len(self._kept) >= KEPT:                     # the one not used for longest makes room
+                del self._kept[next(iter(self._kept))]
+                if self.budget is not None:
+                    self.budget.give_back(self.pixels.nbytes)
+            if self.budget is None or self.budget.take(self.pixels.nbytes):
+                self._kept[key] = picture                      # (no memory left for it: drawn again the next time)
+        else:
+            self._kept[key] = picture
+        self.cv.save()
+        self.cv.resetMatrix()
+        self.cv.drawImage(picture, 0, 0)
+        self.cv.restore()
+
+    def later(self, draw, t):
+        if self.aside is not None and self._plain:
+            self.aside.append((self.cv.getTotalMatrix(), draw))
+        else:
+            self.mixed = True
+            draw(self, t)
+
+    def perspective(self, box, quad):
+        check_quad(box, quad)
+        sk, (x, y, w, h), m = self.sk, box, self.sk.Matrix()
+        m.setPolyToPoly([sk.Point(x, y), sk.Point(x + w, y), sk.Point(x + w, y + h), sk.Point(x, y + h)],
+                        [sk.Point(*p) for p in quad])
+        self.cv.concat(m)
+
+    def clip(self, path):
+        self.cv.clipPath(self._native(path), True)
+        self._plain = False
 
     # ── drawing ──────────────────────────────────────────────────────────────
     def _native(self, path: Path):
@@ -226,22 +311,70 @@ class SkiaCanvas:
         p.setStrokeJoin(sk.Paint.kMiter_Join if join == "miter" else sk.Paint.kRound_Join)
         self.cv.drawPath(self._native(path), p)
 
-    def halftone(self, path, color, cell, angle, radius, alpha=1.0):
+    def _gradient(self, path, shader, alpha: float, mode=None) -> None:
+        p = self.sk.Paint(AntiAlias=True, Dither=True)       # dithered: a dark gradient shows no bands
+        p.setShader(shader)
+        p.setAlphaf(max(0.0, min(alpha, 1.0)))
+        if mode is not None:
+            p.setBlendMode(mode)
+        self.cv.drawPath(path, p)
+
+    def _stops(self, stops) -> tuple[list, list]:
+        return [self.sk.Color(*_rgba(c, a)) for _, c, a in stops], [float(p) for p, _, _ in stops]
+
+    def fill_linear(self, path, start, end, stops, alpha=1.0):
         sk = self.sk
-        size = max(int(round(cell)), 2)
-        key = (color, size, angle, round(radius, 2), round(alpha, 3))
-        if key not in self._tiles:
+        self._gradient(self._native(path), sk.GradientShader.MakeLinear([sk.Point(*start), sk.Point(*end)],
+                                                                        *self._stops(stops)), alpha)
+
+    def fill_radial(self, path, center, radius, stops, alpha=1.0):
+        sk = self.sk
+        self._gradient(self._native(path), sk.GradientShader.MakeRadial(sk.Point(*center), max(radius, 0.01),
+                                                                        *self._stops(stops)), alpha)
+
+    def light(self, x, y, radius, color, alpha=0.3, mode="screen"):
+        sk, radius = self.sk, max(radius, 0.01)
+        shader = sk.GradientShader.MakeRadial(sk.Point(x, y), radius,
+                                              *self._stops([(at, color, level) for at, level in LIGHT_FALLOFF]))
+        self._gradient(sk.Path.Circle(x, y, radius), shader, alpha,
+                       sk.BlendMode.kPlus if mode == "add" else sk.BlendMode.kScreen)
+
+    def _scale_at(self, path) -> float:
+        """How many device pixels one local unit takes where the path is (also under a perspective)."""
+        b = path.getBounds()
+        x, y = b.centerX(), b.centerY()
+        o, u, v = self.cv.getTotalMatrix().mapPoints([self.sk.Point(x, y), self.sk.Point(x + 1, y), self.sk.Point(x, y + 1)])
+        return math.sqrt(abs((u.x() - o.x()) * (v.y() - o.y()) - (u.y() - o.y()) * (v.x() - o.x())))
+
+    def halftone(self, path, color, cell, angle, radius, alpha=1.0):
+        """The dots are a small picture repeated. Its resolution follows the scale of the canvas in steps
+        (HALFTONE_STEPS per octave: a zoom does not make a picture per frame); how far apart the dots are
+        and where they fall never depends on it, so they do not shimmer while the scale changes."""
+        sk, native = self.sk, self._native(path)
+        scale = self._scale_at(native)
+        level = round(math.log2(scale) * HALFTONE_STEPS) if scale > 1e-6 else 0
+        whole = max(int(round(cell)), 2)
+        pitch = whole if level == 0 or cell >= 6 else max(cell, 1e-3)      # a tiny cell inside a large drawing: as asked
+        size = whole if level == 0 else min(max(int(round(pitch * 2 ** (level / HALFTONE_STEPS))), 2), 256)
+        zoom = size / pitch
+        r = round(radius, 2) if level == 0 else round(radius * zoom, 1)
+        key = (color, size, r, round(alpha, 3))
+        tile = self._tiles.get(key)
+        if tile is None:
             s = sk.Surface(size, size)
             c = s.getCanvas()
             c.clear(sk.ColorTRANSPARENT)
-            c.drawCircle(size / 2, size / 2, radius, self._paint(color, alpha))
-            m = sk.Matrix()
-            m.setRotate(angle)
-            self._tiles[key] = s.makeImageSnapshot().makeShader(sk.TileMode.kRepeat, sk.TileMode.kRepeat,
-                                                                 sk.SamplingOptions(sk.FilterMode.kLinear), m)
+            c.drawCircle(size / 2, size / 2, radius if level == 0 else r, self._paint(color, alpha))
+            if len(self._tiles) >= MAX_TILES:
+                self._tiles.pop(next(iter(self._tiles)))              # the oldest
+            tile = self._tiles[key] = s.makeImageSnapshot()
+        m = sk.Matrix()
+        m.setRotate(angle)
+        if zoom != 1:
+            m.preScale(1 / zoom, 1 / zoom)
         p = sk.Paint(AntiAlias=True)
-        p.setShader(self._tiles[key])
-        self.cv.drawPath(self._native(path), p)
+        p.setShader(tile.makeShader(sk.TileMode.kRepeat, sk.TileMode.kRepeat, sk.SamplingOptions(sk.FilterMode.kLinear), m))
+        self.cv.drawPath(native, p)
 
     def text(self, text, x, y, font, size, color, alpha=1.0):
         self.cv.drawString(text, x, y, self.fonts.font(font, size), self._paint(color, alpha))
@@ -310,7 +443,9 @@ class SkiaCanvas:
 class SkiaGraphicRenderer:
     """GraphicRenderer port: stage (with real text measuring), frames and stills of a scene."""
 
-    def __init__(self):
+    def __init__(self, cache_mb: float = CACHE_MB):
+        """cache_mb: the most pictures of one graphic are kept in memory while it is rendered."""
+        self.cache_mb = cache_mb
         self._skia = None
         self._books: dict = {}
         self._images = None
@@ -340,11 +475,16 @@ class SkiaGraphicRenderer:
         book = self._book(theme)
         return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size)
 
-    def _canvas(self, st: Stage) -> SkiaCanvas:
-        return SkiaCanvas(self._sk(), st.W, st.H, self._book(st.theme), self._images)
+    def _canvas(self, st: Stage, margin: int = 0, pixels: np.ndarray | None = None) -> SkiaCanvas:
+        return SkiaCanvas(self._sk(), st.W, st.H, self._book(st.theme), self._images, margin, pixels)
 
-    def _grain_fields(self, st: Stage) -> list[np.ndarray] | None:
-        """A few fields of paper grain (signed, added to the picture), cached per size and strength."""
+    def compositor(self, scene: Scene) -> Compositor:
+        """What puts together the frames of a layered scene (Scene.layered)."""
+        return Compositor(self._sk(), scene, lambda margin=0, pixels=None: self._canvas(scene.st, margin, pixels),
+                          self.cache_mb)
+
+    def _grain_fields(self, st: Stage) -> list[tuple[np.ndarray, np.ndarray]] | None:
+        """A few fields of paper grain (what to add to the picture, what to take away), cached per size and strength."""
         strength = float(st.theme["grain"].get("strength", 0))
         if strength <= 0:
             return None
@@ -356,20 +496,22 @@ class SkiaGraphicRenderer:
                 fine = rng.normal(0, 1, (st.H, st.W)).astype(np.float32)
                 small = rng.normal(0, 1, (st.H // 6 + 1, st.W // 6 + 1)).astype(np.float32)
                 blot = np.kron(small, np.ones((6, 6), np.float32))[:st.H, :st.W]
-                fields.append(np.rint((fine * 0.6 + blot * 0.4) * 38 * strength).astype(np.int16)[:, :, None])
+                field = np.clip(np.rint((fine * 0.6 + blot * 0.4) * 38 * strength), -255, 255)[:, :, None].repeat(3, axis=2)
+                fields.append((np.maximum(field, 0).astype(np.uint8), np.maximum(-field, 0).astype(np.uint8)))
             self._grain = {key: fields}
         return self._grain[key]
 
     def _states(self, scene: Scene, fps: int, n: int, opaque: bool) -> Iterator[tuple[np.ndarray, float, tuple]]:
-        """(picture, t, state key) per frame; each distinct state of the scene is drawn once."""
+        """(picture, t, state key) per frame of a flat scene; each distinct state is drawn once (while the
+        pictures fit in cache_mb)."""
         st = scene.st
         cv = self._canvas(st)
-        settled: dict = {}
+        cv.budget = settled = PictureCache(self.cache_mb)
         last_key, last = None, None
         for i in range(n):
             t = i / fps
             key, td = scene.frame_state(t)
-            body = settled.get(key) if key[0] == "settled" else (last if key == last_key else None)
+            body = last if key == last_key else settled.get(key) if key[0] == "settled" else None
             if body is None:
                 cv.begin()
                 if opaque and scene.overlay:
@@ -377,28 +519,30 @@ class SkiaGraphicRenderer:
                 scene.paint(cv, td)
                 body = cv.rgb() if opaque else cv.rgba()
                 if key[0] == "settled":
-                    settled[key] = body
-                else:
-                    last_key, last = key, body
+                    settled.put(key, body, body)
+            last_key, last = key, body
             yield body, t, key
+
+    @staticmethod
+    def _add_grain(body: np.ndarray, field: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+        import cv2
+
+        lighter, darker = field                               # both clipped to 0-255; no pixel has something of each
+        return cv2.subtract(cv2.add(body, lighter), darker)
 
     def frames(self, scene: Scene, fps: int, n: int) -> Iterator[bytes]:
         """n raw RGB frames (rgb24) of the scene on its stage, with paper grain when the theme has it."""
-        st = scene.st
-        grain = self._grain_fields(st)
-        gfps = float(st.theme["grain"].get("fps", 15))
-        done: dict = {}                      # settled states with their grain already added
-        for body, t, state in self._states(scene, fps, n, opaque=True):
-            if grain is None:
-                yield body.tobytes()
-                continue
-            phase = int(t * gfps + 1e-6) % GRAIN_PHASES
-            data = done.get((state, phase)) if state[0] == "settled" else None
-            if data is None:
-                data = np.clip(body.astype(np.int16) + grain[phase], 0, 255).astype(np.uint8).tobytes()
-                if state[0] == "settled":
-                    done[(state, phase)] = data
-            yield data
+        grain = self._grain_fields(scene.st)
+        gfps = float(scene.st.theme["grain"].get("fps", 15))
+        if scene.layered():
+            layers = self.compositor(scene)
+            pictures = ((layers.frame(i / fps), i / fps) for i in range(n))
+        else:
+            pictures = ((body, t) for body, t, _ in self._states(scene, fps, n, opaque=True))
+        for body, t in pictures:
+            if grain is not None:
+                body = self._add_grain(body, grain[int(t * gfps + 1e-6) % GRAIN_PHASES])
+            yield body.tobytes()
 
     def overlay_frames(self, scene: Scene, fps: int, n: int) -> Iterator[np.ndarray]:
         """n RGBA pictures (H×W×4, straight alpha) of the scene on a transparent background."""
@@ -408,16 +552,17 @@ class SkiaGraphicRenderer:
     def still(self, scene: Scene, t: float) -> np.ndarray:
         """The frame at `t` as an RGB array (H×W×3)."""
         st = scene.st
-        cv = self._canvas(st)
-        cv.begin()
-        if scene.overlay:
-            kit.scenery(cv, st, t)
-        scene.paint(cv, scene.frame_state(t)[1])
-        body = cv.rgb()
+        if scene.layered():
+            body = self.compositor(scene).frame(t)
+        else:
+            cv = self._canvas(st)
+            cv.begin()
+            if scene.overlay:
+                kit.scenery(cv, st, t)
+            scene.paint(cv, scene.frame_state(t)[1])
+            body = cv.rgb()
         grain = self._grain_fields(st)
-        if grain is not None:
-            body = np.clip(body.astype(np.int16) + grain[0], 0, 255).astype(np.uint8)
-        return body
+        return body if grain is None else self._add_grain(body, grain[0])
 
     # ── files ────────────────────────────────────────────────────────────────
     def save_picture(self, picture: np.ndarray, out: FilePath) -> FilePath:

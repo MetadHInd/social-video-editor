@@ -121,6 +121,8 @@ with a flash and a shutter sound:
 | *the template's keys* | — | What it shows: every template and its keys are in [GRAPHICS.md](GRAPHICS.md). |
 | `dur` | the template's (2.2–5 s) | Seconds on screen. |
 | `caption` | — | What is being said, drawn in the narration box under the graphic. |
+| `camera` | the theme's (`auto`) | Camera move: `push`, `pull`, `pan`, `tilt`, `orbit`, `reveal`, `none`. Not for graphics drawn over the video. |
+| `camera_amount` | `1` | How far the camera goes (0 = still, 4 = the most). |
 
 A graphic shot is silent; its whoosh and pops go to the sound-effects track. Its look comes from the
 `graphics` settings: `pack` (a channel's look, `<workspace>/packs/<name>/`) and `theme` (overrides).
@@ -313,7 +315,7 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `music.ducking` / `ducking_asmr` / `ducking_ratio` | true / false / 4 | Lower the music under the voice (and optionally under the video's own sounds). |
 | `music.relative_to_voice` | `false` (`true` in `explainer`) | The music level is measured against the voice of the joined video (its loudness and where it speaks, from the rendered segments) and written once as a bed that follows it; replaces `volume_*` and `ducking` when there is voice (a voice quieter than −60 LUFS keeps the fixed mix). Down slightly before each word, back up in real pauses (≥ 0.6 s). What was measured goes to `vN/music_levels.json` and `summary.json` (`music_levels`). |
 | `music.under_voice_db` / `under_pause_db` / `intro_db` | 10 / 4 / 4 | With `relative_to_voice`: the music this many dB (LUFS) under the voice while it speaks, this many under it in pauses, and this much louder than in pauses before the first word. |
-| `music.start_at` | 0.0 | Second of the song to start from, or `auto`: the song's drop lands at the end of the first shot (or at `drop_at`). |
+| `music.start_at` | 0.0 | Second of the song to start from (below 0 = from its beginning; a song shorter than the video plays again from here), or `auto`: the song's drop lands at the end of the first shot (or at `drop_at`). |
 | `music.drop_at` | — | Video second where the song's drop should land (with `start_at: auto`). |
 | `music.align` | — | `exact` = every cut exactly on a beat (automatic when a shot has `beats`). |
 | `music.cuts_on_beat` / `half_beats` | true / true | Otherwise, move cuts to the nearest beat (or half beat) within 0.3 s. |

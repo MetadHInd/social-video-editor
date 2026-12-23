@@ -89,6 +89,7 @@ class LineChart(Scene):
     """
 
     default_dur = 4.0
+    beat_share = 0.5
 
     def layout(self) -> None:
         st, sp, z = self.st, self.spec, self.z
@@ -189,6 +190,12 @@ class LineChart(Scene):
     def _value(self, v: float) -> str:
         return self.prefix + format_number(v, self.st.language, self.decimals)
 
+    def focus(self) -> tuple[float, float]:
+        return self.pts[0][self.hi]
+
+    def shines(self) -> float:
+        return self.stamp
+
     def draw(self, cv: Canvas, t: float) -> None:
         st, c, z = self.st, self.st.theme["colors"], self.z
         x0 = st.safe[0]
@@ -208,7 +215,7 @@ class LineChart(Scene):
                 lx += z(60) + w + z(46)
         for v in self.ticks:                                                  # the grid and its numbers
             y = self._y(v)
-            cv.stroke(poly([(px, y), (px + pw, y)], closed=False), c["trace"], z(4), cap="butt")
+            cv.stroke(poly([(px, y), (px + pw, y)], closed=False), c["muted"], z(4), 0.2, cap="butt")
             kit.text(cv, st, self._tick(v), px - z(20), _baseline(y, self.tick_size), "label", self.tick_size,
                      c["muted"], anchor="right")
         base = self._y(max(self.lo, min(0.0, self.top))) if self.lo < 0 < self.top else self._y(self.lo)
@@ -246,6 +253,13 @@ class LineChart(Scene):
         self._highlight(cv, t, base)
         kit.source_line(cv, st, self.source, x0, self.source_y, p=kit.printed(t, 0.25), size=z(26))
 
+    def _marker(self, t: float) -> tuple[float, float]:
+        """Where the marker is at `t`: on the tip of the line, then on the highlighted point."""
+        hx, hy = self.pts[0][self.hi]
+        tip = cut(self.pts[0], motion.ease_out(motion.progress(t, self.t_line, self.draw_dur)))[-1]
+        hop = motion.ease_in_out(motion.progress(t, self.t_line + self.draw_dur, 0.35))
+        return motion.lerp(tip[0], hx, hop), motion.lerp(tip[1], hy, hop) - self.z(30) * math.sin(math.pi * hop)
+
     def _highlight(self, cv: Canvas, t: float, base: float) -> None:
         st, c, z = self.st, self.st.theme["colors"], self.z
         hx, hy = self.pts[0][self.hi]
@@ -254,11 +268,9 @@ class LineChart(Scene):
             kit.rail(cv, st, [(hx, hy + z(24)), (hx, base - z(6))], t, color=self.color, width=z(4), alpha=0.8)
             kit.glow(cv, st, hx, hy, z(120), self.color, t)
         # the marker rides the tip of the line while it draws, then sits on the highlighted point
-        drawn = motion.ease_out(motion.progress(t, self.t_line, self.draw_dur))
-        tip = cut(self.pts[0], drawn)[-1]
-        hop = motion.ease_in_out(motion.progress(t, self.t_line + self.draw_dur, 0.35))
-        mx, my = motion.lerp(tip[0], hx, hop), motion.lerp(tip[1], hy, hop) - z(30) * math.sin(math.pi * hop)
+        mx, my = self._marker(t)
         if t >= self.t_line:
+            kit.trail(cv, st, "marker", self._marker, t, scale=self.k)
             kit.draw_element("marker", cv, st, mx, my + _bob(self, t, t >= self.settle), t, scale=self.k)
         if landed <= 0:
             return
@@ -280,7 +292,7 @@ class LineChart(Scene):
             if self.unit:
                 kit.text(cv, st, self.unit, bx + z(22) + vw + z(10), _baseline(by + bh / 2, size), "number", usize,
                          c["ink"])
-        kit.burst(cv, st, hx, by + bh / 2, bw / 2 + z(12), bh * 0.42, z(20), self.color, landed, t, rays=3)
+        kit.burst(cv, st, bx + bw / 2, by + bh / 2, bw / 2 + z(12), bh * 0.42, z(20), self.color, landed, t, rays=3)
         kit.sparkles(cv, st, (bx, by, bw, bh), t, seed=13, size=z(18), appear=landed)
 
     def sounds(self):
@@ -339,6 +351,7 @@ class Versus(Scene):
     """
 
     default_dur = 5.0
+    beat_share = 0.5
 
     def layout(self) -> None:
         st, sp, z = self.st, self.spec, self.z

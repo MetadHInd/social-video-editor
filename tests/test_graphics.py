@@ -325,6 +325,7 @@ def test_the_marker_is_an_element_a_pack_can_replace():
     try:
         ELEMENTS["marker"] = lambda cv, st, x, y, t=0.0, **options: calls.append((round(x), round(y)))
         scene = make_scene({"template": "bars", "data": "A:1, B:2"}, st)
+        calls.clear()                                               # the layout measured it to leave it room
         drawn(scene, scene.dur)
     finally:
         ELEMENTS["marker"] = original

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 
 from ..config import deep_merge
+from ..models import PlanError
 
 DEFAULT_THEME: dict = {
     "colors": {
@@ -34,10 +35,19 @@ DEFAULT_THEME: dict = {
     "halftone": {"cell": 11, "angle": 45, "radius": 2.4, "shadow_offset": 0},     # offset 0 = no shadows
     "grid": {"cell": 96, "width": 2},                                # cell 0 = no grid
     "grain": {"strength": 0.0, "fps": 15},
-    "motion": {"on_twos": False, "boil": False, "print_in": False, "ambient": True},
+    "motion": {"on_twos": False, "boil": False, "print_in": False, "ambient": True,
+               # the camera over a full-frame graphic: auto (by format), one of camera.MOVES, or {"vertical": …,
+               # "landscape": …}; how far it goes (1 = gentle); how much each layer follows it (scenery, subject, front)
+               "camera": "auto", "camera_amount": 1.0, "parallax": [0.4, 1.0, 1.4],
+               "pulse": 1.0,              # the camera beats with the music (0 = off); needs known beats
+               "trail": "copies"},        # what a fast mover leaves behind: copies / blur / none
     # scenery behind every graphic: circuit traces with pulses of data, small chips, twinkling bits; and
     # the sparkles / glow templates put around their subject. 0 turns a kind off.
-    "decor": {"traces": 7, "chips": 2, "bits": 14, "sparkles": 4, "glow": True},
+    "decor": {"traces": 7, "chips": 2, "bits": 14, "sparkles": 4, "glow": True,
+              # soft color lights that breathe behind the graphic and floating particles (far ones small, near
+              # ones large and out of focus): how many; the light a graphic comes in with (opacity, 0.35 at most)
+              "lights": 2, "particles": 16, "entrance_light": 0.25},
+    "icon_depth": 0,              # depth for the illustrations (shadow, side, lit rim): 0 = flat, 1, or {amount, shadow, side, rim}
     "icon_inks": {},              # illustration name → ink name (phone: blue): the color it gets by default
     "poster": {"extrude": 0, "outline": 0.0, "tilt": 0.0},           # big titles: extrusion steps, ink border, degrees
     "box": {"tilts": [0.0, 0.0], "radius": 10},                      # text boxes: alternate tilts, corner radius
@@ -48,11 +58,15 @@ DEFAULT_THEME: dict = {
 
 
 def build_theme(*overrides: dict | None) -> dict:
-    """DEFAULT_THEME with each override merged on top, in order."""
+    """DEFAULT_THEME with each override merged on top, in order. A part left empty (`motion:` alone) stays as it was."""
     theme = copy.deepcopy(DEFAULT_THEME)
     for o in overrides:
         if o:
-            theme = deep_merge(theme, o)
+            parts = {k: v for k, v in o.items() if isinstance(DEFAULT_THEME.get(k), dict)}
+            for k, v in parts.items():
+                if v is not None and not isinstance(v, dict):
+                    raise PlanError(f"theme {k} must be a group of keys ({', '.join(DEFAULT_THEME[k]) or 'name: value'}), not {v!r}")
+            theme = deep_merge(theme, {k: v for k, v in o.items() if k not in parts or v is not None})
     return theme
 
 
@@ -72,6 +86,13 @@ def ink(theme: dict, name: str | None) -> tuple[str, str | None]:
     if name.startswith("#") and len(name) in (7, 9):
         return name, None
     raise ValueError(f"unknown color '{name}' (inks: {', '.join(theme['inks']) or 'none'}; or #RRGGBB)")
+
+
+def is_light(theme: dict) -> bool:
+    """Whether the stage is a light one (paper), where a light tints instead of adding to it."""
+    c = str(theme["colors"]["bg"]).lstrip("#")
+    r, g, b = (int(c[i:i + 2], 16) for i in (0, 2, 4))
+    return 0.299 * r + 0.587 * g + 0.114 * b > 140
 
 
 def color(theme: dict, name: str) -> str:

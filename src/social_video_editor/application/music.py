@@ -11,7 +11,7 @@ from ..domain import compose as dc
 from ..domain.cutaways import output_time, resolve, sentence_spans
 from ..domain.models import PlanError, Project, UserError
 from ..domain.script import split_sentences
-from ..domain.music import ANALYSIS_VERSION, auto_start, beats_in_video, retime, tempo_lines
+from ..domain.music import ANALYSIS_VERSION, auto_start, beat_grid, beats_in_video, retime, tempo_lines
 from ..domain.slideshow_timing import fit_plan_to_music
 from ..domain.timeline import align_to_beats, compute_timeline, snap_cuts_to_beats
 from ..log import log
@@ -39,8 +39,9 @@ def prepare_music(svc: Services, project: Project, plan: dict, cfg: dict, infos:
                   no_music: bool) -> Path | None:
     """Picks the track, computes where it starts and aligns the cuts to its beats.
 
-    Stores the start (seconds of the song) in cfg["music"]["_start"]. Returns the track to mix
-    (None with no_music: same beat-aligned cuts, without the song).
+    Stores the start (seconds of the song) in cfg["music"]["_start"] and the beats in video time in
+    cfg["music"]["_beat_grid"] ({"beats", "downbeats"}; the render pops it: graphics beat with the music).
+    Returns the track to mix (None with no_music: same beat-aligned cuts, without the song).
     """
     if dc.is_compose(cfg["music"]):
         return prepare_composed(svc, project, plan, cfg, infos, no_music)
@@ -60,8 +61,9 @@ def prepare_music(svc: Services, project: Project, plan: dict, cfg: dict, infos:
             drop_at = int(first["beats"]) * T if "beats" in first else compute_timeline(plan, cfg)[0].dur
         start = auto_start(am, float(drop_at))
     else:
-        start = float(m.get("start_at", 0))
+        start = max(float(m.get("start_at", 0)), 0.0)      # before the song begins there is nothing: it plays from its start
     m["_start"] = round(start, 3)
+    m["_beat_grid"] = beat_grid(am, start)
     beats = beats_in_video(am, start, float(am.get("duration") or 0))     # the whole song (no cap)
     durations = [i["duration"] for i in infos]
     fitted = fit_plan_to_music(plan, automix.single_timeline(am, start, music.name), cfg, durations)
@@ -111,7 +113,7 @@ def prepare_playlist(svc: Services, project: Project, plan: dict, cfg: dict, inf
     mix = svc.encoder.render_automix(paths, mix_plan, work)
     tl = automix.mix_timeline(mix_plan, songs)
     start = m.get("start_at", 0)
-    start = float(start) if isinstance(start, (int, float)) and not isinstance(start, bool) else 0.0
+    start = max(float(start), 0.0) if isinstance(start, (int, float)) and not isinstance(start, bool) else 0.0
     m["_start"] = round(start, 3)
     shifted = {**tl, "duration": round(tl["duration"] - start, 4),
                "boundaries": [round(b - start, 4) for b in tl["boundaries"] if b > start],
@@ -139,6 +141,7 @@ def prepare_playlist(svc: Services, project: Project, plan: dict, cfg: dict, inf
                      "end": round(sp["end"] - start, 3)} for sp in automix.splices(mix_plan)],
     }
     m["_automix_timeline"] = shifted
+    m["_beat_grid"] = {"beats": shifted["beats"], "downbeats": shifted["downbeats"], "loop": shifted["duration"]}
     matched = sum(1 for t in mix_plan["transitions"] if t["matched"])
     log(f"Music: playlist of {len(paths)} songs → AutoMix {shifted['duration']:.1f} s "
         f"({matched}/{len(mix_plan['transitions'])} transitions beat-matched) — {mode}"
@@ -267,6 +270,7 @@ def prepare_composed(svc: Services, project: Project, plan: dict, cfg: dict, inf
         a, b = clip.out_start, clip.out_start + clip.dur
         clip.data["_beats"] = [round(t - a, 3) for t in beats if a + 0.05 < t < b - 0.05]
     m["_start"] = 0.0
+    m["_beat_grid"] = {"beats": list(beats), "downbeats": list(score.get("downbeats") or [])}
     m["fade_in"] = min(float(m.get("fade_in", 0.25) or 0.0), 0.02)
     m["_composed"] = {"file": path.name, "origin": path.stem + ORIGIN_SUFFIX, "preset": score["preset"],
                       "seed": score["seed"], "bpm": score["bpm"], "key": f"{score['key']} {score['mode']}",

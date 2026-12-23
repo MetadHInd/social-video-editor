@@ -20,10 +20,14 @@ class Backdrop(Scene):
 
     name = "backdrop"
     scales = (1.0,)
+    camera = "none"            # it runs on under many cuts: a move would start again at each of them
 
     def layout(self) -> None:
         self.block = (0.0, 0.0)
         self.settle = 0.0
+
+    def on_stage(self) -> bool:
+        return "backdrop" not in ELEMENTS            # a pack's place has a light of its own
 
     def draw(self, cv: Canvas, t: float) -> None:
         drawn = ELEMENTS.get("backdrop")

@@ -38,6 +38,7 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 - **Numbers** are written plainly (`14900`, `2.5`) and shown for the language (`14.900` / `14,900`).
 - `dur` is the seconds on screen (each template has a default). `color` is an ink of the theme, a theme
   color name or `#RRGGBB`. `caption` draws what is being said in the narration box under the graphic.
+- `camera` and `camera_amount` choose the camera move of a full-frame graphic ([Camera and depth](#camera-and-depth)).
 - Spanish keys and template names are accepted (`barras`, `datos`, `unidad`…): [LEGACY_KEYS.md](LEGACY_KEYS.md).
 
 ## Templates
@@ -184,9 +185,48 @@ arguments it is the narration box under a graphic, as before.
   sheet, sparkles, a glow); and ambient life that never stops (the marker bobs, lights blink, dashes
   march along the connection in use).
 - **A first frame that is never empty**: titles and labels are there at 0 s; values come in.
+- **Depth**: a gentle camera move, color lights that breathe, floating particles and a soft light when it comes in
+  (below). Each can be switched off in the theme.
 - **The largest size that fits** the safe zone of the frame. Vertical frames leave the band below the
   safe zone for the narration box.
 - **Sound**: a whoosh when it enters and a pop on each impact, on the effects track.
+
+## Camera and depth
+
+A full-frame graphic is drawn in three layers, and the camera moves each one by its depth (`motion.parallax`):
+the scenery behind (0.4), the subject (1.0) and an optional foreground (1.4). The narration caption is fixed on
+top. Overlays over the video (`callouts`, `bullets`, `lower_third`, `pip_frame`) never get a camera.
+
+| `camera` | Move |
+|---|---|
+| `push` / `pull` | Slowly closer / away |
+| `pan` / `tilt` | Sideways / up or down |
+| `orbit` | Around the subject: what is behind and in front cross in opposite directions. It comes in slightly turned and is level by the time it is read |
+| `reveal` | Opens on the graphic while it comes in, then drifts |
+| `none` | Still |
+| `auto` (default) | Vertical: `push`, `tilt`, `pull` or `reveal`. Landscape: `pan`, `orbit`, `pull` or `reveal`. Chosen by the graphic's words, and never the one of the graphic before it (also with a list of moves in the theme) |
+
+`camera_amount` is how far it goes (1 = gentle, up to 4; 0 = still). Two things hold during the whole move: no layer
+shows an empty edge, and the words stay inside the safe zone. To make room the subject may be drawn up to 7 %
+smaller; when something of it reaches the edge of the frame (a table) *and* its words fill the safe zone, its drawing
+is continued past the frame by mirroring the last few pixels. A move that still does not fit is made as long as it can
+be: asking for more camera never gives less. When a strong beat takes the room of the move, the two share it.
+
+The camera arrives while the graphic comes in (almost half of the move, already going at the cut) and settles into
+a slow drift that lasts until the next cut, so the words are read almost still. A graphic of more than 4.5 s moves a
+bit further, so it never looks stopped. It leans towards what the graphic is about: the main bar, the figure, the
+highlighted point, the product.
+
+**With music**, the picture beats: it grows 0.7 % on a beat and 1.6 % on the first beat of a bar. It swells during
+the 0.09 s before it and lets go in about 0.2 s (`motion.pulse`: 1; 0 = off, 4 at most); `line_chart`, `versus`, `code`
+and `list`, where small things are read, beat half as much. The render takes the beats of the song (again each time a
+short one starts over), the playlist or the composed track.
+Bars are counted in fours from the song's drop. Without music, or with `--no-music`, nothing beats.
+
+**Lights are never a flash**: the light a graphic comes in with is a spot on what it is about, at most 0.35 opaque
+whatever the theme says, and it grows over several frames, to its brightest when that thing gets there (the point of a
+line lands, the ring of a screenshot closes). Then it stays on low (about 40 %) behind the subject, so it stands out
+from the stage. On a light stage (paper) the lights tint it with their color instead of adding to it.
 
 ## Theme
 
@@ -208,11 +248,24 @@ Override any part from a pack or a project (`graphics.theme` in the settings):
 | `stroke` | `outline`, `halo` (light line around ink), `thread`, `thread_halo` (px at 1080) |
 | `halftone` | `cell`, `angle`, `radius`, `shadow_offset` (0 = no shadows) |
 | `grid`, `grain` | `cell` / `width`; `strength` / `fps` |
-| `motion` | `on_twos`, `boil`, `print_in`, `ambient` |
-| `decor` | `traces`, `chips`, `bits`, `sparkles` (how many), `glow` |
+| `motion` | `on_twos`, `boil`, `print_in`, `ambient`; `camera` (a move, a list to vary between, or `{vertical: …, landscape: …}`), `camera_amount`, `parallax` (`[scenery, subject, foreground]`), `pulse`, `trail` (what the marker leaves behind when it moves fast: `copies`, `blur`, `none`) |
+| `decor` | `traces`, `chips`, `bits`, `sparkles` (how many), `glow`; `lights` (0–4 color lights that breathe), `particles` (0–60), `entrance_light` (opacity, 0–0.35) |
 | `poster`, `box`, `sticker` | `extrude` / `outline` / `tilt`; `tilts` / `radius`; `border` |
 | `scale` | `max`, `max_vertical`, `fill`: how large a graphic may grow |
 | `safe` | `vertical` / `landscape`: the safe zone as fractions `[x0, y0, x1, y1]` |
+
+Every number is checked when the graphic is made (`nan`, infinity or a word is an error that names the key); a part left
+empty (`motion:` alone) keeps its defaults.
+
+A flat, still graphic — one picture without camera, lights, particles, beat or trail. The drawing itself is today's: next
+to graphics made before the camera existed, the rays of `number` and `line_chart` start beside the figure, the labels of a
+`diagram` stand beside their arrows, a full bar no longer grows past its gauge, the grid of `line_chart` is a see-through
+line, the drained battery leaves room for its drops, and halftone dots keep their size in large drawings:
+
+```yaml
+motion: {camera: none, pulse: 0, trail: none}
+decor: {lights: 0, particles: 0, entrance_light: 0}
+```
 
 ## Packs
 
@@ -241,6 +294,47 @@ class Timeline(Scene):
     def layout(self): ...               # read self.spec, place things with self.z(), set self.block
     def draw(self, cv, t): ...          # draw the instant t on the canvas
 ```
+
+A template draws its layers in up to three methods; only `draw` is required:
+
+```python
+@template("window")
+class Window(Scene):
+    camera = None                       # or a move this template always takes ("none": still)
+    parallax = None                     # or its own depths; (1, 1, 1.4) glues the subject to its place
+
+    def scenery(self, cv, t): ...       # behind: a place of its own instead of the theme's stage
+    def draw(self, cv, t): ...          # the subject and its words
+    def foreground(self, cv, t): ...    # in front: leaves, a window frame (keep it off the words)
+    def focus(self): return x, y        # the point it is about: the camera leans towards it, the light falls on it
+                                        # (default: None, the middle of what is drawn)
+    def shines(self): return 0.8        # second at which that light is brightest: when the point gets there (None: at once)
+    beat_share = 1.0                    # how much of the theme's pulse it takes (0.5 where small text is read)
+    def on_stage(self): return False    # whether the theme's lights and particles are added
+                                        # (default: only when scenery() is not overridden)
+```
+
+- Draw a place, a floor or a table up to the edge of the frame, or better some 60 px beyond: the engine enlarges the
+  layer just enough to keep that edge out of sight, or continues the drawing. A thin line drawn on top (the rim of a
+  table) that stops exactly at the frame may show its end for a moment: carry it past the edge.
+- A thing that rests on another belongs on the same layer, or the camera slides them apart (or use `parallax`).
+- After the entrance a template is a loop of about 2 s (32 steps), its `scenery()` too: move things with `motion.loop` or
+  `motion.wave`, which come back to where they were. What `kit.sparkles` draws in the subject changes places from one loop
+  to the next (three different ones), so a long shot does not look like a loop; `cv.later(draw, t)` does the same for
+  something small of your own that goes on top.
+- A template that wants a camera of its own returns it from `shot()`: any object with `matrix(layer, t, depth=None)` (the
+  six numbers of `camera.Camera.matrix`) and `margin(layer)` (pixels drawn beyond the frame). It does not get the
+  engine's promises (words in the safe zone, no empty edge) nor its beat: `camera.beat_scale(self.beats, t)` gives it.
+- A template that overrides `paint()` is taken as one flat picture: no camera, lights or particles.
+- `kit.trail(cv, st, "marker", at, t)` leaves a trail behind an element that moves fast (`at(t)` → its place);
+  `kit.element_box("marker", st, scale=…)` says how much room an element needs, also when a pack replaced it.
+
+The canvas also has gradients (`fill_linear`, `fill_radial` with `(position, color, alpha)` stops), a spot of light
+(`light`, screen or add), a blurred layer (`push_blur(sigma)` … `restore()`; `clip()` first to keep it fast) and
+`perspective(box, quad)`, which draws what follows as if the rectangle had its corners at four points.
+`kept(key, draw)` draws a part that never changes once and copies it from then on (a detailed place, a blurred wall):
+four per canvas at most, counted in the memory a graphic may take. It is a picture laid over what is there, so a light in
+it adds only to what it paints itself; under a scale that changes with every frame it saves nothing.
 
 Templates draw on a small canvas interface (`domain/graphics/canvas.py`), so they can be tested
 without the drawing library.
@@ -276,6 +370,8 @@ with `lettering(cv, text, font, size)`, which says so when the font lacks a char
 yours, because `Camera(yaw, pitch, fov=…).fit(points, box)` frames them in vertical or landscape
 (`Camera.isometric()` has no perspective). `draw` lights the faces, casts the shadow on the ground, hides what
 is behind and paints far to near; `Look.of(stage)` takes the ink outline and the halftone of the theme.
+`draw(…, halo={"name": ("#F4F4F0", 6)})` puts a line of that color and width around the solids it names, outside the ink:
+for something dark in a dark place.
 
 ```python
 from social_video_editor.domain.graphics import Scene, paths, space, template
@@ -325,7 +421,9 @@ Good to know:
 
 ## Speed
 
-A graphic says which frames look the same: each state is drawn once and reused. Objects move on twos
-when the theme says so (half the drawings), and after the entrance a graphic is a loop of 32 states
-(≈2.1 s), so a long hold costs nothing more. A 3.5 s graphic at 1080 × 1920 takes about 2 s to draw
-and encode; its segment is cached, so only a graphic whose data or theme changed is drawn again.
+A graphic says which frames look the same: each state of a layer is drawn once and reused. Objects move on
+twos when the theme says so (half the drawings), and after the entrance each layer is a loop of 32 states (≈2.1 s); the
+camera, the lights, the particles, the data pulses and the sparkles do not repeat with it: they are drawn over those
+pictures. A frame only moves and blends the kept pictures, at the full frame rate. They take at most 256 MB per graphic: what does not fit is
+drawn again. A 4 s graphic at 1080 × 1920 takes about 2 s to draw and encode; its segment is cached, so only a
+graphic whose data or theme changed is drawn again.

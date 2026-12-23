@@ -136,6 +136,16 @@ spec (cue / plan shot)  ──make_scene──▶  Scene (a template, laid out o
 - Time is quantized where the theme asks (objects on twos); after the entrances a scene is a loop of
   `motion.LOOP_TICKS` states (ambient motion and stroke wobble are periodic in it), so the renderer
   draws at most that many more pictures however long the graphic stays.
+- Depth: `camera.py` (pure math) gives the pose of each layer (`scenery`, `draw`, `foreground`) at each instant
+  and fits the move to what the graphic draws (`Scene.extent`, measured on a `probe.py` canvas) and is about
+  (`Scene.focus`); where a table cannot be enlarged to hide its ends (`Camera.loose`) the compositor continues it past
+  the frame; `atmosphere.py` places the lights and particles. `adapters/skia/compositor.py` keeps a picture per layer and state (256 MB at
+  most) and moves and blends them for every frame. `Scene.layered()` says whether that is needed; overlays and
+  themes with everything off are drawn flat by `Scene.paint()`. `scene.vary_cameras` writes the move of each graphic of
+  a video in its spec (no two in a row alike), so it is part of the key of its cached clip.
+- Beats: `prepare_music` leaves the beats in video time in `cfg["music"]["_beat_grid"]`; `render` takes them out
+  and gives each graphic its own (`domain/music.beats_within`). They are part of the key of its cached clip
+  (`application/graphic.look_signature`).
 - A `GraphicShot` (`domain/pieces.py`) is a drawn shot without dependencies; `ShotRenderer.visit_graphic`
   builds the scene, records its sound effects on the shot (`_sounds`) and encodes the frames like a
   polaroid or collage. The segment is cached by spec + theme + size.

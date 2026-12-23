@@ -238,7 +238,7 @@ class Pen:
     def shade(self, path: Path, alpha: float = 0.5) -> None:
         """Dotted shading inside a part."""
         h = self.st.theme["halftone"]
-        self.cv.halftone(path, self.ink, max(self.st.px(h["cell"]) / self.k, 2.2), h["angle"],
+        self.cv.halftone(path, self.ink, self.st.px(h["cell"]) / self.k, h["angle"],
                          self.st.px(float(h["radius"])) / self.k * 0.8, alpha)
 
     def on(self, offset: float = 0.0, duty: float = 0.5) -> bool:

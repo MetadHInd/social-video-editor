@@ -292,6 +292,8 @@ class SceneAction(Scene):
         self.cx, self.cy = (area[0] + area[2]) / 2, (area[1] + area[3]) / 2
         two = self.action in TWO
         self.S = min(aw, ah * 0.86) * (0.78 if two else 1.12)     # an illustration fills about half to 0.9 of its box
+        if self.action == "drain":                 # room under the battery for what falls from it
+            self.S, self.cy = self.S * 0.86, self.cy - self.S * 0.055
         if two:                                    # one above the other (vertical) or side by side (landscape)
             d = (ah if tall else aw) * 0.25
             self.a = (self.cx - aw * 0.12, self.cy - d) if tall else (self.cx - d, self.cy - ah * 0.05)
@@ -319,6 +321,9 @@ class SceneAction(Scene):
         return icon_ink(self.st, name)[0]
 
     # ── drawing ───────────────────────────────────────────────────────────────
+    def focus(self) -> tuple[float, float]:
+        return self.cx, self.cy
+
     def draw(self, cv: Canvas, t: float) -> None:
         st = self.st
         pop = motion.stamp_scale(motion.progress(t, 0.0, 0.35), 0.7)
@@ -442,7 +447,7 @@ class SceneAction(Scene):
             if p <= 0:
                 break
             x = cx + (k - 1) * S * 0.12
-            y = cy + S * 0.5 + phase * S * 0.3
+            y = cy + S * 0.5 + phase * min(S * 0.3, self.area[3] - S * 0.53 - cy)        # gone before the narration box
             r = S * 0.03 * (1 - phase)
             if r > 1:
                 cv.fill(circle(x, y, r), self._color("battery"), 0.9)

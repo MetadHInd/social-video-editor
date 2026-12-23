@@ -6,6 +6,9 @@ diagrams) described as data and drawn locally.
       theme.py      the look as data (colors, fonts, strokes, printed effects)
       scene.py      Stage, Scene and the registries of templates and elements
       canvas.py     the canvas interface templates draw on (+ a recording canvas for tests)
+      camera.py     camera moves and the pose of each depth layer
+      atmosphere.py lights and particles of a living background
+      probe.py      a canvas that only measures (where the words and shapes fall)
       paths.py      vector paths as data
       motion.py     timing curves
       kit.py        shared drawing helpers (house style)

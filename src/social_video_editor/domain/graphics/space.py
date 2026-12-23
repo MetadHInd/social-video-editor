@@ -1036,6 +1036,11 @@ class _Sketch:
         return [self.hull[::-1]] if self.simple else self.border
 
     @cached_property
+    def contour(self) -> list[list[Point]]:
+        """The line around that shape."""
+        return [[*self.hull, self.hull[0]]] if self.simple else _outer(self.border)
+
+    @cached_property
     def under(self) -> str:
         """Its middle color, for the hair of a pixel that shows between two faces."""
         return shade(self.solid.color, sum(f[0] for f in self.faces) / len(self.faces))
@@ -1058,8 +1063,7 @@ class _Sketch:
             if look.edge > 0 and run.edges:
                 cv.stroke(_path(run.edges, closed=False), look.ink, look.edge)
         if look.outline > 0:
-            contour = [[*self.hull, self.hull[0]]] if self.simple else _outer(self.border)
-            cv.stroke(_path(contour, closed=False), look.ink, look.outline)
+            cv.stroke(_path(self.contour, closed=False), look.ink, look.outline)
 
 
 def _apart(a: Solid, b: Solid) -> tuple[Vec, float]:
@@ -1198,9 +1202,10 @@ def shadow_path(solids: Iterable[Solid], cam: Camera, light: Light = Light()) ->
 
 
 def draw(cv: Canvas, solids: Sequence[Solid], cam: Camera, light: Light = Light(), look: Look = Look(),
-         after: Callable[[Solid], None] | None = None) -> None:
+         after: Callable[[Solid], None] | None = None, halo: dict[str, tuple[str, float]] | None = None) -> None:
     """Draws the solids: shadows on the ground, then each solid from far to near. `after(solid)` is called when
-    a solid has just been painted, before the ones in front of it: the moment to put content on its faces."""
+    a solid has just been painted, before the ones in front of it: the moment to put content on its faces.
+    `halo`: solid name → (color, pixels), a line around its silhouette, outside the ink (a dark thing on a dark place)."""
     if look.shadow:
         path = shadow_path(solids, cam, light)
         if path.cmds and look.dots:
@@ -1218,6 +1223,9 @@ def draw(cv: Canvas, solids: Sequence[Solid], cam: Camera, light: Light = Light(
             if len(group) > 1:
                 cv.fill(_path(c for k in group for c in k.silhouette), group[0].under)
     for k in _sorted(sketches, cam, look.outline / 2):
+        if halo and k.solid.name in halo:
+            color, width = halo[k.solid.name]
+            cv.stroke(_path(k.contour, closed=False), color, look.outline + 2 * width)
         k.paint(cv, look)
         if after:
             after(k.solid)

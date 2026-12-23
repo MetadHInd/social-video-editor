@@ -18,6 +18,9 @@ The full table is documented in docs/LEGACY_KEYS.md.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from unicodedata import combining, normalize
+
+from ...domain.graphics.camera import SPANISH
 
 
 @dataclass
@@ -51,9 +54,15 @@ def translate(data, ctx: Ctx):
     return out
 
 
+class AsSaid(dict):
+    """A table of values that are found with accents and capitals too ("Órbita")."""
+
+
 def _value(v, table: dict):
     if isinstance(v, list):
         return [_value(x, table) for x in v]
+    if isinstance(v, str) and v not in table and isinstance(table, AsSaid):
+        return table.get("".join(c for c in normalize("NFD", v.strip().lower()) if not combining(c)), v)
     return table.get(v, v) if isinstance(v, str) else v
 
 
@@ -81,8 +90,10 @@ GRAPHIC_KEYS = {"plantilla": "template", "titulo": "title", "datos": "data", "un
                 "accion": "action", "sujeto": "subject", "destino": "target",
                 "datos2": "data2", "minimo": "min", "izquierda": "left", "derecha": "right", "filas": "rows",
                 "lineas": "lines", "salida": "output", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
-                "marco": "frame", "direccion": "url", "disposicion": "layout"}
+                "marco": "frame", "direccion": "url", "disposicion": "layout",
+                "camara": "camera", "cantidad_camara": "camera_amount"}
 # values of graphic keys
+CAMERA_MOVES = AsSaid({**{es: en for en, es in SPANISH.items()}, "ninguno": "none"})
 DIAGRAM_LAYOUTS = {"cadena": "chain", "flujo": "flow"}
 SCREEN_FRAMES = {"navegador": "browser", "celular": "phone", "ventana": "window", "ninguno": "none"}
 # script cues (script.md): the cue names that are not graphic templates, and their keys
@@ -298,7 +309,7 @@ SHOT = Ctx(
           "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone", **GRAPHIC_KEYS},
     # unchanged: dur, zoom, subdivision, color (its keys use the color table)
     values={"role": ROLES, "transition": TRANSITIONS, "type": SHOT_TYPES, "template": GRAPHIC_TEMPLATES,
-            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES},
+            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "camera": CAMERA_MOVES},
     children={"effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
     removed=frozenset({"_apariciones"}),
 )
@@ -316,7 +327,8 @@ CUTAWAY = Ctx(
           "idioma_consulta": "query_lang", "reserva": "fallback",
           "enfoque_x": "focus_x", "enfoque_y": "focus_y", **CUE_KEYS, **GRAPHIC_KEYS},
     values={"type": {**SHOT_TYPES, **CUE_KINDS}, "template": {**GRAPHIC_TEMPLATES, **CUE_KINDS}, "framing": FRAMING_MODES,
-            "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES},
+            "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES,
+            "camera": CAMERA_MOVES},
 )
 PLAN = Ctx(keys={"nota": "note", "tomas": "shots", "textos": "texts", "candidatos_extra": "extra_candidates",
                  "guion": "script", "frases": "sentences", "tomas_encima": "cutaways"},

@@ -106,6 +106,7 @@ class Code(Scene):
     """
 
     default_dur = 5.0
+    beat_share = 0.5
     scales = (1.0,)                      # it sizes itself: letters as large as the longest line allows
 
     def layout(self) -> None:
@@ -443,6 +444,13 @@ class Screen(Scene):
         self.source_y = top + title_h + avail_h + source_h * 0.7
         self.ring_t, self.zoom_t, self.zoom_dur = 0.45, 0.95, 0.8
         self.settle = self.zoom_t + self.zoom_dur + 0.4
+
+    def focus(self) -> tuple[float, float]:
+        x, y, w, h = self._ring_rect(self.settle)
+        return x + w / 2, y + h / 2
+
+    def shines(self) -> float:
+        return self.ring_t + 0.35                          # the ring is closing
 
     def _loupe_aspect(self) -> float | None:
         return self.loupe[1] / self.loupe[2] if self.loupe else None

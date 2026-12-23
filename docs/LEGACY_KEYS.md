@@ -899,6 +899,20 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `marco` | `frame` |
 | `direccion` | `url` |
 | `disposicion` | `layout` |
+| `camara` | `camera` |
+| `cantidad_camara` | `camera_amount` |
+
+Values of `camera` (any full-frame graphic), with or without accents and capitals (`Órbita`):
+
+| Spanish | English |
+|---|---|
+| `acercar` | `push` |
+| `alejar` | `pull` |
+| `paneo` | `pan` |
+| `inclinar` | `tilt` |
+| `orbita` | `orbit` |
+| `revelar` | `reveal` |
+| `ninguna` / `ninguno` | `none` |
 
 Values of `layout` (diagram):
 
