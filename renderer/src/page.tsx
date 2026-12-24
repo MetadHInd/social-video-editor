@@ -24,7 +24,10 @@ const send = async (path: string, body: BodyInit) => {
 async function draw(job: Job): Promise<void> {
   const make = scenes[job.scene] as ThreadGeneratorFactory<View2D> | undefined;
   if (!make) throw new Error(`there is no scene '${job.scene}'`);
-  for (const {family, url} of job.fonts) document.fonts.add(await new FontFace(family, `url(${url})`).load());
+  for (const {family, url} of job.fonts) {
+    try { document.fonts.add(await new FontFace(JSON.stringify(family), `url(${url})`).load()); }
+    catch { throw new Error(`the font '${family}' cannot be read`); }
+  }
 
   const playback = new PlaybackManager(), status = new PlaybackStatus(playback), stage = new Stage(), logger = new Logger();
   let wrong = '';
@@ -62,4 +65,4 @@ async function draw(job: Job): Promise<void> {
 }
 
 fetch('/job').then(answer => answer.json()).then(draw)
-  .then(() => send('/done', ''), error => send('/failed', String(error?.message ?? error)));
+  .then(() => send('/done', ''), error => send('/failed', String(error?.message ?? error).slice(0, 2000)));

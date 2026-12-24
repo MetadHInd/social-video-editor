@@ -3,7 +3,8 @@
     for rgb in draw(Job("code", 1080, 1920, 30, range(90), data={"steps": ["a = 1", "a = 2"]})): …
 
 Chrome asks for the page, the job (what to draw) and its fonts, and sends the raw pixels of each frame. Every request has to carry
-the key of the session, so no other program or page can read or send anything.
+the secret of the session, so no other page can read or send anything. The address Chrome is opened with, which other programs of this
+computer can see, only works once: whoever uses it first gets the secret.
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ from functools import lru_cache
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from itertools import pairwise
+from numbers import Integral
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -44,6 +47,20 @@ class Job:
     background: str | None = "#000000"                       # None: transparent, and the frames are RGBA (straight alpha)
     fonts: dict[str, Path] = field(default_factory=dict)      # family → font file
 
+    def __post_init__(self):
+        def wrong(why: str):
+            raise UserError(f"Scene '{self.scene}': {why}")
+        whole = [isinstance(v, Integral) and not isinstance(v, bool) for v in (self.width, self.height, self.fps, *self.frames)]
+        if not all(whole):
+            wrong("its size, its frames per second and the numbers of its frames are whole numbers")
+        if min(self.width, self.height, self.fps) < 1:
+            wrong(f"{self.width}x{self.height} at {self.fps} fps cannot be drawn")
+        if any(b < a for a, b in pairwise(self.frames)) or len(self.frames) and self.frames[0] < 0:
+            wrong("its frames are asked for in order, from 0 on")
+        for family, file in self.fonts.items():
+            if not Path(file).is_file():
+                wrong(f"the font '{family}' is not there: {file}")
+
 
 @lru_cache(maxsize=1)
 def page() -> bytes:
@@ -56,13 +73,26 @@ class _Server(ThreadingHTTPServer):
 
     def __init__(self, job: Job):
         super().__init__(("127.0.0.1", 0), _Handler)
-        self.key, self.size = secrets.token_urlsafe(24), job.width * job.height * 4
+        self.key, self.secret, self.size = secrets.token_urlsafe(24), secrets.token_urlsafe(24), job.width * job.height * 4
+        self.lock, self.opened = threading.Lock(), False
         self.fonts = list(job.fonts.values())
-        self.job = json.dumps({"scene": job.scene, "width": job.width, "height": job.height, "fps": job.fps, "frames": list(job.frames),
+        said = {"scene": job.scene, "width": job.width, "height": job.height, "fps": int(job.fps), "frames": [int(n) for n in job.frames],
                                "background": job.background, "data": job.data,
-                               "fonts": [{"family": name, "url": f"/font/{i}"} for i, name in enumerate(job.fonts)]}).encode()
+                               "fonts": [{"family": name, "url": f"/font/{i}"} for i, name in enumerate(job.fonts)]}
+        try:
+            self.job = json.dumps(said, allow_nan=False).encode()
+        except (TypeError, ValueError) as e:
+            self.server_close()
+            raise UserError(f"Scene '{job.scene}': its data cannot be sent ({e})") from None
         self.told: queue.Queue = queue.Queue(AHEAD)
         self.over = threading.Event()
+
+    def open(self, key: str) -> bool:
+        """Whether it is the first one that comes with the key of the address."""
+        with self.lock:
+            first = not self.opened and secrets.compare_digest(key.encode(), self.key.encode())
+            self.opened = self.opened or first
+            return first
 
     def handle_error(self, request, client_address) -> None:
         """(Chrome closes its connections when it is done: not an error)"""
@@ -79,21 +109,19 @@ class _Server(ThreadingHTTPServer):
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 60                                              # seconds a connection may say nothing
     server: _Server
 
     def log_message(self, *args) -> None:
         pass
 
     def _known(self) -> bool:
-        """Whether it carries the key: in the address the first time, in a cookie from then on."""
-        said = parse_qs(urlsplit(self.path).query).get("key", [""])[0]
-        if not said:
-            try:
-                kept = SimpleCookie(self.headers.get("Cookie", "")).get("sve")
-            except CookieError:
-                kept = None
-            said = kept.value if kept else ""
-        return secrets.compare_digest(said.encode(), self.server.key.encode())
+        """Whether it carries the secret of the session."""
+        try:
+            kept = SimpleCookie(self.headers.get("Cookie", "")).get("sve")
+        except CookieError:
+            kept = None
+        return kept is not None and secrets.compare_digest(kept.value.encode(), self.server.secret.encode())
 
     def _answer(self, body: bytes = b"", kind: str = "text/plain", status: int = 200, cookie: bool = False) -> None:
         self.send_response(status)
@@ -101,16 +129,17 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         if cookie:
-            self.send_header("Set-Cookie", f"sve={self.server.key}; HttpOnly; SameSite=Strict; Path=/")
+            self.send_header("Set-Cookie", f"sve={self.server.secret}; HttpOnly; SameSite=Strict; Path=/")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
+        if path == "/":
+            first = self.server.open(parse_qs(urlsplit(self.path).query).get("key", [""])[0])
+            return self._answer(SHELL, "text/html", cookie=True) if first else self._answer(status=403)
         if not self._known():
             return self._answer(status=403)
-        if path == "/":
-            return self._answer(SHELL, "text/html", cookie=True)
         if path == "/page.js":
             return self._answer(page(), "text/javascript")
         if path == "/job":
@@ -126,7 +155,11 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._known() or path not in ("frame", "done", "failed") or not length.isdigit() or int(length) > limit:
             self.close_connection = True                      # (what it carries is not read)
             return self._answer(status=403)
-        taken = self.server.tell(path, self.rfile.read(int(length)))
+        body = self.rfile.read(int(length))
+        if len(body) < int(length):                           # Chrome closed in the middle
+            self.close_connection = True
+            return
+        taken = self.server.tell(path, body)
         self._answer(status=200 if taken else 410)
 
 
@@ -142,8 +175,9 @@ def draw(job: Job) -> Iterator[bytes]:
         raise UserError(chrome.MISSING)
     server = _Server(job)
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
-    profile, browser, given = Path(tempfile.mkdtemp(prefix="sve_chrome_")), None, 0
+    profile, browser, given = None, None, 0
     try:
+        profile = Path(tempfile.mkdtemp(prefix="sve_chrome_"))
         browser = chrome.open_page(program, f"http://127.0.0.1:{server.server_address[1]}/?key={server.key}", profile)
         while True:
             what, data = _next(server, browser, START if given == 0 else NEXT, job)
@@ -162,7 +196,8 @@ def draw(job: Job) -> Iterator[bytes]:
         _close(browser)
         server.shutdown()
         server.server_close()
-        shutil.rmtree(profile, ignore_errors=True)
+        if profile is not None:
+            shutil.rmtree(profile, ignore_errors=True)
 
 
 def _next(server: _Server, browser, patience: float, job: Job) -> tuple[str, bytes]:
@@ -178,11 +213,11 @@ def _next(server: _Server, browser, patience: float, job: Job) -> tuple[str, byt
 
 
 def _close(browser) -> None:
-    if browser is None or browser.poll() is not None:
+    if browser is None:
         return
-    browser.terminate()
+    browser.stdin.close()
     try:
-        browser.wait(5)
+        browser.wait(15)
     except Exception:            # noqa: BLE001  (it does not listen)
         browser.kill()
         browser.wait(5)
