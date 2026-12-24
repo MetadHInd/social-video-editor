@@ -60,7 +60,9 @@ class Code(Placed, screens.Code):
     lines="npm install; npm run build" (or `text` with line breaks) · lang (bash, python, js…) ·
     prompt ("$" in a shell) · output (what it prints; lines like `lines`) · highlight (line number or
     words of a line) · result (ok, error, none: the coin with a check or a cross; default: only when the output
-    leaves no doubt) · file (name on the window bar) · title · color
+    leaves no doubt) · file (name on the window bar) · title · color ·
+    becomes (in an editor: the code it turns into, written like `lines`: the words that stay travel to their new place and
+    what is new shines; output and highlight are then those of the new code) · becomes_at (the second when it does)
     """
 
     def layout(self) -> None:
@@ -94,30 +96,24 @@ class Code(Placed, screens.Code):
         inner_x0 = max(wx + self.pad, x0 + px(4))
         inner = min(wx + ww - self.pad, x1 - px(4)) - inner_x0
         # the letters: as large as the longest line and the number of lines allow; long lines wrap before they get small
-        gut = 62.0 * (len(str(len(self.code))) + 1.4) if not self.prompt else st.measure(self.prompt + " ", "mono", 100)
+        gut = 62.0 * (len(str(max(len(self.code), len(self.typed_code)))) + 1.4) if not self.prompt else st.measure(self.prompt + " ", "mono", 100)
         panel = bool(self.output) and not self.inline_out
-        widest = max([st.measure(row, "mono", 100) for row in self.code + (self.output if self.inline_out else [])] + [600.0])
+        widest = max([st.measure(row, "mono", 100) for row in self.code + self.typed_code + (self.output if self.inline_out else [])] + [600.0])
         size = max(min(100 * inner / (widest + gut), px(94 if st.vertical else 74)), px(52 if st.vertical else 34))
         room = wh - self.bar_h - 1.4 * self.pad
         while True:
             cols = max(int((inner - gut * size / 100) / max(st.measure("M" * 20, "mono", size) / 20, 1e-6) + 0.02), 8)
-            self.wrapped = [screens._wrap(row, cols) for row in self.code]
             self.out_rows = [part for row in self.output for part in screens._wrap_text(row, cols if self.inline_out else cols + 2)]
-            rows = sum(len(w) for w in self.wrapped) + (len(self.out_rows) + 0.35 if self.inline_out else 0) + (1 if self.shell else 0.2)
+            rows = self._wrap_rows(cols) + (len(self.out_rows) + 0.35 if self.inline_out else 0) + (1 if self.shell else 0.2)
             self.panel_h = (len(self.out_rows) + 0.75) * size * 1.5 if panel else 0.0
             covered = max(self.panel_h - (y1 - low) + px(16), 0.0) if panel else 0.0
             if rows * size * 1.55 <= room - covered or size <= px(15):
                 break
             size *= 0.94
-        self.size, self.cols, self.gutter = size, cols, gut * size / 100
+        self.size, self.gutter = size, gut * size / 100
         self.lh = min(max((room - covered) / max(rows, 1), size * 1.55), size * 1.85)       # few lines breathe
         self.text_x = inner_x0
         self.panel_box = (wx + ww * 0.09, y1 - self.panel_h, ww * 0.82, self.panel_h) if panel else None
-        first, self.first_row = 0, []
-        for w in self.wrapped:
-            self.first_row.append(first)
-            first += len(w)
-        self.code_rows = first
         self.block = (st.safe_w, min(y1 - y0, st.safe_h * 0.93)) if size > px(15) else (st.safe_w * 2, 0)
         # the keyboard, in perspective in front of the screen
         cx, grow = left + (right - left) / 2, px(48 if st.vertical else 120)
@@ -128,16 +124,17 @@ class Code(Placed, screens.Code):
 
     def _plan(self) -> None:
         """When each thing happens: the longer the graphic, the calmer the typing and the more it is spread."""
-        dur, n = self.dur, len(self.code)
-        done = 0 if n > 1 else int(len(self.code[0]) * 0.4)               # the first line is there from the first frame
-        rest = sum(len(row) for row in self.code[1:]) if n > 1 else len(self.code[0]) - done
+        dur, typed, n = self.dur, self.typed_code, len(self.typed_code)
+        done = 0 if n > 1 else int(len(typed[0]) * 0.4)               # the first line is there from the first frame
+        rest = sum(len(row) for row in typed[1:]) if n > 1 else len(typed[0]) - done
         budget = min(max(rest * 0.062, 0.35), 0.38 * dur if self.output or self.hi is not None else 0.6 * dur)
         if n > 1:
             budget = min(max(budget, min(rest * 0.09, 0.3 * dur)), 0.42 * dur)
-        self.cps = max(rest, 1) / budget
         gap = min(0.16, 0.12 * dur / n)
+        budget = self._typing_room(budget, n * gap)
+        self.cps = max(rest, 1) / budget
         self.line_t, t = [], 0.0
-        for i, row in enumerate(self.code):
+        for i, row in enumerate(typed):
             if i == 0:
                 self.line_t.append(-(len(row) if n > 1 else done) / self.cps)
                 t = self.line_t[0] + len(row) / self.cps + gap
@@ -145,9 +142,10 @@ class Code(Placed, screens.Code):
                 self.line_t.append(t)
                 t += len(row) / self.cps + (gap if row.strip() else gap * 0.3)
         self.typed = t
+        t = self._plan_change(t)
         end = max(0.80 * dur - 0.25, t + 0.1)
         self.out_t = props.spread(len(self.out_rows), t + min(0.16, 0.05 * dur), end, max(0.42, 0.06 * dur))
-        self.mark_t = max((self.out_t[-1] if self.out_t else self.typed) + min(0.24, 0.07 * dur), 0.3 * dur)
+        self.mark_t = max((self.out_t[-1] if self.out_t else t) + min(0.24, 0.07 * dur), 0.3 * dur)
         self.wipe = min(0.18, 0.05 * dur)
         self.done_t = self.mark_t + (self.wipe + min(max(0.25, 0.04 * dur), 0.07 * dur) if self.hi is not None else 0.0)
         self.settle = self.done_t + 0.95
@@ -233,7 +231,7 @@ class Code(Placed, screens.Code):
     def _typing(self, t: float) -> list[tuple[str, float]]:
         """The characters struck lately, with how much of the blow is left."""
         out = []
-        for row, start in zip(self.code, self.line_t):
+        for row, start in zip(self.typed_code, self.line_t):
             n = (t - start) * self.cps
             for i in range(max(int(n) - 2, 0), min(int(n) + 1, len(row))):
                 since = (n - i) / self.cps
@@ -262,9 +260,11 @@ class Code(Placed, screens.Code):
         left, tx = self.text_x, self.text_x + self.gutter
         bright = self._tone("keyword")[0]
         quiet = mix(p.on_screen, p.screen, 0.5)
-        digits = len(str(len(self.code)))
-        cursor = None
-        for i, (row, start, parts, at) in enumerate(zip(self.code, self.line_t, self.wrapped, self.first_row)):
+        page, line_t = self._page(t)
+        digits = len(str(max(len(self.code), len(self.typed_code))))
+        cursor, moving = None, self.change_t <= t < self.changed
+        self._news(cv, t, tx, self._row_y)
+        for i, (row, start, parts, at) in enumerate(zip(page.code, line_t, page.wrapped, page.first_row)):
             ly = self._row_y(at)
             marked = motion.progress(t, self.mark_t, self.wipe) if self.hi == i else 0.0
             if marked >= 1:                                          # painted from side to side: then it comes out
@@ -275,7 +275,7 @@ class Code(Placed, screens.Code):
                     cv.text(self.prompt, left, ly, "mono", self.size, bright)
             else:
                 cv.text(str(i + 1).rjust(digits), left, ly, "mono", self.size, quiet)
-            if t < start:
+            if t < start or moving:
                 continue
             n = min(len(row), int((t - start) * self.cps + 1e-6))
             end, last = tx, ly
@@ -289,14 +289,16 @@ class Code(Placed, screens.Code):
                 with saved(cv):
                     cv.clip(rect(self.win[0], ly - 2 * self.lh, self.win[2] * motion.ease_in_out(marked), (len(parts) + 3) * self.lh))
                     self._raised(cv, t, i, 0.0)
-            if n < len(row) or i == len(self.code) - 1 or t < self.line_t[i + 1]:
+            if n < len(row) or i == len(page.code) - 1 or t < line_t[i + 1]:
                 cursor = (end, last, n < len(row))
+        if moving:
+            self._changing(cv, t, tx, self._row_y)
         wx, wy, ww, wh = self.win
         floor = min(wy + wh - self.pad * 0.3, self.panel_box[1] - px(30) if self.panel_box else math.inf)
         if not self.prompt:                                          # an editor numbers its empty lines too
-            k = self.code_rows
+            k = page.rows
             while self._row_y(k) < floor:
-                cv.text(str(len(self.code) + k - self.code_rows + 1).rjust(digits), left, self._row_y(k), "mono", self.size, quiet, 0.45)
+                cv.text(str(len(page.code) + k - page.rows + 1).rjust(digits), left, self._row_y(k), "mono", self.size, quiet, 0.45)
                 k += 1
         base = self.code_rows + 0.2
         if self.inline_out:
@@ -386,8 +388,8 @@ class Code(Placed, screens.Code):
         """(the coin takes its place)"""
 
     def sounds(self):
-        keys = [("keystroke", s + k / self.cps) for row, s in zip(self.code, self.line_t) for k in range(0, len(row), 3)]
-        return [("whoosh", 0.0), *((name, at) for name, at in keys if at >= 0), *([("pop", self.mark_t)] if self.hi is not None else []),
+        keys = [("keystroke", s + k / self.cps) for row, s in zip(self.typed_code, self.line_t) for k in range(0, len(row), 3)]
+        return [("whoosh", 0.0), *((name, at) for name, at in keys if at >= 0), *([("whoosh", self.change_t)] if self.becomes else []), *([("pop", self.mark_t)] if self.hi is not None else []),
                 *([("pop", self.done_t + 0.1)] if self.result != "none" else [])]
 
 

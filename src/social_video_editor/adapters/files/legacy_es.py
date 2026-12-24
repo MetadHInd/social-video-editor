@@ -105,7 +105,7 @@ GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "dat
                 "flechas": "edges", "subtitulo": "caption", "tiempos": "times", "enlazar": "link",
                 "accion": "action", "sujeto": "subject", "destino": "target",
                 "datos2": "data2", "minimo": "min", "izquierda": "left", "derecha": "right", "filas": "rows",
-                "lineas": "lines", "salida": "output", "resultado": "result", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
+                "lineas": "lines", "salida": "output", "resultado": "result", "cambia_a": "becomes", "cambia_en": "becomes_at", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
                 "marco": "frame", "direccion": "url", "disposicion": "layout",
                 "camara": "camera", "cantidad_camara": "camera_amount",
                 "dispositivo": "device", "inicio_clip": "clip_start", "imagen2": "image2", "dispositivo2": "device2",

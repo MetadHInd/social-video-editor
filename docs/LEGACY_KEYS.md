@@ -916,6 +916,8 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `lineas` | `lines` |
 | `salida` | `output` |
 | `resultado` | `result` |
+| `cambia_a` | `becomes` |
+| `cambia_en` | `becomes_at` |
 | `lenguaje` | `lang` |
 | `indicador` | `prompt` |
 | `aumento` | `zoom` |
