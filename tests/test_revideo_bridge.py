@@ -134,6 +134,19 @@ def test_chrome_closes_when_the_engine_is_killed(tmp_path):
     assert gone(profile)
 
 
+def test_the_folder_goes_even_if_something_still_writes_there(tmp_path):
+    folder = tmp_path / "profile"
+    folder.mkdir()
+    writer = ("import pathlib, sys, time\nend = time.monotonic() + 1.5\nwhile time.monotonic() < end:\n"
+              "    d = pathlib.Path(sys.argv[1]); d.mkdir(exist_ok=True); (d / str(time.monotonic_ns())).touch()")
+    program = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {writer!r}, {str(folder)!r}])"      # it ends, its helper goes on
+    keeper = subprocess.Popen([sys.executable, "-I", "-S", chrome.KEEPER, str(folder), sys.executable, "-c", program], stdin=subprocess.PIPE)
+    keeper.wait(15)
+    keeper.stdin.close()
+    time.sleep(0.3 if sys.platform != "win32" else 2)
+    assert sys.platform == "win32" or not folder.exists()
+
+
 def test_without_chrome_it_is_told(monkeypatch):
     monkeypatch.setattr(chrome, "find_chrome", lambda: None)
     assert "Chrome was not found" in bridge.ready()
