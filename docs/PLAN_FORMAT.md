@@ -19,7 +19,7 @@ is listed in [LEGACY_KEYS.md](LEGACY_KEYS.md).
 ```yaml
 name: my_video                 # default: the folder name
 recipe: unboxing               # default: base
-sources:                       # story order; a string or {path: …}; ~ is expanded; must exist
+sources:                       # story order; a string or {path: …}; ~ is expanded; relative: from this file's folder; must exist
   - ~/clips/opening.mov
   - path: ~/clips/reveal.mov
 settings:                      # optional: any recipe key (see below), deep-merged on top of the recipe
@@ -121,9 +121,13 @@ with a flash and a shutter sound:
 | *the template's keys* | — | What it shows: every template and its keys are in [GRAPHICS.md](GRAPHICS.md). |
 | `dur` | the template's (2.2–5 s) | Seconds on screen. |
 | `caption` | — | What is being said, drawn in the narration box under the graphic. |
+| `camera` | the theme's (`auto`) | Camera move: `push`, `pull`, `pan`, `tilt`, `orbit`, `reveal`, `none`. Not for graphics drawn over the video. |
+| `backdrop` / `backdrop_query` | none | Real footage behind the graphic: a file, `footage`, `none`, `{footage: file, start, focus_x, focus_y}` or `{broll: "query"}` / words for `sve broll` to find it. See [GRAPHICS.md](GRAPHICS.md#real-footage-behind-a-graphic). |
+| `camera_amount` | `1` | How far the camera goes (0 = still, 4 = the most). |
 
 A graphic shot is silent; its whoosh and pops go to the sound-effects track. Its look comes from the
-`graphics` settings: `pack` (a channel's look, `<workspace>/packs/<name>/`) and `theme` (overrides).
+`graphics` settings: `pack` (a channel's look, `<workspace>/packs/<name>/`), `theme` (overrides) and `backdrop`
+(`footage`: real footage under every graphic that says nothing; or a file; `null` = none).
 Preview one without rendering: `sve graphic <project> --shot N`.
 
 ### Transitions
@@ -140,9 +144,40 @@ Preview one without rendering: `sve graphic <project> --shot N`.
 | `circle` | 0.35 s (fixed) | whoosh |
 | `pixel`, `blur` | 0.3 s (fixed) | — |
 | `radial`, `curtain` | 0.3 s (fixed) | whoosh |
+| `soft_slide`, `soft_zoom` | 0.8 s (fixed) | — |
+| `wipe_circle` | 0.7 s (fixed) | whoosh |
+| `crystal` | 0.9 s (fixed) | flash (a glassy chime) |
+| `through`, `out_of` | 0.8 s (fixed) | whoosh |
+| `follow` | 0.9 s (fixed) | whoosh |
+| `glide` | 0.7 s (fixed) | whoosh |
 
 "Fixed" transitions ignore `transitions.duration`. A transition is never longer than half of
 either shot it joins.
+
+**Drawn transitions** connect a picture with the next one. The engine paints them itself, between any two
+full-frame pictures (graphic, clip, photo, presenter) in any shape of frame:
+
+- `wipe_circle`: a circle opens and the next picture is inside. It opens from what the outgoing picture is about: the
+  subject of a graphic, the presenter's face, else the centre.
+- `crystal`: the picture breaks into a few large facets that turn and slide away over the next one.
+- `through`: the camera goes into a screen or window of the outgoing graphic and the next picture is what was in it: the screen goes blank first, so two texts are never read on it.
+  `out_of` is its reverse: the picture shrinks into the screen of the graphic that comes in. A graphic says where its
+  screen is ([GRAPHICS.md](GRAPHICS.md#links-with-the-next-picture)); by default, the largest photo or capture it shows.
+  When that screen and the frame have clearly different shapes (a phone in a wide frame, a laptop in a vertical one), the
+  next picture stays inside the screen until its edges have left the frame, and the words of the graphic that comes in
+  wait until they almost have (less in a graphic too short to read them after). A screen narrower than 1/13 of the frame is too small to go into: a `wipe_circle` opens from
+  it instead, and the log says so.
+- `follow`: a dot leaves the graphic, the camera goes after it over the edge, and it lands on what the next one is about.
+  It goes to the right unless it starts at another edge.
+- `glide`: the camera slides to what is next to it, with weight and a soft edge. `through`, `out_of` and
+  `follow` become this one when they have nothing to go into or after.
+
+`transition_at` on the shot or cutaway that comes in says the place instead: `"0.5, 0.3"` (a point) or
+`"0.2, 0.1, 0.6, 0.4"` (x, y, width, height of an area), in shares of the frame. None of them darkens or lights up the
+whole frame. With less than 0.3 s for it, and in a cutaway that changes just when the shots under it do so with a drawn
+transition of their own, the plain dissolve is used (the second one is said in the log). A photo or a clip goes on moving
+under the change; one that is over holds its last frame. Between two graphics joined by one, the words of the
+first fade before the pictures move, so two titles are never read at once.
 
 ### Effects (`effects` list of a video shot)
 
@@ -201,9 +236,11 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | Key | Default | Meaning |
 |---|---|---|
 | `output.width` / `height` / `fps` | 1080 / 1920 / 30 | Output size (profiles override width/height). |
+| `output.platform` | `null` | `tiktok` \| `reels` \| `shorts` \| `youtube`: where the video is published. `sve check` applies its length limits (table in "`sve check`: length and platforms"). `sve render --profile` with one of those names sets it, and so does the automatic vertical short of a landscape project (`shorts`, unless the project says `tiktok` or `reels`). |
 | `output.fade_in` / `fade_out` | 0 / 0 | Seconds of fade from black at the start / to black at the end of the whole video (0 = off; the `slideshow` recipe uses 1.5 / 3.0). The fade-out reaches black on the last frame, at the very end of the audio; applied in the final pass (no extra encode). With `photo.fit_to_music` the last photo is fully on screen before the fade-out starts. `sve check` does not report these fades as black frames. |
 | `duration.target` | 30 | Seconds the planner aims for. |
-| `duration.max` | 60 | Hard maximum for the planner. |
+| `duration.max` | 60 | Hard maximum for the planner. A render over it is a warning of `sve check`. |
+| `duration.strict` | `false` | `true` = a render over `duration.max` is an error of `sve check`, not a warning. |
 | `pacing.shot_min` | 0.8 | Shortest shot (s). |
 | `pacing.shot_max` | 3.2 | Longest shot without speech (s). |
 | `pacing.phrase_max` | 5.0 | With speech, a shot may grow until the phrase ends, up to this. |
@@ -242,7 +279,9 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `analysis.jobs` | `auto` | Sources prepared and analyzed at once: `auto` (= `render.jobs` / `$SVE_JOBS`) or 1–16 (1 = one after another). The wavs are extracted first and Whisper transcribes them one source at a time while proxies and picture analysis run. |
 | `transcription.model` | `small` | faster-whisper model (`tiny` … `large-v3`). |
 | `transcription.language` | `null` | `null` = follow `language`. |
-| `transcription.context` | `""` | Prompt with names/brands that help Whisper. |
+| `transcription.context` | `""` | Names, brands and words to expect (text or a list): Whisper's initial prompt. Changing it transcribes the cached sources again (only the words are redone). An analysis cached before the context was recorded is not transcribed again: its words are kept (logged when there is a context) and `sve analyze <project> --force` redoes them. The current context is recorded in it, so later changes are noticed — except in a cache of the old Spanish format, which is never saved just for this. |
+| `transcription.replace` | `{}` | What is heard → what to write, e.g. `{"acmi flow": AcmeFlow}`. Whole words only (`acmi` never touches `acmity` or `acmi-style`), whatever their case and accents (`ñ` is its own letter), one or several on either side; punctuation around them is kept, the longest match wins and a result is never replaced again. When two layers (recipe, project, `--replace`) hear the same, also with another case or accents, the later one wins. With as many words as before, each keeps its times; otherwise the span is shared out by word length, at least 0.04 s each (equal parts when the span is too short for that). Applied before anything uses the words: subtitles, `.srt`, script matching, keywords. Changing it needs no new transcription (the words as heard are kept in the analysis); sentences already in `plan.json` change when the plan is made again. |
+| `transcription.vad_pad_ms` | `null` | Milliseconds of sound kept before and after every stretch of speech by the voice filter (0–3000; `null` = its default, 400). It changes how much sound is kept around speech; try other values, also 0, when a first or last word is lost. Changing it transcribes the cached sources again. |
 | `transcription.min_probability` | 0.35 | Words below this probability are dropped (voice activity detection is always on). |
 | `transcription.engine` | `faster-whisper` | Who runs Whisper: `faster-whisper` (CPU), `mlx` (Apple GPU, the `[apple]` extra; opt-in: measured not faster enough and less accurate on real speech) or `auto` (mlx when installed on Apple Silicon). A failing engine falls back to faster-whisper. The analysis records `transcription: {engine, model, device}` (`sve report` names it on the SOURCES line); cached transcripts are never redone because the engine changed, and with `auto` a source analyzed again keeps the engine it had. |
 
@@ -295,6 +334,7 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `audio.clean_mix` | 1.0 | How much of the cleaned voice is used (0.8 keeps a little of the room). |
 | `audio.breaths` | `false` (`true` in `explainer`) | With `clean_voice`: the pauses between sentences (breaths, mouth noise) 12 dB lower, in the same whole-recording pass. A pause is what is neither speech (frames less than 20 dB under the local speech level) nor inside a transcribed word; words keep 0.06 s before and 0.1 s after them untouched, gaps under 0.12 s are left alone and the fades (0.04 s) stay inside the pause. A dict overrides some of `{depth_db: 12, fade: 0.04, before_word: 0.06, after_word: 0.1, min_pause: 0.12, below_ref: 20}`. The counts go next to the cleaned wav and into `summary.json` (`breaths`). |
 | `audio.voice_leveler` | `false` | With `clean_voice`: a slow leveler over the whole recording, so quiet sentences come up (no cut restarts it). |
+| `audio.voice_presence` | `false` | `sve audio`: after the voice is cleaned, a chain that keeps it in front of the music — a gentle leveler first (`dynaudnorm`, speech toward −3 dBFS peaks, at most +15.6 dB over a ≈4 s window: a quiet voice note at −30 dBFS reaches the compressor's threshold too), EQ 220 Hz −3 dB, 3 kHz +4 dB (Q 1.1), 5.5 kHz +2 dB; compressor 4:1 from −24 dB (attack 5 ms, release 110 ms, makeup +6 dB); soft limiter at −1 dBFS. `--voice-presence` turns it on for one run. The render keeps its own per-shot `voice_eq` / `compressor`. |
 | `audio.highpass` | 80 | High-pass filter (Hz). |
 | `audio.voice_eq` | true | Voice presence EQ + de-esser on shots with speech. |
 | `audio.compressor` | true | Gentle compression. |
@@ -302,13 +342,13 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `audio.asmr` | false | Without speech: brighter EQ + strong compression so every crackle is heard. |
 | `audio.loudness` / `true_peak` | −14 / −1.0 | Mastering target (integrated LUFS / dBTP). |
 | `music.file` | `null` | Track path (relative to the project or the workspace); `null` = first track in `music.folder` (default `music/`); `none` = no music; `compose` = the engine composes an original track for the video ([Composed music](#composed-music)). |
-| `music.compose` | see `base.yaml` | With `file: compose`: `preset` (`upbeat`, `calm`, `tense`, `warm`, `trap`, or a pack's `music.presets`), `seed` (default from the project name), `bpm`, `silences` (cut dead at the conflict and the twist), `accents` (cymbal + thump when a full-screen graphic comes in), `lufs`. |
+| `music.compose` | see `base.yaml` | With `file: compose`: `preset` (`upbeat`, `calm`, `tense`, `warm`, `trap`, or a pack's `music.presets`), `seed` (default from the project name), `bpm`, `silences` (`true` = cut dead at the conflict and the twist, `suspense` = a tense part there instead, `false` = the same music goes on), `accents` (cymbal + thump when a full-screen graphic comes in), `lufs`. |
 | `music.folder` | — | Workspace-relative folder to take the first track from. |
 | `music.volume_with_voice_db` / `volume_without_voice_db` | −20 / −11 | Music level. |
 | `music.ducking` / `ducking_asmr` / `ducking_ratio` | true / false / 4 | Lower the music under the voice (and optionally under the video's own sounds). |
 | `music.relative_to_voice` | `false` (`true` in `explainer`) | The music level is measured against the voice of the joined video (its loudness and where it speaks, from the rendered segments) and written once as a bed that follows it; replaces `volume_*` and `ducking` when there is voice (a voice quieter than −60 LUFS keeps the fixed mix). Down slightly before each word, back up in real pauses (≥ 0.6 s). What was measured goes to `vN/music_levels.json` and `summary.json` (`music_levels`). |
 | `music.under_voice_db` / `under_pause_db` / `intro_db` | 10 / 4 / 4 | With `relative_to_voice`: the music this many dB (LUFS) under the voice while it speaks, this many under it in pauses, and this much louder than in pauses before the first word. |
-| `music.start_at` | 0.0 | Second of the song to start from, or `auto`: the song's drop lands at the end of the first shot (or at `drop_at`). |
+| `music.start_at` | 0.0 | Second of the song to start from (below 0 = from its beginning; a song shorter than the video plays again from here), or `auto`: the song's drop lands at the end of the first shot (or at `drop_at`). |
 | `music.drop_at` | — | Video second where the song's drop should land (with `start_at: auto`). |
 | `music.align` | — | `exact` = every cut exactly on a beat (automatic when a shot has `beats`). |
 | `music.cuts_on_beat` / `half_beats` | true / true | Otherwise, move cuts to the nearest beat (or half beat) within 0.3 s. |
@@ -327,7 +367,7 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `subtitles.uppercase`, `font`, `size`, `color`, `highlight`, `stroke`, `stroke_color`, `shadow` | true, Inter-Black, 82, white, `#FFE14D`, 9, black, true | Look (active word in `highlight`). |
 | `subtitles.y` | 0.64 | Vertical center (0 = top, 1 = bottom). In a landscape frame a subtitle is raised, if needed, so it ends above the bottom of the safe zone (`check.landscape_safe_bottom`, 0.90). |
 | `subtitles.animation` | `pop` | `pop` or `none`. |
-| `subtitles.style` | `pillow` | `caption`: every subtitle is drawn in the graphics' narration box (`kit.caption`: the pack's paper box and font), the word being said marked with an ink band that grows under it. Same words, timing and splitting as the default subtitles; the box is centered at `subtitles.y`, as wide as their lines may be and kept inside the safe zone `sve check` measures; drawn as one transparent graphic over the video (`cache/segments/subs_*.mov`). Needs the graphics extra (otherwise the default subtitles are drawn). Spanish `estilo: caja`. |
+| `subtitles.style` | `pillow` | `caption`: every subtitle is drawn in the graphics' narration box (`kit.caption`: the pack's paper box and font), the word being said marked with an ink band that grows under it. Same words, timing and splitting as the default subtitles; the box is centered at `subtitles.y`, as wide as their lines may be and kept inside the safe zone `sve check` measures; drawn as one transparent graphic over the video (`cache/segments/subs_*.mov`). `kinetic`: the same words one by one, each springing in when it is said, larger and in the accent of the theme while it is; large letters with a dark edge, so they are read over any picture, in the same place and safe zone. Both need the graphics extra (otherwise the default subtitles are drawn). Spanish `estilo: caja`, `estilo: cinetico`. |
 | `texts.styles.<name>` | see `base.yaml` | `size`, `font`, `color`, `background` (`#RRGGBBAA`), `x`, `y`, `max_width`, `uppercase`, `radius`, `outline`, `animation`, `speed`, `desc_font`, `desc_size`, `desc_color`; without a `background` the text is outlined with `stroke` px (default size/10) in `stroke_color` (default black). Sizes are for a 1080-px-wide output and scale with it. |
 
 ### `export`, `polaroid`, `collage`
@@ -404,10 +444,11 @@ Written by other commands:
 
 | File | Written by | Shape |
 |---|---|---|
+| `<out>.summary.json` | `sve audio` | Shaped like a render's `summary.json`, so `sve check` reads the same keys: `video` (the output's name), `video_sha256` (of that file: `sve check --video` uses the summary by itself only while it matches), `duration_sec`, `resolution`, `music` (`null`, or {`file`, `start_sec`: 0} — the composed track or the file given), `music_composed` (only when composed: {`file`, `origin`, `preset`, `seed`, `bpm`, `key`, `sections` [[`kind`, `start`, `end`]], `accents`, `beats`, `downbeats`, `gates`}), `audio` {`before_lufs`, `after_lufs`, `true_peak_dbtp`, `gain_db`, `converged`, `warning` (only when not converged), `master_gain_db` (brings the pre-master stems to the final level), `target_lufs`, `true_peak_target`}, `music_levels` ({`voice_lufs`, `music_lufs`, `gain_db`, `under_voice_db`, `under_pause_db`, `intro_db`, `speech_spans`}, or {`fixed_db`} when no voice was measured; `null` without music), `stems` {`original` (the voice), `music`, `sfx`: WAV paths relative to the summary, e.g. `<out>_stems/original.wav`; only the ones written}; and its own: `source_video`, `voice`, `offset_sec`, `recipe`, `voice_presence`, `words` (transcribed), `breaths` {`pauses`, `with_sound`, `seconds`, `depth_db`, `words`}, `sound_effects`, `sfx` [[`name`, `second`, `gain_db`]]. |
 | `cache/products.json` | `sve products` (and `sve plan` with `vision.product_plan`) | `{"segments": [{"source", "start", "end", "best": [a, b], "label", "confidence", "score"}], "model", "language"}` |
 | `cache/<id>_clip.npy`, `<id>_clip.json` | anything that uses the vision model | Frame embeddings of a source and their timestamps. |
 | `footage/…`, `footage/credits.json` | `sve broll` | The fetched clips and the record of where each comes from (see [Third-party footage](#third-party-footage-sve-broll)). |
-| `vN/check.json` | `sve check` | `{"version", "ok", "errors": [], "warnings": [], "metrics": {}, "listen": ["listen/01_….wav"]}`. With music and voice, `metrics.music_vs_voice` = `{speech_lu, pause_lu, worst_lu, worst_t}`: how far the music sits under the voice while it speaks and in pauses, and the closest moment; a warning when it is closer than `check.music_min_under_voice_lu` (6) while the voice speaks. |
+| `vN/check.json` (`<video stem>_check/check.json` with `--video`) | `sve check` | `{"version", "ok", "errors": [], "warnings": [], "metrics": {}, "listen": ["listen/01_….wav"]}`. With music and voice, `metrics.music_vs_voice` = `{speech_lu, pause_lu, worst_lu, worst_t}`: how far the music sits under the voice while it speaks and in pauses, and the closest moment; a warning when it is closer than `check.music_min_under_voice_lu` (6) while the voice speaks. |
 
 
 ---
@@ -508,7 +549,10 @@ With `framing.face` the presenter's face is found (one frame per second) and the
 keeps the face centered with the eyes on the upper third.
 
 Subtitles show the **script's own words**, timed by the voice (`script.subtitles: script`), so a word
-the transcription misheard is still written right; `speech` shows what was heard.
+the transcription misheard is still written right; `speech` shows what was heard. In this recipe a caption
+does not leave a word alone nor end on one that leads to the next ("and", "the", "of", "y", "que"…) when the
+captions next to it have room; `subtitles.max_words` / `max_chars`, a pause and the end of a sentence still
+separate them. It is the same for every `subtitles.style`.
 
 ### The plan
 
@@ -542,6 +586,10 @@ the transcription misheard is still written right; `speech` shows what was heard
 | `at_sentence`, `until_sentence` | Shown from the start of that sentence to the end of the last one (numbers of `sentences`). Sentences are anchors that survive pause shortening and shot renumbering. |
 | `seconds` | At most this long on screen. |
 | `pip` | `true` / `false`: the presenter's window over this cutaway, whatever `pip.enabled` says. |
+| `transition` | How it comes in: `cut`, `dissolve`, `fade`, `soft_cut` or a [drawn transition](#transitions). Without it, the dissolve of `script.cutaway_fade`. It is painted over the start of the cutaway: the voice, the length of the video and the moment it starts are the same with any of them. At most a third of either picture. |
+| `transition_out` | How it goes when the main track comes back after it (ignored when another full-frame cutaway follows: that one's `transition` counts). It is over when the cutaway ends. |
+| `transition_at` | The point or area its transitions start from (see [Transitions](#transitions)). |
+| `said_at` | Written by `sve plan` on `options`: `[source, seconds]`, when the chosen one is said. It becomes the graphic's `at`. |
 | `item_times` | Written by `sve plan` for overlays whose items follow the voice: `[[source, seconds], …]`, the moment each item is said. They become the graphic's `times` when the cutaways are placed (so they survive pause shortening). |
 | `_decided` | `"nli"` / `"llm"` / `"clip"` on a cutaway whose content a local model chose (see [Local decider](#local-decider-optional)). |
 | `_auto` | `"support"` on the notes the engine proposed (see below); `"director"` on the footage the director proposed; `"credit"` on the credit captions `sve broll` adds; `"card"` on a cue turned into an illustrated card. |
@@ -555,6 +603,26 @@ length; a `broll` cutaway with `seconds` never stays longer than that. What does
 is not in the video) is left out with a warning in `sve plan`, `sve report`, the render log and
 `summary.json` (`cutaway_warnings`). Cutaways are rendered once and cached (`cache/segments/cut_*`);
 graphics bring their sound effects; the text layer (subtitles) is drawn over them.
+
+### Graphics that follow the voice
+
+In the `explainer` recipe the data of a graphic appears **when the voice says it**. While a graphic is on screen, its items
+(the bars, the points of a line, the points of a list, the rows of a `versus`, the stops of a `diagram`, the figure of a
+`number`; also the items of `stamps`, `pile`, `radar`, `callouts` and `bullets`) are looked for in the words of the script,
+or in the transcription where there is none, and each one gets the second it is said as its
+[`times`](GRAPHICS.md#when-each-item-appears).
+
+- An item is known by its figure ("two hours" is `120 min`, "forty percent" is `40 %`), by its label or by the words of its
+  value, in Spanish and in English, with plurals and other endings. The figure wins over the label.
+- What it is not sure of is left open (the graphic puts it between its neighbours): a word several items share, a small number
+  without its unit or its label, a number that counts something else ("20 people" for `20 %`), a part of a longer amount
+  ("two point five" is no 5, "an hour and twenty" is no hour), another unit. When fewer than half of the items are found, or they are said in another order than the
+  data, the graphic keeps its own pace: write the data in the order you say it.
+- What is said of its sentence before the graphic comes in is there from its first frame.
+- It is worked out when the video is rendered and never written in `plan.json`: another take, a faster shot or a shorter
+  pause moves it by itself. `times` in the cue or the plan wins; `times="-"` leaves that graphic at its own pace, and
+  `script.anchor_graphics: false` all of them.
+- `sve report` says how many graphics follow the voice, and points at one of 4 s or more in which nothing new comes in for over 2.5 s.
 
 ### A presenter who is never alone on a still frame
 
@@ -620,12 +688,49 @@ one too, `"_auto": "screen"`); a command between backticks or a shell command wi
 three → `line_chart` (`auto_line_chart`); two things with a proper name and a figure each (*vs*, *frente a*,
 or a sentence giving each its figure; rows gathered over two sentences about the same two things) → `versus`
 (`auto_versus`); then `bars` and `headline` as before. A flow between two or more illustrated things
-(branches and loops too) → `diagram`, preferred to a scene (`auto_diagram`). `script.figure_context` (on): a
+(branches and loops too) → `diagram`, preferred to a scene (`auto_diagram`). A trip between two places the engine knows without
+doubt ("from Madrid to Lima"), or to one → `map` (`auto_map`), never on a question, a negation or a condition, nor a trip that did not happen ([Maps](GRAPHICS.md#maps)). `script.figure_context` (on): a
 figure whose unit is left unsaid takes the one said before it, so two sentences can make one `bars`, each bar
 named by its clause ("the laptop lasts 9 hours. The tablet, 14."); "from 7 to 9" is a time, not a figure.
 `script.scene_fit` (on): no "open an app" scene for a sentence that opens something else ("open the
-window"). `script.verb_bars` (off): a bar with no noun is named by its verb. With all of these off the plan
-is the one of before.
+window"). `script.verb_bars` (off): a bar with no noun is named by its verb. With all of these off, and the two
+below, the plan is the one of before.
+
+**The solid graphics** (`script.auto_templates`, on): proposed only when the voice says what they show, and only if the
+template is there. No figure, verdict, winner or file is ever filled in, and only what was asserted counts: a sentence that
+denies, asks, doubts or supposes ("did not", "maybe", "can", "if", "they say"; "no", "quizá", "puede", "si") gives none of
+them. In doubt there is no graphic; a cue asks for one by hand.
+
+| Proposed | When it is said |
+|---|---|
+| `flip_counter` | A change that was asserted, "it went **from $800 to $1,200**", or what is left of something, "**12 days left**" / "quedan 12 días". Never an opening time, a wait, or years that only say when. It lands when the last figure is said. |
+| `pile` | Amounts with a name each **and the total they add up to**, said by the voice ("rent is $800, food $300 and transport $100: $1,200 in all"). Not "more than $300", nor alternatives, nor a total that is not their sum. |
+| `radar` | One thing that **sends** something to three or more others, each with its name: "the router sends the signal to the phone, the TV and the laptop". |
+| `stamps` | Two or more statements in a row, each one declared true or false: "Closing apps saves battery: a myth. Heat hurts it: true.", "Is heat bad for it? True." |
+| `options` | "iPhone or Android?". Two nouns or names. One is lit only when the next sentence says it: "the answer is Android" / "la respuesta es Android". |
+| `device` | A step in an app or a page ("open…", "tap…", "entra en…") and a capture of the project that the sentence names, or a video named `screen recording …` / `grabacion de pantalla …`. |
+| `kinetic_title` | A line of 3 to 8 words: a turn ("but nobody told you why"), at most one every four graphics; or the hook and the closing line where a title card would be drawn. |
+
+**From one picture to the next** (`script.auto_transitions`, on). Most changes stay the plain dissolve. Where a sentence
+opens with a turn, the cutaway that starts with it gets a [drawn transition](#transitions) that says what the turn is:
+
+| The sentence opens with | It is | Transition (the first that fits and is not the last one used) |
+|---|---|---|
+| "now let's talk about", "next", "second" · "ahora hablemos de", "otro tema" | a change of topic | `crystal`, `wipe_circle` |
+| "for example", "look", "inside" · "por ejemplo", "mira", "por dentro" | a closer look | `through` (from a graphic with a screen), `wipe_circle` |
+| "so", "that's why", "as a result" · "por eso", "entonces", "así que" | cause and effect | `follow` (between two graphics), `glide` |
+| "instead", "while" · "en cambio", "mientras que"; or a `versus` / `options` graphic | a comparison | `glide`, `wipe_circle` |
+| "back to", "remember", "in short" · "volviendo a", "recuerda", "en resumen" | a return | `out_of` (into a graphic with a screen), `wipe_circle`, `glide` |
+
+A single word ("so", "next", "look", "mira") is a turn only when the voice stops after it, at a comma or a colon: "next, the
+price", not "next week".
+
+One of them comes after at least three plain changes (four when it is only suggested by the graphic), never the same one
+twice in a row, never in the first second nor next to a picture shown for less than 1.6 s. A `transition` written in a
+cue wins and counts. Between two graphics in a row the plain one is written as `dissolve`, so that the words of the
+first are gone when those of the second come in. A graphic whose items wait for the voice (`times`) is not followed by
+another until the last one has landed and been read for 0.8 s. What the director chose is in the plan as `transition` / `transition_out`, with the reason in
+`_change`: edit or delete it.
 
 **A voice memo.** When the recording has no picture (the plan's `"pictureless"`: the indices of those
 sources), the director has no camera time: every sentence, the closing ones too, gets a graphic, card or
@@ -673,6 +778,7 @@ saturation or sharpening; exposure only nudged) and measures it once for the who
 | `script.join_gap` | 0.6 | Consecutive sentences this close in the recording stay in one shot. |
 | `script.punch_in` | 1.08 | Zoom alternated at every visible jump cut (0 = off). |
 | `script.subtitles` | `script` | Subtitles from the script's words (`script`) or from the transcription (`speech`). |
+| `script.anchor_graphics` | `true` in `explainer` | Each item of a graphic appears when the voice says it ([above](#graphics-that-follow-the-voice)); `false`: every graphic at its own pace. In another recipe `true` turns it on, from the transcription. |
 | `script.support` | `true` | Propose `callouts` notes around the presenter where nothing else is on screen. |
 | `script.support_spread` | `false` | The notes of words said under a full-frame cutaway come in earlier, over the part said on camera (instead of being left out). |
 | `script.close_up` | 1.15 | A third framing: visible cuts go wide → punch-in → wide → close-up (0 = wide / punch-in only). |
@@ -681,9 +787,11 @@ saturation or sharpening; exposure only nudged) and measures it once for the who
 | `script.auto_broll` | `false` (`true` in `explainer`) | The director: footage where the presenter would stay alone on camera too long. |
 | `script.opening` / `max_camera` | 2.5 / 4.0 | Seconds of camera at the start / afterwards before the director cuts to footage. |
 | `script.auto_min` | 1.8 | Shortest footage the director proposes. |
-| `script.auto_line_chart` / `auto_versus` / `auto_code` / `auto_screen` / `auto_diagram` | `true` | The graphics the director chooses by itself (above): `line_chart`, `versus`, `code`, `screen`, `diagram`. |
+| `script.auto_line_chart` / `auto_versus` / `auto_code` / `auto_screen` / `auto_diagram` / `auto_map` | `true` | The graphics the director chooses by itself (above): `line_chart`, `versus`, `code`, `screen`, `diagram`, `map`. |
 | `script.figure_context` | `true` | A figure whose unit is left unsaid takes the one said before it (two sentences can make one `bars`). |
 | `script.scene_fit` | `true` | No "open an app" scene for a sentence that opens something else. |
+| `script.auto_templates` | `true` | The director also proposes `device`, `stamps`, `flip_counter`, `options`, `pile`, `radar` and `kinetic_title`, and keeps away from the kind of graphic the cue next to it has. |
+| `script.auto_transitions` | `true` | The director chooses how some cutaways come in and go by what is said, and shots and cutaways take turns at the camera moves. |
 | `script.verb_bars` | `false` | A bar with no noun to name it is named by its verb. |
 | `script.transition` | `dissolve` | How two camera shots are joined (`cut` = a plain jump cut). |
 | `script.cutaway_fade` | 0.2 | Seconds a full-frame graphic / clip fades in and out (0 = hard cut). |
@@ -936,7 +1044,8 @@ is downloaded is looked at:
   piece with no text nearest its middle.
 - **How it fills the frame**: a clip of another shape (a wide clip in a vertical video keeps only a third
   of its width) is framed by **where its subject is** (strong edges and what differs from the colour of
-  its border): a subject that fits in the crop is cropped around (`focus_x` / `focus_y`); a wider one is
+  its border): a subject that fits whole in the crop is cropped around
+  (`focus_x` / `focus_y`); a wider one is
   shown **whole and large** over a blurred copy of the clip (`fit`: the share of the clip shown across the
   frame), never cut in half; a scene with detail everywhere (a landscape, a room) is cropped where the
   query shows best and there is no text, of five places from one side to the other. A clip that keeps
@@ -957,6 +1066,11 @@ is downloaded is looked at:
   illustration of what it names. The director never draws the same kind twice in a row, and a figure is
   shown directly (it is not searched for).
 
+A clip is never used twice in a video. Between clips that score nearly the same, one of an author the video does not
+show yet goes first (two clips of one author found with close searches are often the same shoot). That only changes
+the order or adds downloads: when none of those will do, the ones the scores put first are tried too. A file already in `footage/` is never replaced: the new clip gets another name (`…_2.mp4`). Each clip
+is written down in `credits.json` before it is put there.
+
 Only the piece that is used (plus half a second on each side) is stored: a stock clip is cut out of the
 download (picture only, re-encoded), an official one is downloaded again as that piece alone, in full
 quality, after a 360p preview was looked at. The stored piece is checked for text once more in full
@@ -967,7 +1081,12 @@ quality. Search answers are cached for a day in the project cache.
 - `footage/<source>_<id>_<words>.mp4` — the clip.
 - `footage/credits.json` — one record per file: `file`, `sha256`, `source`, `kind`, `url` (its page),
   `author`, `license`, `downloaded_at`, `query`, `used` (whether the plan uses it), and for official clips
-  `brand`, `channel_id`; `piece`: the seconds of the original video that were kept.
+  `brand`, `channel_id`; `piece`: the seconds of the original video that were kept; `behind`: when it is seen under a
+  graphic (`graphic`, `start`, `end`: seconds of the video as the plan was then); `turned_down`: it was refused for a cue, so
+  it never goes behind a graphic by itself, also when that cue is gone.
+- In a graphic that asked for a clip behind it (`backdrop_query`): `backdrop: {broll, footage, start, focus_x, focus_y}`. It
+  is looked for like any other, but nothing is drawn or removed when there is none, a stock clip has no time limit there
+  and it gets no caption on screen (`credits.txt` names it, with its time).
 - In `plan.json`: the cutaway's `file`, `clip_start` and `focus_x` / `focus_y` (where it is cropped); `seconds` when its time on screen is over the
   limit of its kind (`broll.max_seconds`); and, with `broll.credit`, a `lower_third` caption (`Video` +
   author and library, or the brand) the first time each author or brand is on screen (`"_auto": "credit"`).
@@ -981,12 +1100,55 @@ A cutaway that already has its file is left alone (`--force` fetches again). A f
 is your own clip: it needs no record.
 
 **Cleaning up.** Clips that were turned down or replaced stay in `footage/` (`"used": false` in
-`credits.json`), and search answers stay in `cache/footage_search.json`. `sve broll <project> --unused`
-(`--sin-usar`) lists them with their size and deletes nothing; with `--yes` (`--si`) it deletes them: the
-clip, its record and its cached frame (`cache/footage_frames/`), and the search cache. A clip that
-`plan.json` or `plan_previous.json` names (relative, absolute or with backslashes) is never deleted, whatever
-its `used` flag says; a file in `footage/` without a record is yours and is never touched. `sve report`
-shows the count and size of unused clips with this command.
+`credits.json`), and search answers stay in `cache/footage_search.json`. `sve broll <project> --clean`
+(`--limpiar`; `--unused` / `--sin-usar` is the same) lists them with their size and deletes nothing; with
+`--yes` (`--si`) it deletes them: the clip, its record and its cached frame (`cache/footage_frames/`), and the
+search cache. Only a regular file really inside `footage/` whose record says `"used": false`, and that is still
+the file that was downloaded (its `sha256`), is deleted. When in doubt it stays. Never touched, and listed with the reason:
+
+- a clip the project names anywhere: in `plan.json`, `plan_previous.json` or another `plan*.json` next to them, in
+  `project.yaml` (any key or value), or in the script or another `.md` of the project folder (`script.md` and `guion.md`
+  may both be there). Its file name in any folder or case is enough, and so is a path that leads to it (through a link,
+  also one inside a source folder, or to the folder that holds it). `used` in `credits.json` follows the same rule for
+  the current plan;
+- a clip a rendered version shows (`plan_used.json` of any folder of the project): without it that version could not
+  be rendered again. To let it go, delete the version first;
+- a file that is not the one downloaded (you put your own video under its name), or whose record has no `sha256` to
+  tell (records written by hand or by old versions): delete it by hand if you do not want it;
+- a clip nothing names whose record (or another record of the same file) does not say it is unused: `sve broll
+  <project>` brings the records up to date;
+- links and what is behind them, there or not (a link to a disk that is not connected keeps its record), and a record
+  that points outside `footage/`. A file without a record is yours.
+
+Nothing at all is deleted, not even the search cache, when there is no `plan.json` or when a plan (a rendered version's
+too), a script or `credits.json` cannot be read (`sve broll` does not write over such a `credits.json` either). A file
+that could not be deleted (locked, a read-only folder) is listed as such and keeps its record. **Other projects are not
+looked at**: before `--yes`, check that none of them names these clips by their path. `sve report` shows the count and size of unused clips.
+
+**Without a project.** `sve broll --query "…"` finds clips for any other use:
+
+```
+sve broll --query "a phone on a table" --vertical          # cache/broll/a_phone_on_a_table/sheet.jpg
+sve broll --query "a phone on a table" --pick pexels:123,pixabay:45
+```
+
+The first command downloads no video: it makes a sheet with the still of each clip, its id, length, size, license
+and author (the same list is printed), and writes `candidates.json` next to it. `--count` (12, at most 60) clips
+are taken from the sources in turns; `--source` keeps some of them (`pexels`, `pixabay`, `wikimedia`). `--pick`
+downloads the ones named (the number alone is enough when only one source has it) into the same
+folder, with `credits.json` (the same record as in a project; `file` is relative to that folder) and
+`credits.txt` for the video's description. With `--vertical` (1080×1920) or `--landscape` (1920×1080) — in either
+command — the whole clip is framed around its subject, by the same rules as a plan's clips, picture only;
+without them the file is kept as the source gives it. `--out` chooses the folder: nothing in it is replaced or deleted
+unless this command wrote it and nobody changed it since (another file gets another name, `sheet_2.jpg`; a
+`candidates.json` made by something else, or edited before a new search, stops the command), and the folder of a rendered
+version is refused. `--language es|en` the language of the
+search and of `credits.txt` (by default the base recipe's; with `sve broll <project> --query`, the project's settings
+are used). `broll.licenses`, `broll.min_height`, `broll.max_megabytes` and `broll.preview_minutes` apply; a clip
+without an accepted license or without its page is never downloaded. Several `sve` may work in one folder at once:
+each one adds its records to the others'. In `credits.txt`, a record without a license (written by hand) is listed as of
+unknown license. Official channels are not searched here: their
+footage is only used in the short pieces a plan decides.
 
 **Limits and checks.** No number of seconds makes other people's footage safe to use; short pieces,
 allowed sources and a record of every file lower the risk and leave a trail. `sve check` warns about:
@@ -1003,7 +1165,7 @@ allowed sources and a record of every file lower the risk and leave a trail. `sv
 | `broll.max_share` | `{official: 0.15}` | Share of the video a kind of footage may take (checked by `sve check`). |
 | `broll.credit` / `credit_seconds` | `true` / 3 | The credit caption and how long it stays. |
 | `broll.min_height` | 720 | Short side in pixels below which a clip is not used. |
-| `broll.max_megabytes` | 250 | Heavier files are not downloaded. |
+| `broll.max_megabytes` | 250 | Heavier files are not downloaded (for an official video: its preview). |
 | `broll.licenses` | `[cc0, pd, cc-by, cc-by-sa]` | Open licenses accepted from a commons. |
 | `broll.framing` | `crop` | How a clip of another shape fills the frame: `crop`, `blur` (blurred borders) or `auto`. |
 | `broll.text` | `false` | `true`: clips that show printed text may be used (otherwise they are avoided). |
@@ -1125,8 +1287,9 @@ key, sections, SHA-256 of the samples and of the score). It follows the video: a
 the first word of the question; a silence (at most 8 s, cut dead in 60 ms) at the conflict and another at
 the twist; an emotive outro with a 1 s fade. These moments come from the script's `#` arc headings, else from
 the first question, the full-screen graphics (the twist is the first sentence after the last one, at 55–90 %)
-or the 72 % point; without sentences, from the cuts at 30 % / 72 %. The beat grid is exact and continuous
-inside a run of music, and an entry after a silence lands exactly on it (`sve check` reviews the cuts against
+or the 72 % point; without sentences, from the cuts at 30 % / 72 %. With `silences: suspense` the music never stops: in the place of each
+silence there is a tense part (a low chord that rubs, a heartbeat, a clock and a rise). The beat grid is exact and continuous
+inside a run of music, and an entry after a silence or a tense part lands exactly on it (`sve check` reviews the cuts against
 that grid). Pack presets: `music: {preset: name, presets: {name: {base: trap, bpm: …, key: …, mode: …,
 progressions: …}}}`. The render writes `summary.music_composed` (file, origin, preset, seed, bpm, key,
 sections) and copies the proof to `vN/music_origin.json` (`summary.music_origin`); `sve report` shows the
@@ -1240,7 +1403,54 @@ A playlist mix at least as long as the video is not looped (single tracks keep t
 `sve check` analyses the audio of renders longer than 600 s block by block (same measurements).
 
 `duration.max` / `duration.target` set to `null` or `0` disable the length checks of `sve check`;
-a slideshow with `photo.fit_to_music` is never flagged for its length (it follows the music).
+a slideshow with `photo.fit_to_music` is not flagged for its own length (it follows the music). A platform's
+limits are checked in every case.
+
+### `sve check`: length and platforms
+
+Over `duration.max` is a **warning** (an error with `duration.strict: true`). A platform
+(`output.platform`, or `sve check --platform`) adds its own limits; the sources are in
+[RESEARCH.md](RESEARCH.md) section 5:
+
+| Platform | Error over | Warning over |
+|---|---|---|
+| `tiktok` | 60 min | 10 min (the longest upload depends on the account) |
+| `reels` | 20 min | 3 min (not recommended to people who do not follow the account) |
+| `shorts` | 3 min (it is no longer a Short) | — ; also when the video is wider than tall |
+| `youtube` | 12 h | 15 min (verified accounts only) |
+
+Without a platform, a landscape video is checked as `youtube` (its 15 min advice is then only a note) and a
+vertical or square one has no platform limit (`metrics.skipped.platform`). The safe zone never depends on the
+platform but on the picture: title-safe margins on every side in landscape, the app's caption and buttons
+in vertical and square.
+
+### `sve check --video`: any finished video, without a project
+
+```
+sve check --video final.mp4 [--summary final.summary.json] [--texts boxes.json] [--score score.json]
+          [--stems DIR] [--platform tiktok|reels|shorts|youtube] [--out DIR]
+```
+
+The same checks as for a render, with the settings of the base recipe. The video is only read; `check.json`
+and the snippets go to `<video stem>_check/` next to it, or to `--out` (an earlier report there is replaced: `check.json` and its `NN_<kind>.wav` snippets, no other file).
+
+- `--summary`: a render's `summary.json` or the `<out>.summary.json` of `sve audio`. Its loudness target, stems,
+  text boxes and shots are used; size and length are always the file's own. Its text boxes are scaled when the
+  video is a smaller or bigger copy, and not checked when the copy has another shape. Legacy Spanish keys work.
+  Without this option, a `<video stem>.summary.json` next to the video is read by itself, but only when it is
+  surely about that file: its `video` and `duration_sec` match and so does its `video_sha256` (`sve audio`
+  writes it; copying both files keeps it valid) or, without one, it was written after the video. Any other is
+  ignored with a warning; pass it with `--summary` to use it anyway.
+- `--texts`: `[{"text", "x", "y", "w", "h", "start", "end"}]`, pixels of the video (top-left corner) and seconds;
+  without `start` / `end`, the whole video. A summary with `text_boxes` works too.
+- `--score`: the beats of the music in seconds of the video: `{"beats": [0.5, 1.0]}`, a summary's
+  `music_composed`, or the `_origin.json` of a composed track that starts with the video. The cuts are checked
+  against them.
+- `--stems`: a folder with `original.wav` (the voice), `music.wav` and/or `sfx.wav`, all as long as the video.
+
+Without shots in the summary, the cuts are the ones scene detection finds (dissolves can be missed). A check
+that has no data is never passed in silence: it is listed with its reason in `metrics.skipped`
+(`audio`, `stems`, `music_vs_voice`, `typing`, `safe_zone`, `beats`, `footage`, `platform`) and printed as a note.
 
 ### `sve check` on a playlist render
 

@@ -44,7 +44,7 @@ class WikimediaSource:
     def ready(self) -> str | None:
         return None
 
-    def search(self, query: str, limit: int, orientation: str, language: str = "en", brand: dict | None = None) -> list[dict]:
+    def search(self, query: str, limit: int, orientation: str | None, language: str = "en", brand: dict | None = None) -> list[dict]:
         data = http.get_json(API, {
             "action": "query", "format": "json", "formatversion": 2, "generator": "search",
             "gsrsearch": f"filetype:video {query}", "gsrnamespace": 6, "gsrlimit": max(1, min(int(limit), 50)),

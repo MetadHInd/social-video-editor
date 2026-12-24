@@ -18,6 +18,7 @@ from .fonts import default_font, load_font
 
 POLAROID_HEIGHT_RATIO = 1.25 + 0.06 + 0.27   # frame height / photo width (4:5 photo, margin, caption strip)
 POLAROID_MAX_HEIGHT = 0.82                   # the frame never takes more than this share of the height
+SHEET_SIDE = 1470           # about the width and height of a sheet of frames (frame_sheets)
 LANDSCAPE_COLLAGE = {"y0": 0.10, "y1": 0.90, "width": 0.90}   # title-safe zone of a landscape grid
 
 
@@ -208,6 +209,46 @@ class PillowComposer:
             paths.append(path)
         return paths
 
+    def frame_sheets(self, times: list[float], read_frame: Callable, out_dir: Path, name: str) -> list[Path]:
+        """Grids of the frames at `times`, each with its second written on it. The cells take the shape of
+        the video (more columns when it is vertical); a few frames are drawn larger. A frame that cannot be
+        read leaves a dark cell with its second."""
+        out_dir.mkdir(parents=True, exist_ok=True)
+        ahead = {}                                             # read to know the shape, not read again
+        for t in dict.fromkeys(times):
+            ahead[t] = read_frame(t)
+            if ahead[t] is not None:
+                break
+        first = next((f for f in ahead.values() if f is not None), None)
+        fh, fw = first.shape[:2] if first is not None else (9, 16)
+        shape = fw / fh
+        columns = min(6 if shape < 0.8 else 4 if shape < 1.3 else 3, len(times))
+        cw = min(SHEET_SIDE // columns, 540)
+        ch = max(round(cw / shape), 1)
+        rows = max(SHEET_SIDE // (ch + 6), 1)
+        f_label = _label_font(max(round(min(cw, ch) * 0.09), 14))
+        paths, per_sheet = [], columns * rows
+        for h in range(0, len(times), per_sheet):
+            batch = times[h:h + per_sheet]
+            used = (len(batch) + columns - 1) // columns
+            sheet = Image.new("RGB", (columns * (cw + 6) + 6, used * (ch + 6) + 6), (20, 20, 24))
+            d = ImageDraw.Draw(sheet)
+            for k, t in enumerate(batch):
+                x, y = 6 + (k % columns) * (cw + 6), 6 + (k // columns) * (ch + 6)
+                rgb = ahead.pop(t) if t in ahead else read_frame(t)
+                if rgb is None:
+                    d.rectangle([x, y, x + cw - 1, y + ch - 1], fill=(36, 36, 42))
+                else:
+                    sheet.paste(Image.fromarray(rgb).resize((cw, ch), Image.LANCZOS), (x, y))
+                label = f"{t:.2f} s"
+                a, b, c, e = d.textbbox((x + 10, y + 8), label, font=f_label)
+                d.rectangle([a - 6, b - 5, c + 6, e + 5], fill=(0, 0, 0))
+                d.text((x + 10, y + 8), label, font=f_label, fill=(255, 255, 255))
+            path = out_dir / f"{name}_sheet_{h // per_sheet + 1:02d}.jpg"
+            sheet.save(path, quality=88)
+            paths.append(path)
+        return paths
+
     def photo_sheets(self, photos: list[dict], out_dir: Path, name: str = "photos", columns: int = 6,
                      rows: int = 5, thumb_w: int = 170) -> list[Path]:
         """Grids of the photos themselves (EXIF orientation applied, fitted in 4:3 cells), labeled with
@@ -240,3 +281,30 @@ class PillowComposer:
             sheet.save(path, quality=88)
             paths.append(path)
         return paths
+
+    def clip_sheet(self, clips: list[dict], out: Path, columns: int = 4, tile: int = 300) -> Path:
+        """One sheet of clips not downloaded yet: the still of each (whole, in a square cell; a dark cell
+        without one) and its lines of text, cut to the cell's width."""
+        font, step, gap = _label_font(16), 21, 10
+        rows = max((len(clips) + columns - 1) // columns, 1)
+        cell_h = tile + step * max((len(c["lines"]) for c in clips), default=0) + gap
+        sheet = Image.new("RGB", (columns * (tile + gap) + gap, rows * (cell_h + gap) + gap), (20, 20, 24))
+        d = ImageDraw.Draw(sheet)
+        for k, clip in enumerate(clips):
+            x, y = gap + (k % columns) * (tile + gap), gap + (k // columns) * (cell_h + gap)
+            d.rectangle([x, y, x + tile - 1, y + tile - 1], fill=(36, 36, 42))
+            try:
+                if clip.get("still"):
+                    with Image.open(clip["still"]) as im:
+                        im = im.convert("RGB")
+                        im.thumbnail((tile, tile), Image.LANCZOS)
+                        sheet.paste(im, (x + (tile - im.width) // 2, y + (tile - im.height) // 2))
+            except (OSError, ValueError):
+                pass
+            for n, line in enumerate(clip["lines"]):
+                while line and d.textlength(line, font=font) > tile:
+                    line = line[:-2].rstrip() + "…" if len(line) > 2 else ""
+                d.text((x, y + tile + 4 + n * step), line, font=font, fill=(255, 255, 255) if n == 0 else (185, 185, 195))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(out, quality=88)
+        return out

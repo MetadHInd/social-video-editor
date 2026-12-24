@@ -239,3 +239,33 @@ def test_render_a_plan_of_graphic_shots(workspace):
     cli.main(["report", "demo"])
     cli.main(["graphic", "demo", "--shot", "2"])
     assert (project / "cache" / "graphics" / "shot2_vertical.png").exists()
+
+
+def test_a_template_can_fade_its_caption_before_the_end(renderer, registries):
+    from social_video_editor.domain.graphics import template
+    from social_video_editor.domain.graphics.scene import Scene
+
+    @template("quiet_end")
+    class QuietEnd(Scene):
+        fades = True
+
+        def layout(self):
+            self.settle = self.dur
+
+        def draw(self, cv, t): ...
+
+        def caption_level(self, t):
+            return max(0.0, 1.0 - t) if self.fades else super().caption_level(t)
+
+    spec = {"template": "quiet_end", "caption": "Read me", "dur": 2.0}
+    st = renderer.stage(*SMALL, build_theme())
+
+    def frames(text):
+        scene = make_scene({**spec, "caption": text}, st)
+        return [np.frombuffer(f, np.uint8).astype(int) for f in renderer.frames(scene, 10, 20)]
+
+    seen = [int(np.abs(a - b).sum()) for a, b in zip(frames("Read me"), frames(""))]
+    assert seen[0] > seen[5] > 0 and seen[15] == 0                    # there, half gone, gone
+    QuietEnd.fades = False
+    seen = [int(np.abs(a - b).sum()) for a, b in zip(frames("Read me"), frames(""))]
+    assert seen[0] > 0 and seen[15] > 0                               # by default it stays to the end

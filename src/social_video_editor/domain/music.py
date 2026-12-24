@@ -227,6 +227,38 @@ def beats_in_video(analysis: dict, start: float, total: float) -> list[float]:
     return [g - start for g in analysis["beats"] if 0 <= g - start <= total + 1]
 
 
+BEATS_PER_BAR = 4
+
+
+def beat_grid(analysis: dict, start: float) -> dict:
+    """{"beats", "downbeats", "loop"} in video time of one song played from its second `start` (before its
+    beginning = from the beginning). The bars are counted from the drop, which falls on the first beat of one
+    (from the first beat when there is no drop). loop: seconds after which the mix plays it again from `start`."""
+    beats, start = [float(b) for b in analysis.get("beats") or []], max(start, 0.0)
+    if not beats:
+        return {"beats": [], "downbeats": []}
+    drop = float(analysis.get("drop") or beats[0])
+    phase = min(range(len(beats)), key=lambda i: abs(beats[i] - drop)) % BEATS_PER_BAR
+    return {"beats": [b - start for b in beats if b >= start],
+            "downbeats": [b - start for b in beats[phase::BEATS_PER_BAR] if b >= start],
+            "loop": max(float(analysis.get("duration") or 0) - start, 0.0)}
+
+
+def beats_within(grid: dict | None, start: float, end: float) -> list[list]:
+    """The beats of a grid between two moments of the video as [[seconds after `start`, downbeat], …]. A song
+    shorter than the video plays again (grid "loop"), and its beats with it."""
+    if not grid or not grid.get("beats"):
+        return []
+    down = {round(float(b), 3) for b in grid.get("downbeats") or []}
+    song = [(float(b), any(round(round(float(b), 3) + d, 3) in down for d in (0, -0.001, 0.001))) for b in grid["beats"]]
+    loop = float(grid.get("loop") or 0)
+    if loop > 0:
+        song = [(b, d) for b, d in song if b < loop]
+    laps = range(max(int(start // loop), 0), int(end // loop) + 1) if loop > 0 else (0,)
+    times = [(b + lap * loop, d) for lap in laps for b, d in song]
+    return [[round(max(b - start, 0.0), 3), d] for b, d in times if start - 1e-3 <= b < end]
+
+
 def auto_start(analysis: dict, drop_at: float) -> float:
     """Second of the song to start from so that its drop lands at `drop_at` (video seconds)."""
     if not analysis.get("beats"):

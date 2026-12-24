@@ -1,5 +1,5 @@
-"""Use case: subtitles drawn in the graphics' narration box (`subtitles.style: caption`,
-domain/caption_subtitles.py) — one transparent clip as long as the video, laid over it like a
+"""Use case: subtitles drawn as a graphic, in the narration box or word by word (`subtitles.style: caption` /
+`kinetic`, domain/caption_subtitles.py) — one transparent clip as long as the video, laid over it like a
 graphic overlay, cached by its words, times, theme and frame size."""
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ VERSION = 1
 
 
 def wanted(svc: Services, cfg: dict) -> bool:
-    """Whether the subtitles are drawn in the narration box (the setting, and graphics can be drawn)."""
-    if cs.style(cfg) != cs.CAPTION:
+    """Whether the subtitles are drawn as a graphic (the setting, and graphics can be drawn)."""
+    if cs.style(cfg) not in cs.DRAWN:
         return False
     why = svc.graphics.ready() if svc.graphics is not None else "no graphic renderer"
     if why:
-        log(f"Subtitles: the caption style needs the graphics ({why}); drawing the default subtitles")
+        log(f"Subtitles: the {cs.style(cfg)} style needs the graphics ({why}); drawing the default subtitles")
         return False
     return True
 
@@ -36,14 +36,14 @@ def render_caption_subtitles(svc: Services, project: Project, cfg: dict, groups:
     n = int(round(total * fps))
     theme = graphics_theme(svc, cfg)
     spec = cs.track_spec(groups, cfg, W, H, n / fps)
-    track = cs.SubtitleTrack(spec, svc.graphics.stage(W, H, theme, cfg.get("language", "es")))
+    track = cs.track(spec, svc.graphics.stage(W, H, theme, cfg.get("language", "es")))
     if boxes is not None:
         boxes += track.text_boxes()
     key = json.dumps({"spec": spec, "theme": theme, "W": W, "H": H, "fps": fps, "draft": draft, "v": VERSION},
                      sort_keys=True, default=str)
     path = svc.cache.file(project.cache, f"segments/subs_{hashlib.sha1(key.encode()).hexdigest()[:14]}.mov")
     if not svc.cache.has(path):
-        log(f"Subtitles: {len(groups)} groups in the narration box ({total:.1f} s)…")
+        log(f"Subtitles: {len(groups)} groups {'word by word' if cs.style(cfg) == cs.KINETIC else 'in the narration box'} ({total:.1f} s)…")
         frames = (f.tobytes() for f in svc.graphics.overlay_frames(track, fps, n))
         svc.encoder.encode_overlay(frames, n, W, H, fps, path)
     return {"file": path, "start": 0.0, "end": round(n / fps, 4), "alpha": True}

@@ -6,6 +6,10 @@ Each transition has a default duration, says whether that duration is fixed (ign
 fixed or not. The soft_* variants (no sound, 0.8 s) are meant for photo slideshows.
 How it is drawn (FFmpeg xfade name) lives in the FFmpeg adapter.
 To add a new one: add it here and in adapters/ffmpeg/filters.py:XFADE.
+
+The `drawn` ones connect a picture with the next one and are painted by the engine itself: where things go is
+in transition_motion.py, the pixels in adapters/opencv/transition_painter.py. They also join the full-frame
+cutaways (changes.py), which take these and the soft dissolves (CUTAWAY_NAMES).
 """
 from __future__ import annotations
 
@@ -21,6 +25,7 @@ class Transition:
     duration: float          # default duration in seconds (0 = hard cut)
     fixed: bool = False      # True = always its own duration
     sound: str | None = None  # sound effect played with it
+    drawn: bool = False      # painted by the engine from the two pictures (transition_motion.py), not by an FFmpeg filter
 
     @property
     def is_cut(self) -> bool:
@@ -45,7 +50,16 @@ TRANSITIONS: dict[str, Transition] = {t.name: t for t in (
     Transition("curtain", 0.3, fixed=True, sound="whoosh"),
     Transition("soft_slide", 0.8, fixed=True),
     Transition("soft_zoom", 0.8, fixed=True),
+    Transition("wipe_circle", 0.7, fixed=True, sound="whoosh", drawn=True),   # a circle opens from a point
+    Transition("crystal", 0.9, fixed=True, sound="flash", drawn=True),        # it breaks into facets that slide away
+    Transition("through", 0.8, fixed=True, sound="whoosh", drawn=True),       # into a screen or area of the picture
+    Transition("out_of", 0.8, fixed=True, sound="whoosh", drawn=True),        # back out of it
+    Transition("follow", 0.9, fixed=True, sound="whoosh", drawn=True),        # the camera goes after a dot that leaves
+    Transition("glide", 0.7, fixed=True, sound="whoosh", drawn=True),         # the camera slides to what is next to it
 )}
+DRAWN = tuple(t.name for t in TRANSITIONS.values() if t.drawn)
+DISSOLVES = ("dissolve", "fade", "soft_cut")
+CUTAWAY_NAMES = ("cut", *DISSOLVES, *DRAWN)      # how a full-frame cutaway may come in or go
 
 
 def get_transition(name: str) -> Transition:

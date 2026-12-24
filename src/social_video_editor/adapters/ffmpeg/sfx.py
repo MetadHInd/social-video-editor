@@ -16,7 +16,7 @@ from .runner import run
 
 SR = 48000
 _FFMPEG_SFX = {
-    "whoosh": ["-f", "lavfi", "-i", "anoisesrc=color=pink:d=0.45:a=0.6:r=48000",
+    "whoosh": ["-f", "lavfi", "-i", "anoisesrc=color=pink:d=0.45:a=0.6:r=48000:seed=7",
                "-af", "bandpass=f=1400:w=1800,afade=t=in:d=0.18:curve=exp,afade=t=out:st=0.18:d=0.27,volume=1.6"],
     "pop": ["-f", "lavfi", "-i",
             "aevalsrc='0.7*sin(2*PI*(500+1600*exp(-t*45))*t)*exp(-t*28)':d=0.14:s=48000"],

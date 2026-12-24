@@ -31,8 +31,13 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 
 from . import flow as flows
+from . import geo
+from . import suggest_solid as solid
+from .atlas import Atlas
+from .cutaways import LANDS, READ_SECONDS
 from .decide import Answer, Decide, Option, Question, ask
 from .graphics import suggest
 from .graphics.icons import ALONE, ICONS, describe_icon, find_icon, match_icon
@@ -40,14 +45,16 @@ from .graphics.scene import dress
 from .graphics.scenes import ACTIONS, TARGETED, action_of, action_text, actions_in
 from .numbers import ALONE_NUMBERS, SCALES, SPELLED, _EDGE, _digits, spelled  # noqa: F401  (the figure parser lives there)
 from .script import tokens
+from .trips import is_its_distance, map_for
 
 DEFAULTS = {"auto_broll": False, "max_camera": 4.0, "opening": 2.5, "auto_min": 1.8,
             "auto_line_chart": True, "auto_versus": True, "auto_code": True, "auto_screen": True,
-            "auto_diagram": True, "figure_context": True, "scene_fit": True, "verb_bars": False}
+            "auto_diagram": True, "auto_map": True, "figure_context": True, "scene_fit": True, "verb_bars": False,
+            "auto_templates": True, "auto_transitions": True}
 # the graphics the director chooses by itself besides footage and its cards (each one a setting); all
 # False = the director of before them, exactly
-CHOICES = ("auto_line_chart", "auto_versus", "auto_code", "auto_screen", "auto_diagram", "figure_context", "scene_fit",
-           "verb_bars")
+CHOICES = ("auto_line_chart", "auto_versus", "auto_code", "auto_screen", "auto_diagram", "auto_map", "figure_context",
+           "scene_fit", "verb_bars", "auto_templates")
 OFF = {k: False for k in CHOICES}
 LEAD_IN = 0.3               # a cutaway never starts in the first moment of a sentence (the word before it is heard)
 MIN_FACE = 1.5              # the presenter is on screen at least this long before footage covers them
@@ -681,11 +688,15 @@ def said_data(words: list[tuple[str, float]], decide: Decide | None = None, lang
 
 def _chosen(words: list[tuple[str, float]], p: dict, screens=()) -> dict | None:
     """The newer graphics a sentence asks for, in order of preference (each when its setting is on)."""
+    new = bool(p.get("auto_templates"))
+    if new and solid.registered("device") and (got := solid.device(words, screen_for(words, screens))) is not None:
+        return got
+    screens = [x for x in screens or () if not solid.is_recording(x)]        # (a recording is only for a device)
     for key, rule in (("auto_screen", lambda: screen_for(words, screens)), ("auto_code", lambda: code_for(words)),
                       ("auto_line_chart", lambda: line_chart_for(words)), ("auto_versus", lambda: versus_for(words))):
         if p.get(key) and (got := rule()) is not None:
             return got
-    return None
+    return solid.for_sentence(words) if new else None
 
 
 def _said_data(words: list[tuple[str, float]], asker: _Asker | None, p: dict | None = None, screens=()) -> dict | None:
@@ -1024,6 +1035,8 @@ def screen_for(words: list[tuple[str, float]], screens) -> dict | None:
         stem = str(name).replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
         need = [t for t in tokens(stem.replace("_", " ").replace("-", " ")) if len(t) >= 3 and not t.isdigit()
                 and t not in SCREEN_STOP]
+        if solid.is_recording(name):
+            need = [t for t in need if t not in ("recording", "screenrecording", "screencast", "grabacion")]
         if not need or not all(t in said for t in need):
             continue
         if len(need) < 2 and not said & {"captura", "pantalla", "pantallazo", "screenshot", "screen"}:
@@ -1032,7 +1045,7 @@ def screen_for(words: list[tuple[str, float]], screens) -> dict | None:
         fits.append((name, at))
     if len(fits) != 1:
         return None
-    spec = suggest.screen_spec(fits[0][0])
+    spec = suggest.screen_spec(fits[0][0]) or ({"template": "device", "image": fits[0][0]} if solid.is_recording(fits[0][0]) else None)
     if spec is not None:
         spec["at"] = fits[0][1]
     return spec
@@ -1199,6 +1212,9 @@ def describe(spec: dict, language: str = "es") -> str:
         return ("una lista: " if es else "a list: ") + str(spec.get("items"))
     if kind == "diagram":
         return ("un diagrama de flechas: " if es else "a diagram with arrows: ") + str(spec.get("nodes")).replace(", ", " → ")
+    if kind == "map":
+        where = f"{spec.get('from')} → {spec.get('to')}" if spec.get("to") else str(spec.get("places") or spec.get("highlight"))
+        return ("un mapa: " if es else "a map: ") + where
     if kind == "line_chart":
         return ("una línea en el tiempo: " if es else "a line over time: ") + str(spec.get("data"))
     if kind == "versus":
@@ -1208,6 +1224,8 @@ def describe(spec: dict, language: str = "es") -> str:
         return ("un comando: " if es else "a command: ") + str(spec.get("lines"))
     if kind == "screen":
         return ("una captura de pantalla: " if es else "a screenshot: ") + str(spec.get("image"))
+    if kind in solid.NAMES:
+        return solid.describe(spec, es)
     if kind == "scene":
         who = describe_icon(spec["subject"], language) if spec.get("subject") else ""
         what = action_text(str(spec.get("action")), language)
@@ -1236,7 +1254,7 @@ def _title_icon(words: list[tuple[str, float]], at: float, main: str, asker: _As
     return None if a.value == "none" else a.value
 
 
-def _card(sentence: dict, at: float | None, main: str, last: str | None, asker: _Asker | None,
+def _card(sentence: dict, at: float | None, main: str, last, asker: _Asker | None,
           opts: dict | None = None, screens=()) -> dict:
     p = opts or OFF
     words = [(str(w[0]), float(w[1])) for w in sentence.get("words") or []]
@@ -1250,10 +1268,15 @@ def _card(sentence: dict, at: float | None, main: str, last: str | None, asker: 
     data = {k: v for k, v in data.items() if k != "at"} if data else None
     flow = diagram_for(words) if p.get("auto_diagram") else None
     flow = {k: v for k, v in flow.items() if k != "at"} if flow else None
-    options = [x for x in (data, figure(words, bool(p.get("figure_context"))),
+    said = figure(words, bool(p.get("figure_context")))
+    trip = map_for(words, p["places"]) if p.get("auto_map") and p.get("places") else None
+    if trip and said and is_its_distance(words, said, trip, p["places"]):  # "from Madrid to Lima there are 9,500 kilometers": one graphic says both
+        trip, said = {**trip, "distance": said["value"], "unit": geo.distance_unit(said["unit"])}, None
+    options = [x for x in (data, said, trip,
                            {"template": "list", "items": "; ".join(items), "marks": "n"} if items else None,
                            flow, _scene_for(words, at, main, asker, bool(p.get("scene_fit"))), title) if x]
-    pool = [x for x in options if x["template"] != last] or options
+    used = (last,) if last is None or isinstance(last, str) else last
+    pool = [x for x in options if x["template"] not in used] or options
     if asker is None or len(pool) < 2:
         return pool[0]
     strong = [x for x in pool if x["template"] != "title"]
@@ -1275,7 +1298,7 @@ def covered(plan: dict, overlay: set[str]) -> set[int]:
     return out
 
 
-SHOWN = ("number", "diagram", "line_chart", "versus", "code", "screen")   # drawn at once, never searched for
+SHOWN = ("number", "diagram", "map", "line_chart", "versus", "code", "screen", *solid.NAMES)   # drawn at once, never searched for
 
 
 def pictureless_sources(plan: dict) -> set[int]:
@@ -1284,15 +1307,51 @@ def pictureless_sources(plan: dict) -> set[int]:
     return {int(k) for k in plan.get("pictureless") or []}
 
 
+def _written(plan: dict, overlay: set[str]) -> dict[int, str]:
+    """Sentence → the template of the full-frame graphic the plan already has over it."""
+    out = {}
+    for c in plan.get("cutaways") or []:
+        if str(c.get("type") or "graphic") == "graphic" and c.get("template") and str(c["template"]) not in overlay \
+                and c.get("at_sentence") is not None:
+            a = int(c["at_sentence"])
+            out.update({n: str(c["template"]) for n in range(a, int(c.get("until_sentence", a)) + 1)})
+    return out
+
+
+def _timed(spec: dict, source) -> dict:
+    """A spec with the moments its rule read ("_times", "_said_at") as the plan writes them: in its recording."""
+    out = {k: v for k, v in spec.items() if k not in ("_times", "_said_at")}
+    if spec.get("_times"):
+        out["item_times"] = [[source, round(float(t), 3)] for t in spec["_times"]]
+    if spec.get("_said_at") is not None:
+        out["said_at"] = [source, round(float(spec["_said_at"]), 3)]
+    return out
+
+
+def _read_until(spec: dict, sentence: dict) -> tuple[int, float]:
+    """(recording, second) until which a graphic whose items wait for the voice stays: nothing comes over it before its
+    last one has landed and been read."""
+    said = [float(t) for t in (*(spec.get("_times") or ()), spec.get("_said_at") or 0.0)]
+    return int(sentence.get("source", 0)), max(said) + LANDS + READ_SECONDS if any(said) else 0.0
+
+
+def _line(words: list[tuple[str, float]], since: int) -> dict | None:
+    """The line of a turn as a kinetic title (not one after another: solid.GAP), when it is there to be drawn."""
+    if not solid.registered("kinetic_title") or since < solid.GAP or not solid.is_turn(words):
+        return None
+    return solid.kinetic_title(words)
+
+
 def propose(plan: dict, cfg: dict, overlay: set[str] = frozenset(), decide: Decide | None = None,
-            screens=(), pictureless: set[int] | None = None) -> list[dict]:
+            screens=(), pictureless: set[int] | None = None, places: Callable[[], Atlas] | None = None) -> list[dict]:
     """b-roll cutaways for the stretches the presenter is alone on camera for too long. The plan is
     not changed. overlay: the templates drawn over the picture (they do not cover the presenter).
     screens: the project's screenshots (names relative to the project) a sentence may name.
+    places: gives the atlas (domain/atlas.py) where the names of a trip are looked up; without it no map is proposed.
     pictureless: the sources with no picture (a voice memo; default: the plan's "pictureless"): there
     is no presenter to show, so every sentence of theirs gets something on screen from its start, the
     closing ones too (no camera time at all)."""
-    p = settings(cfg)
+    p = {**settings(cfg), "places": places}
     limit_open, limit, shortest = float(p["opening"]), float(p["max_camera"]), float(p["auto_min"])
     sentences = [s for s in plan.get("sentences") or []
                  if isinstance(s, dict) and not s.get("missing") and s.get("start") is not None and s.get("words")]
@@ -1309,53 +1368,70 @@ def propose(plan: dict, cfg: dict, overlay: set[str] = frozenset(), decide: Deci
     out: list[dict] = []
     clock, opening = 0.0, True
     done = -1                                               # sentences already shown by a graphic over several
+    new = bool(p["auto_templates"])
+    written = _written(plan, overlay) if new else {}        # the graphics of the script's cues count too: no kind twice in a row
+    since = solid.GAP                                       # graphics since the last kinetic title
+    read: tuple[int, float] = (-1, 0.0)                     # (recording, second) until which the last graphic is still being read
     for k, s in enumerate(sentences):
         if k <= done:
             continue
         n, start, end = int(s["n"]), float(s["start"]), float(s["end"])
         if n in under:
             clock, opening = 0.0, False
+            if new:
+                last, since = written.get(n), since + (n not in written or written.get(n - 1) != written[n])
             continue
+        near = (last, written[n + 1]) if n + 1 in written else last
         memo = int(s.get("source", 0)) in blind
         closing = k == len(sentences) - 1 and not memo
         allowed = 0.0 if memo else (limit_open if opening else limit)
         words = [(str(w[0]), float(w[1])) for w in s["words"]]
+        free = read[1] if read[0] == int(s.get("source", 0)) else 0.0
         data = said_data(words, decide, language, p, screens) if not closing else None
         until = k
         if data is None and not closing:                    # said over the next sentence(s): shown once over them
             data, until = _over_next(sentences, k, under, blind, p)
-        if data and data["template"] != last:              # data said aloud is shown as it is said
-            at = max(float(data.pop("at")), start + max(MIN_FACE - clock, LEAD_IN))
-            due = start + max(allowed - clock, MIN_FACE - clock, LEAD_IN)
+        if new and data is None and not closing and (k or memo) and (memo or not 0 < clock < MIN_FACE) \
+                and end - start >= solid.LINE_SECONDS and start >= free and last != "kinetic_title" and (line := _line(words, since)) is not None:
+            out.append({"type": "graphic", **_timed({x: v for x, v in line.items() if x != "at"}, s["source"]), "at_sentence": n,
+                        "until_sentence": n, "from_word": [s["source"], round(start, 3)], "note": f"«{_clean(words[0][0])}»",
+                        "_auto": "director"})                # whole, from its first word
+            last, since, clock, opening = "kinetic_title", 0, 0.0, False
+            read = _read_until(line, s)
+            continue
+        if data and data["template"] not in (near if isinstance(near, tuple) else (near,)):     # data said aloud is shown as it is said
+            at = max(float(data.pop("at")), start + max(MIN_FACE - clock, LEAD_IN), free)
+            due = max(start + max(allowed - clock, MIN_FACE - clock, LEAD_IN), free)
             if at > due + 1e-6:                             # waiting for the figure would keep the face too long
                 at = next((t for w, t in words if due - 1e-6 <= t <= at), due)
             stop = float(sentences[until]["end"])
             if memo or stop - at < shortest:
-                at = start if memo else start + LEAD_IN
+                at = max(start if memo else start + LEAD_IN, free)
             if stop - at >= shortest or memo:
                 said = next((w for w, t in words if t >= at - 1e-6), words[0][0])
-                out.append({"type": "graphic", **data, "at_sentence": n, "until_sentence": int(sentences[until]["n"]),
+                out.append({"type": "graphic", **_timed(data, s["source"]), "at_sentence": n, "until_sentence": int(sentences[until]["n"]),
                             "from_word": [s["source"], round(at, 3)], "note": f"«{said.strip('¿?¡!.,;:')}»",
                             "_auto": "director"})
-                last = data["template"]
+                last, read = data["template"], _read_until(data, s) if new else read
+                since = 0 if last == "kinetic_title" else since + 1
                 clock, opening = 0.0, False
                 done = until
                 continue
         if closing or (not memo and clock + (end - start) <= allowed):
             clock += end - start
             continue
-        if memo and end - start < shortest and out and out[-1].get("_auto") == "director" and k \
+        if memo and (end - start < shortest or end - free < shortest) and out and out[-1].get("_auto") == "director" and k \
                 and int(out[-1]["until_sentence"]) == int(sentences[k - 1]["n"]) \
                 and sentences[k - 1].get("source") == s.get("source"):
             out[-1]["until_sentence"] = n                   # too short to show on its own: the one before goes on
             continue
-        earliest = start + max(allowed - clock, 0.0)
-        if memo or (clock >= allowed and end - start >= shortest):   # already over (or no face): from its start
+        earliest = max(start + max(allowed - clock, 0.0), free)
+        if start >= free and (memo or clock >= allowed and end - start >= shortest):   # already over (or no face): from its start
             room = [(words[0][0], start)]
         else:                                                       # a word after the face had its moment
-            first = start + max(MIN_FACE - clock, LEAD_IN)
+            first = max(start + max(MIN_FACE - clock, LEAD_IN), free)
             room = [(w, t) for w, t in words if t >= first - 1e-6 and end - t >= shortest]
-            if not room and clock >= MIN_FACE and end - start >= shortest:
+            if not room and start >= free and clock >= MIN_FACE and end - start >= shortest:
                 room = [(words[0][0], start)]                   # no word in reach: from the sentence's start
         if not room:
             clock += end - start
@@ -1374,7 +1450,10 @@ def propose(plan: dict, cfg: dict, overlay: set[str] = frozenset(), decide: Deci
             query = options[turns[icon] % len(options)]
         turns[icon] += 1
         last_query = query
-        drawn = card(s, at, main, last, decide=decide, language=language, about=about, opts=p, screens=screens)
+        drawn = card(s, at, main, near, decide=decide, language=language, about=about, opts=p, screens=screens)
+        if new and drawn["template"] == "title" and since >= solid.GAP and (k < 2 or k == len(sentences) - 1) \
+                and solid.registered("kinetic_title") and (line := solid.kinetic_title(words)) is not None:
+            drawn = {key: v for key, v in line.items() if key != "at"}      # the hook or the closing line: its own words
         drawn = dress(drawn, [w for w, _ in words], language)      # a pack may complete it (the place of a scene…)
         stretch = n
         if memo and end - start < shortest and k + 1 < len(sentences) and int(sentences[k + 1]["n"]) not in under \
@@ -1385,27 +1464,41 @@ def propose(plan: dict, cfg: dict, overlay: set[str] = frozenset(), decide: Deci
         if drawn.get("_decided"):
             where["_decided"] = drawn["_decided"]
         if drawn["template"] in SHOWN:                      # a figure, a flow… is shown, not searched for
-            out.append({"type": "graphic", **drawn, **where})
+            out.append({"type": "graphic", **_timed(drawn, s["source"]), **where})
+            read = _read_until(drawn, s) if new else read
         else:
             out.append({"type": "broll", "query": query, "query_lang": "en",
                         "query_local": local_query(words, at, icon, str(cfg.get("language", "es"))),
                         "said": str(s.get("text") or ""), **where, "fallback": drawn})
         last = drawn["template"]
+        since = 0 if last == "kinetic_title" else since + 1
         clock, opening = 0.0, False
     return out
 
 
-def _over_next(sentences: list[dict], k: int, under: set[int], blind: set[int], p: dict) -> tuple[dict | None, int]:
-    """Data said over sentence k and the next one or two (across(), chart_across()) → (spec, index of the
-    last sentence it covers), or (None, k). The closing sentence of a video with a presenter is left out."""
+def _in_a_row(sentences: list[dict], k: int, under: set[int], blind: set[int], most: int) -> list[int]:
+    """Sentence k and those said right after it with nothing on screen yet, at most `most` (without the closing one
+    of a video with a presenter)."""
     last = len(sentences) - 1
     group = [k]
-    for j in range(k + 1, min(k + CHART_SENTENCES, len(sentences))):
+    for j in range(k + 1, min(k + most, len(sentences))):
         nj = int(sentences[j]["n"])
         if nj in under or (j == last and int(sentences[j].get("source", 0)) not in blind) \
                 or nj != int(sentences[j - 1]["n"]) + 1 or sentences[j].get("source") != sentences[k].get("source"):
             break
         group.append(j)
+    return group
+
+
+def _over_next(sentences: list[dict], k: int, under: set[int], blind: set[int], p: dict) -> tuple[dict | None, int]:
+    """Data said over sentence k and the next one or two (across(), chart_across()) → (spec, index of the
+    last sentence it covers), or (None, k). The closing sentence of a video with a presenter is left out."""
+    if p.get("auto_templates"):
+        longer = _in_a_row(sentences, k, under, blind, solid.SENTENCES)
+        found = solid.over([[(str(w[0]), float(w[1])) for w in sentences[j]["words"]] for j in longer])
+        if found is not None:
+            return found[0], longer[found[1] - 1]
+    group = _in_a_row(sentences, k, under, blind, CHART_SENTENCES)
     if len(group) < 2:
         return None, k
     if p.get("auto_line_chart"):

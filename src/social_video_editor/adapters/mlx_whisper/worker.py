@@ -1,21 +1,25 @@
-"""Internal: python -m social_video_editor.adapters.mlx_whisper.worker <wav> <config.json> <out.json>
+"""Internal: python -m social_video_editor.adapters.mlx_whisper.worker <audio> <config.json> <out.json>
 
 Whisper on the Apple GPU (mlx-whisper). The speech is cut out with the same voice detector and the same
 time map faster-whisper uses (`vad_filter=True`), so silences, word times and the words kept follow the
 same rules as the default engine; only the decoding runs elsewhere (greedy instead of a 5-beam search).
+<audio> is any file FFmpeg reads, decoded to 16 kHz mono through a pipe like the default engine's.
 """
 import json
 import sys
 
+from ..whisper.decode import SAMPLE_RATE, load_audio
+from ..whisper.worker import vad_parameters
 from .transcriber import model_repo
 
 
-def speech_only(audio, sr: int = 16000):
-    """(speech audio joined end to end, its time map) — faster-whisper's own voice detector and map."""
+def speech_only(audio, sr: int = 16000, options: dict | None = None):
+    """(speech audio joined end to end, its time map) — faster-whisper's own voice detector and map.
+    options: VadOptions fields (whisper.worker.vad_parameters)."""
     import numpy as np
     from faster_whisper.vad import SpeechTimestampsMap, VadOptions, collect_chunks, get_speech_timestamps
 
-    chunks = get_speech_timestamps(audio, VadOptions())
+    chunks = get_speech_timestamps(audio, VadOptions(**(options or {})))
     if not chunks:
         return None, None
     pieces, _ = collect_chunks(audio, chunks)
@@ -75,16 +79,14 @@ def words_of(result: dict, time_map, min_probability: float) -> list[dict]:
 
 
 def main() -> None:
-    wav, cfg_p, out_p = sys.argv[1:4]
+    src, cfg_p, out_p = sys.argv[1:4]
     with open(cfg_p, encoding="utf-8") as f:
         t = json.load(f)
-    import soundfile as sf
-
-    audio, sr = sf.read(wav, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(1)
-    assert sr == 16000, "the wav must be 16 kHz"
-    speech, time_map = speech_only(audio, sr)
+    try:
+        audio = load_audio(src)          # 16 kHz mono float32, decoded by FFmpeg
+    except RuntimeError as e:
+        sys.exit(str(e))
+    speech, time_map = speech_only(audio, SAMPLE_RATE, vad_parameters(t)) if audio.size else (None, None)
     words: list[dict] = []
     if speech is not None:
         import mlx_whisper

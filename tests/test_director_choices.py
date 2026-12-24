@@ -93,7 +93,9 @@ def test_words_that_look_like_commands_are_not_code():
 # ── screen ───────────────────────────────────────────────────────────────────
 def test_a_screenshot_the_sentence_names_is_shown():
     screens = ["capturas/captura_ajustes_wifi.png", "Screenshot 2026-01-01 at 10.00.00.png"]
-    got = director.said_data(w("Entra en los ajustes del wifi y mira la red."), opts=ON, screens=screens)
+    entra = w("Entra en los ajustes del wifi y mira la red.")
+    got = director.said_data(entra, opts={**ON, "auto_templates": False}, screens=screens)
+    assert director.said_data(entra, opts=ON, screens=screens) == {**got, "template": "device"}    # a step in it: on a device
     assert got["template"] == "screen" and got["image"] == "capturas/captura_ajustes_wifi.png" and got["at"] == 1.2
     assert director.said_data(w("Turn the wifi off."), opts=ON, screens=screens) is None        # one word only
     one = ["screenshot_battery.png"]
@@ -231,7 +233,7 @@ def test_notes_over_a_voice_memo_read_alone():
 
 def test_spanish_names_of_the_settings():
     assert legacy_es.config({"guion": {"lineas_auto": False, "versus_auto": False, "codigo_auto": False,
-                                       "capturas_auto": False, "diagramas_auto": False, "cifras_en_contexto": False,
+                                       "capturas_auto": False, "diagramas_auto": False, "mapas_auto": False, "cifras_en_contexto": False,
                                        "escenas_ajustadas": False, "barras_con_verbos": True}}) == {
         "script": {"auto_line_chart": False, "auto_versus": False, "auto_code": False, "auto_screen": False,
-                   "auto_diagram": False, "figure_context": False, "scene_fit": False, "verb_bars": True}}
+                   "auto_diagram": False, "auto_map": False, "figure_context": False, "scene_fit": False, "verb_bars": True}}

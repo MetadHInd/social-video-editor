@@ -12,7 +12,8 @@ from __future__ import annotations
 from ..models import PlanError
 from . import kit, motion
 from .canvas import Canvas, saved
-from .icons import ICONS, draw_icon, find_icon
+from .icons import ICONS, draw_icon, label_icon
+from .lands import between, seconds_of
 from .paths import rect, round_rect
 from .scene import Scene, template
 from .spec import number, required, split_list
@@ -37,15 +38,16 @@ def _pop(p: float) -> float:
 def item_times(spec: dict, n: int, dur: float, name: str) -> list[float]:
     """When each of the n items appears (seconds from the start): `times`, or one every STAGGER seconds.
     Times never go back and always leave the item a moment on screen."""
-    given = spec.get("times")
-    values = split_list(given) if not isinstance(given, (int, float)) else [given]
-    out: list[float] = []
-    for i in range(n):
-        v = number(values[i]) if i < len(values) else None
-        if i < len(values) and v is None:
-            raise PlanError(f"Graphic '{name}': times must be seconds, not {values[i]!r}")
-        t = v if v is not None else (out[-1] + STAGGER if out else 0.15)
-        out.append(max(t, out[-1] if out else 0.0, 0.0))
+    values = seconds_of(spec.get("times"), name)
+    values = [*values, *[None] * (n - len(values))][:n]
+    told = max((i for i, v in enumerate(values) if v is not None), default=-1)
+    top = 0.0
+    for i, v in enumerate(values):
+        if v is not None:
+            top = values[i] = max(v, top, 0.0)
+        elif i > told:
+            values[i] = values[i - 1] + STAGGER if i else 0.15
+    out = between(values, dur)
     last = max(dur - CLOSE - POP - 0.2, 0.0)
     return [min(t, last) for t in out]
 
@@ -53,8 +55,8 @@ def item_times(spec: dict, n: int, dur: float, name: str) -> list[float]:
 def _icon(label: str, asked: str | None) -> str | None:
     if asked is not None:
         name = asked.strip().lower()
-        return None if name in ("", "-", "none") else (name if name in ICONS else find_icon(name))
-    return find_icon(label)
+        return None if name in ("", "-", "none") else (name if name in ICONS else label_icon(name))
+    return label_icon(label)
 
 
 # ── callouts ─────────────────────────────────────────────────────────────────

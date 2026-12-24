@@ -49,6 +49,24 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
 
 - **Analysis** — brightness, sharpness, motion and color per frame (OpenCV), scene changes
   (PySceneDetect), loudness and sound peaks (librosa), word-level transcription (faster-whisper).
+- **Transcription of any recording, without a project** — `sve transcribe` takes a voice note (.opus,
+  .ogg, .m4a), a WAV at any rate or a video and writes its words with their times (`words.json`) and,
+  with `--srt`, subtitles. Audio is decoded by FFmpeg, every Whisper run has a time limit (120 s + 4 × the
+  audio's length, + 15 min when the model is downloaded first; `SVE_TRANSCRIBE_TIMEOUT` sets another),
+  all the attempts of one transcription share a total limit, a model download is announced with its size
+  (`SVE_OFFLINE` turns Whisper downloads off), and a run that fails or runs out of time is retried once
+  with the closest model already downloaded. Names it gets wrong are fixed with a vocabulary (`--context`) and
+  replacements (`--replace "acmi flow=AcmeFlow"`); `--vad-pad-ms` changes how much sound
+  is kept around speech (try other values, also 0, when a first or last word is lost). In a project: `transcription.context` / `replace` / `vad_pad_ms`.
+- **The whole audio of a finished video, without a project** — `sve audio <video> --voice <recording>`: the voice
+  cleaned over the whole recording (RNNoise), optionally given presence (leveler + EQ + compressor + soft limiter,
+  `--voice-presence`), transcribed, its breaths lowered without touching words and placed at `--offset`;
+  music composed by the engine for that voice (sections from a JSON file, from a script's `#` arc headings
+  aligned to the transcription, or from the transcribed sentences; proof of origin next to the output) or a
+  track given as it is, measured against the voice (`music.under_voice_db` / `under_pause_db` / `intro_db`, or the
+  `--music-…-db` flags);
+  sound effects at given seconds; all mixed under the picture (copied, never re-encoded) and mastered to
+  `--loudness` / `audio.true_peak`. Stems and a `.summary.json` are written next to the result.
 - **Automatic first plan** — scores every instant (motion, loudness, peaks, voice, keywords,
   sharpness, color), picks the best windows without cutting phrases or crossing scene changes,
   covers the whole footage, and starts with a *teaser* hook (the best moment first).
@@ -58,10 +76,12 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
 - **Animated graphics from data** — bars, line charts, versus (two things face to face), big numbers,
   product cards, titles, headlines, lists, a terminal that types code, a screenshot in a device frame
   with a zoom, animated scenes (20 actions: send, store, compare, search, download, share…) and
+  maps in relief (a trip, a list of places, your own GPX route, a country with its figure; 2,900 cities offline) and
   diagrams (chains, branches and loops) with 48 illustrations (phone, router, cell tower, server,
   chip…), written as a few key/value pairs and drawn locally: laid out for vertical or landscape,
   alive (scenery, blinking lights, a marker that travels), themeable per channel with packs — a pack
-  can also draw its own characters and places. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
+  can also draw its own characters and places. Real footage can go behind them (`backdrop`), toned with the theme and
+  with the contrast of every word measured. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - **The engine chooses the graphics** — in the `explainer` recipe a director reads each sentence and
   decides what to show without any cue: figures said aloud become bars (also across two sentences, and
   when the numbers are said in words), dated figures a line chart, two named things a versus, a command
@@ -77,7 +97,8 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   voice, with subtitles that say what the script says. While the presenter is on screen, small
   illustrated notes pop up around them as things are named, and cuts and long shots rotate three
   framings and drift slowly, so one camera reads like several. Optionally the presenter stays in a
-  corner window (picture-in-picture) over the graphics. Mark stretches with `[short name]` … `[/short]`
+  corner window (picture-in-picture) over the graphics. The data of a graphic waits for the voice: each bar, point,
+  row or step comes in when it is said. Mark stretches with `[short name]` … `[/short]`
   (or let the engine propose them, `script.shorts: auto`) and `sve render <project> --short name` makes each a
   vertical video of its own; a voice memo works as the recording too (drawn on the theme's backdrop), and
   `subtitles.style: caption` draws the subtitles in the graphics' narration box.
@@ -94,8 +115,10 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
 - **Pieces** — video shots (speed ramps, freeze frames, zoom punch, push-in/pull-out, shake, flash),
   **polaroid** shots (last frame of a shot dropped in as an instant photo with a shutter sound),
   **collage** shots (frames of several shots popping in on the beat), and groups of shots.
-- **13 transitions** — cut, fade, fade_black, flash, zoom, whip, slide_up, slide_left, circle, pixel,
-  blur, radial, curtain (each with its own sound effect where it makes sense).
+- **Transitions** — cut, fade, fade_black, flash, zoom, whip, slide_up, slide_left, circle, pixel,
+  blur, radial, curtain (each with its own sound effect where it makes sense), and six drawn ones that connect a
+  picture with the next, graphics included: a circle that opens from the subject, facets, into and out of a screen,
+  after a dot, a slide with weight.
 - **Text** — word-by-word auto subtitles with the active word highlighted; styled text cards
   (hook, label, card, counter, price, cta, simple) that pop in or are typed letter by letter with a
   soft keystroke sound; a card can have a hand-written-style description typed below its title;
@@ -114,7 +137,8 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   a fixed level. With `music.file: compose` the engine writes and synthesizes an **original
   instrumental track** for the video (no samples): a hit on the first frame, silence at the conflict,
   the chorus at the question, a softer close — and a proof of origin (preset, seed, tempo, sections,
-  hashes) so the same track can be regenerated. `sve music --compose` makes a standalone one.
+  hashes) so the same track can be regenerated. `sve music --compose` makes a standalone one, shaped by
+  a script's arc headings (`--script`) or by a list of sections (`--sections`) if given.
 - **Color** — iPhone HLG HDR → SDR (BT.709) via a generated 3D LUT, automatic levels, white
   balance and brightness matching across shots, optional creative `.cube` LUT and vignette.
 - **Export** — 1080×1920 H.264 High / yuv420p / BT.709 + AAC 48 kHz, CRF 17 with a 20 Mbps cap,
@@ -235,6 +259,7 @@ sve render my_video --no-music   # → v2SinMusica (same beat-aligned cuts, no s
 | `sve new <name> --recipe R --sources F [F…]` | `nuevo` (`--receta`, `--fuentes`) | Create `projects/<name>/project.yaml` (recipe defaults to `base`). |
 | `sve analyze <project> [--force]` | `analizar` (`--forzar`) | Probe every source, make proxies/16 kHz wav, analyze image, scenes, audio and speech (cached). |
 | `sve thumbs <project> [--source N --start S --end S --every S]` | `vistazo` (`--fuente --desde --hasta --cada`) | Contact sheets (frames with time, motion and loudness bars) + transcript in `cache/thumbs/`. |
+| `sve thumbs --video FILE [--at 1,2.5,4 \| --every 2 [--start S] [--end S]] [--out DIR]` | `vistazo` (`--en`, `--cada`, `--desde`, `--hasta`, `--salida`) | No project needed: the frames of any video, vertical or landscape, at those seconds, each with its second written on it → sheets in `<workspace>/cache/thumbs/` (or `--out`). Without `--at` / `--every`, about 24 frames over the whole video; at most 90. Frames are taken by their time, so a variable frame rate is fine. A second past the end of the picture is an error that says how long it lasts. |
 | `sve plan <project> [--force]` | `planear` | Propose `plan.json` (an existing one is kept as `plan_previous.json` with `--force`). |
 | `sve render <project> [--draft] [--profile P] [--no-music]` | `--borrador`, `--perfil`, `--sin-musica` | Render a new version folder (or a variant). Profiles: `tiktok`, `reels`, `shorts`, `youtube`, `landscape` (`horizontal`, 1920×1080), `square` (`cuadrado`). `--draft` = half resolution, fast encode. `--short NAME` / `--shorts` (`--corto`, `--cortos`): a short of the script (or all of them), each a vertical video in its own folder. |
 | `sve enhance <project> [--force]` | `mejorar` (`--forzar`) | Photo sources: enlarge small photos (Real-ESRGAN when installed, else Lanczos) and reduce very large ones into `cache/photos/`; the originals are never modified. |
@@ -243,13 +268,18 @@ sve render my_video --no-music   # → v2SinMusica (same beat-aligned cuts, no s
 | `sve report <project> [--json] [--full]` | `informe` (`--completo`) | One compact screen (≲50 lines) or JSON. First `TO DO`: what the engine could not settle on its own (decisions left by `sve make`, a failed check, b-roll to fetch, unused clips, sentences not recorded…), each with the command or setting that resolves it; then sources, plan/timeline, script, cutaways, music, versions (the latest, a draft included when it is newer), products and check results. Long sections show their first items and `… N more (--full)`; `--full` shows everything, `--json` has everything plus `todo`. Reads only files on disk — instant. |
 | `sve recipes` | `recetas` | List the available recipes. |
 | `sve music "<artist song or URL>"` | `musica` | Download a track with yt-dlp into `music/` and analyze its tempo, beats and drop. |
-| `sve music --compose [--preset P] [--seconds N] [--seed S] [--bpm B] [--out FILE] [--pack NAME] [--project P]` | `musica` | An original track composed by the engine (no samples) and its proof of origin; in a project, `music.file: compose` composes one that follows the video. |
+| `sve music --compose [--preset P] [--seconds N] [--seed S] [--bpm B] [--out FILE] [--pack NAME] [--project P] [--script FILE \| --sections FILE] [--accents 7.2,24.3]` | `musica` (`--guion`, `--secciones`, `--acentos`) | An original track composed by the engine (no samples) and its proof of origin; in a project, `music.file: compose` composes one that follows the video. `--script`, `--sections` and `--accents` mean the same as in `sve audio`; with no voice to follow, the script's sentences are spread over the track by their length (`--seconds`, else the time it takes to read them; with `--sections`, up to the last end), so once the voice is recorded use `sve audio … --script` for the real times. |
 | `sve products <project>` | `productos` | Recognize the products shown in the sources with the local CLIP model (optional `[vision]` extra; downloaded on first use) and print them; writes `cache/products.json`. See [Product recognition](#product-recognition-optional). |
-| `sve check <project> [--version vN] [--out DIR]` | `verificar` | Checks a rendered version and writes `vN/check.json` plus short audio excerpts in `listen/` (`escuchar/`). Without `--version` it checks the most recently rendered one, draft or variant included (failed renders are skipped), and says which. |
+| `sve check <project> [--version vN] [--platform P] [--out DIR]` | `verificar` | Checks a rendered version and writes `vN/check.json` plus short audio excerpts in `listen/` (`escuchar/`). Without `--version` it checks the most recently rendered one, draft or variant included (failed renders are skipped), and says which. |
+| `sve check --video X.mp4 [--summary F] [--texts F] [--score F] [--stems DIR] [--platform tiktok\|reels\|shorts\|youtube] [--out DIR]` | `--resumen`, `--textos`, `--partitura`, `--pistas`, `--plataforma` | The same checks on any finished video, without a project: loudness, harshness, black / frozen frames, safe zone, cuts against the beat, length limits. The video is only read; the report goes to `X_check/`. What cannot be checked is said. Formats: [PLAN_FORMAT.md](docs/PLAN_FORMAT.md). |
 | `sve graphic [<project>] --proof \| --shot N \| --cue '…' [--pack NAME] [--video] [--out DIR]` | `grafico` (`--prueba`, `--toma`, `--marca`, `--paquete`, `--salida`) | Previews animated graphics without rendering the video: every template on one sheet (`--proof`), graphic shot N of the plan, or one written as a cue. |
 | `sve broll <project> [--dry-run] [--force]` | `tomas` (`--simular`, `--forzar`) | Fetches a clip for every `broll` cutaway of the plan from the allowed sources into `footage/`, records where it comes from (`footage/credits.json`) and adds the credit caption. `--dry-run` only lists the candidates. Keys: `PEXELS_API_KEY`, `PIXABAY_API_KEY` (environment variables). |
-| `sve broll <project> --unused [--yes]` | `tomas` (`--sin-usar`, `--si`) | Lists the clips in `footage/` that no plan uses any more (turned down, replaced with `--force`) and the search cache, with their size; `--yes` deletes them (the clip, its record and its cached frame). A clip `plan.json` or `plan_previous.json` names is never deleted; files without a record (your own) are never touched. `sve report` says when there are some. |
+| `sve broll <project> --clean [--yes]` (or `--unused`) | `tomas` (`--limpiar`, `--sin-usar`, `--si`) | Lists the clips in `footage/` that the project does not use any more (turned down, replaced with `--force`) and the search cache, with their size; `--yes` deletes them (the clip, its record and its cached frame). Only files recorded as unused (`"used": false` in `credits.json`), really inside `footage/` and still the file that was downloaded (its `sha256`) go; a clip that a plan, `project.yaml`, a script or a rendered version (`vN/plan_used.json`) names, links, changed files and files without a record (your own) are never touched. Other projects are not looked at. `sve report` says when there are some. |
+| `sve broll --query "…" [--source pexels] [--count 12] [--vertical \| --landscape] [--out DIR]` | `tomas` (`--consulta`, `--fuente`, `--cuantas`, `--horizontal`, `--salida`) | Without a project: searches the stock sources and makes one sheet with the still, id, length, size, author and license of each clip. |
+| `sve broll --query "…" --pick pexels:123,pixabay:45` | `tomas` (`--elegir`) | Downloads those, framed around their subject (9:16 or 16:9) when a shape was asked for, with `credits.json` (the record) and `credits.txt` (for the video's description). |
 | `sve make <project> [--final] [--force] [--short NAME \| --shorts]` | `hacer` (`--forzar`, `--corto`, `--cortos`) | The whole video with one command, for every recipe: plan if missing, footage (fetched or drawn), render (draft unless `--final`), review, the engine's own fixes — a ladder of remedies: another clip, another drawing, texts moved into the safe zone, faces framed again, the music lowered… (re-rendered, ≤ 3 renders, one version folder left) — and the decisions left for you (`review.json`). `--short` / `--shorts` also render the plan's shorts. |
+| `sve transcribe <audio\|video> [--model M] [--language L] [--out FILE] [--srt] [--context TEXT] [--replace HEARD=WRITTEN]… [--vad-pad-ms MS]` | `transcribir` (`--modelo`, `--idioma`, `--salida`, `--contexto`, `--reemplazar`, `--margen-voz-ms`) | No project needed: transcribes any audio or video file FFmpeg reads (voice notes, WAV at any rate, videos) and writes `<stem>_words.json` (`[{word, start, end, prob}]`) next to it, or `--out`; `--srt` also writes `<stem>.srt` (phrases of up to 8 words, or up to the end of a sentence). Model and language default to the base recipe's `transcription` (small, the recipe's language). A model that is not downloaded is announced with its size; a run that fails or takes too long (`SVE_TRANSCRIBE_TIMEOUT` seconds overrides the limit; all attempts share a total limit) is retried once with the closest model already downloaded. `--context`, `--replace` (repeatable, added to the recipe's) and `--vad-pad-ms` set `transcription.context` / `replace` / `vad_pad_ms` for this run. |
+| `sve audio <video> --voice FILE [--offset S] [--music compose\|FILE\|none] [--preset P] [--bpm N] [--seed S] [--script FILE \| --sections FILE] [--accents 7.2,24.3] [--sfx FILE] [--voice-presence] [--loudness L] [--music-under-voice-db DB] [--music-under-pause-db DB] [--music-intro-db DB] [--recipe NAME] [--out FILE] [--context TEXT] [--replace HEARD=WRITTEN]… [--vad-pad-ms MS]` | `audio` (`--voz`, `--desfase`, `--musica` (values `componer`, `ninguna`), `--estilo`, `--semilla`, `--guion`, `--secciones`, `--acentos`, `--efectos`, `--voz-presencia`, `--volumen`, `--musica-bajo-voz`, `--musica-bajo-pausa`, `--musica-intro`, `--receta`, `--salida`) | No project needed: the whole audio of a finished video from a voice recording. The voice is cleaned (RNNoise; FFmpeg's FFT denoiser offline), given presence with `--voice-presence` (or `audio.voice_presence`), transcribed (the recipe's `transcription`; `--context`, `--replace` and `--vad-pad-ms` as in `sve transcribe`), its pauses lowered 12 dB away from the words, and placed `--offset` seconds into the video. `--music compose` composes a track for it: sections from `--sections` (JSON `[{"kind", "start", "end"}]`, kinds intro, verse, chorus, break, silence, outro; gaps are silence), from `--script` (its arc headings and the script sentences found in the voice) or from the transcribed sentences alone; `--accents` adds a soft hit at those seconds; the track and its proof of origin go next to the output (`<out>_music.flac`, `.origin.json`). An audio file is used as it is (looped if short); without `--music` (or `none`), voice only; only the words `compose` and `none` are special, any other text is a file. The music level follows the voice (`music.under_voice_db` 10, `under_pause_db` 4, `intro_db` 4; `--music-under-voice-db`, `--music-under-pause-db`, `--music-intro-db` set them for one run, 0–40). The settings (transcription, audio, music, sfx, `audio.voice_presence`) come from the base recipe, or `--recipe NAME`. `--bpm` 40–220, `--loudness` −30…−5. `--sfx`: JSON `[["whoosh", 1.2, -11], …]` (whoosh, pop, flash, keystroke, shutter; gain optional, default `sfx.volume_db`). Everything is mixed with no level changes under the video's picture (copied as it is; its own sound is replaced) and mastered to `--loudness` (default `audio.loudness`, −14) / `audio.true_peak`. Writes `<video stem>_audio.mp4` (or `--out`), the pre-master stems in `<out>_stems/` (`original.wav` = the voice, `music.wav`, `sfx.wav`) and `<out>.summary.json`, shaped like a render's `summary.json` (`video`, `duration_sec`, `resolution`, `music`, `music_composed`, `audio`, `music_levels`, `stems`); temporary files go to `<workspace>/cache/audio/`. A video without a picture, a missing voice or one without an audio track, invalid JSON or an unknown preset are user errors that say what to fix. |
 | `sve doctor` | — | Checks FFmpeg (version, filters, encoders), fonts, optional parts (graphics, vision, enhance, music), the b-roll sources and the workspace; exits 1 when something required is missing. |
 
 `sve report` is the cheapest way to understand a project. Example (synthetic project):

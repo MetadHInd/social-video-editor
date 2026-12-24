@@ -11,6 +11,7 @@ from social_video_editor.adapters.files import legacy_es
 from social_video_editor.domain.graphics import RecordingCanvas, Stage, build_theme, kit, make_scene, parse_cue
 from social_video_editor.domain.graphics import suggest
 from social_video_editor.domain.graphics.charts import nice_ticks, versus_rows
+from social_video_editor.domain.graphics.measures import better, compare, same_scale
 from social_video_editor.domain.graphics.screens import code_lines, tokens
 from social_video_editor.domain.models import PlanError
 
@@ -36,6 +37,9 @@ SPECS = {
 }
 
 
+FLAT = {"decor": {"style": "flat"}}          # the drawings without a place or volume
+
+
 def stage(size=VERTICAL, theme=None, image=(1600, 1000)) -> Stage:
     return Stage(*size, build_theme(theme), image_size=lambda f: image if f else None)
 
@@ -59,7 +63,7 @@ def test_new_graphics_fit_draw_and_keep_moving(name, size, theme, image):
     scene.draw(first, 0.0)
     assert first.calls, f"{name} draws nothing on its first frame"
     last = drawn(scene, scene.dur - 1 / 30)
-    assert last.count("save") == last.count("restore")
+    assert last.count("save") + last.count("push_blur") + last.count("push_alpha") == last.count("restore")
     said = " ".join(last.texts())
     for line in scene.lines():
         assert re.search(r"\w+|\S", line)[0] in said, (name, line)          # code is drawn token by token
@@ -105,7 +109,7 @@ def test_the_graphics_fill_the_frame():
     ({"template": "screen", "image": "shot.png", "zoom": 20}, "'zoom' must be"),
     ({"template": "screen", "image": "shot.png", "focus_x": 2}, "'focus_x' must be"),
     ({"template": "screen", "image": "shot.png", "frame": "tablet"}, "frame 'tablet'"),
-    ({"template": "diagram", "nodes": "A, B, C, D, E, F", "edges": "A>B; B>C"}, "6 when it branches"),
+    ({"template": "diagram", "nodes": "A, B, C, D, E, F, G, H, I", "edges": "A>B; B>C"}, "2 to 8 nodes"),
     ({"template": "diagram", "nodes": "A, B", "edges": "A>B", "layout": "tree"}, "layout 'tree'"),
 ])
 def test_bad_specs_say_what_is_wrong(spec, message):
@@ -126,9 +130,42 @@ def test_versus_rows_and_who_wins():
                                                        ("Size", "3", "3", None)]
     assert versus_rows("Weight (kg):0,2|1,5; Battery:20 h|9 h")[0][1:3] == ("0,2", "1,5")
     scene = make_scene(SPECS["versus"], stage())
-    assert scene.wins == [2, 2] and scene.champion is None
+    assert scene.wins == [2, 1] and scene.champion == 0            # (nobody says a bigger screen is better)
     win = make_scene({**SPECS["versus"], "rows": "Battery:20|9; Weight:0.2*|1.5"}, stage())
     assert win.champion == 0 and win.wins == [2, 0]
+
+
+@pytest.mark.parametrize("row,winner", [
+    ("Price:$120|$45", 1), ("Precio:900 €|1200 €", 0), ("Weight:900 g|1.2 kg", 0), ("Peso:2 kg|900 g", 1),
+    ("Waiting time:35 min|2 hours", 0), ("Tiempo de espera:2 horas|35 min", 1), ("Calor:40 °C|60 °C", 0),
+    ("Battery:20 h|9 h", 0), ("Batería:90 min|2 h", 1), ("Autonomía:1 h 30 min|80 min", 0), ("Speed:10|40", 1),
+    ("Price:$1,200|$900", 1), ("Precio:1.200 €|900 €", 1), ("Storage:512 GB|1 TB", 1),
+    ("Price:$120|45 kg", None), ("Price:$120|€45", None), ("Price:$120|45", None), ("Battery:20 h|80%", None),
+    ("Size:6|5", None), ("Hours:20|18", None), ("Max weight:20 kg|30 kg", None), ("Battery weight:2 kg|1 kg", None),
+    ("Price:free|$20", None), ("Speed:5|5", None), ("Speed:3 s|5 s", None), ("Price:10-20|15", None), ("Size:6*|5", 0), ("Price:$120*|$45", 0)])
+def test_versus_gives_a_check_only_when_it_is_surely_true(row, winner):
+    assert versus_rows([row])[0][3] == winner
+
+
+def test_figures_are_compared_on_one_scale_or_not_at_all():
+    assert compare("35 min", "2 hours") == (2100, 7200) and compare("-3", "4") == (-3, 4)
+    assert compare("1.250", "900") is None and compare("1.250", "0.9") == (1.25, 0.9)          # 1250 or 1.25?
+    assert compare("0,2", "1,5") == (0.2, 1.5) and compare("4.5/5", "4/5") == (4.5, 4)
+    assert compare("5G", "4G") is None and compare("$1.2M", "$900K") == (1.2e6, 9e5)
+    assert same_scale(["1 h", "45 min", "1 day"]) == [3600, 2700, 86400] and same_scale(["1 h", "2 kg"]) is None
+    assert (better("Precio"), better("Battery life"), better("Color"), better("Price drop")) == (-1, 1, None, None)
+
+
+@pytest.mark.parametrize("style", ["solid", "flat"])
+def test_versus_draws_bars_only_for_what_can_be_compared_and_crowns_only_on_most_rows(style):
+    st = stage(theme={"decor": {"style": style}})
+    spec = {"template": "versus", "left": "Bus", "right": "Train"}
+    scene = make_scene({**spec, "rows": "Trip:35 min|2 hours; Price:$120|45 kg; Mark:-3|4"}, st)
+    assert scene.bars == [True, False, False]
+    assert scene.sizes[0][0] / scene.sizes[0][1] == pytest.approx(35 / 120)
+    assert scene.champion is None and scene.wins == [0, 0]
+    one = make_scene({**spec, "rows": "Price:$120|$45; Size:3|4; Seats:50|300"}, st)
+    assert one.wins == [0, 1] and one.champion is None               # one row out of three crowns nobody
 
 
 def test_line_chart_places_years_by_their_value_and_rounds_its_axis():
@@ -169,34 +206,35 @@ def test_long_commands_wrap_in_a_vertical_frame_instead_of_shrinking():
 
 def test_screen_zooms_inside_the_frame_or_shows_a_loupe_in_the_empty_band():
     bare = {"template": "screen", "image": "shot.png", "focus_x": 0.3, "focus_y": 0.7}
-    wide_in_landscape = make_scene(bare, stage(LANDSCAPE, image=(1920, 1080)))
+    flat = {"decor": {"style": "flat"}}
+    wide_in_landscape = make_scene(bare, stage(LANDSCAPE, flat, image=(1920, 1080)))
     assert wide_in_landscape.loupe is None
     x0, y0, w0, h0 = wide_in_landscape._image_box(0.0)
     x1, y1, w1, h1 = wide_in_landscape._image_box(wide_in_landscape.settle)
     assert w1 > w0 * 1.4                                          # it zoomed in…
     vx, vy, vw, vh = wide_in_landscape.view
     assert x1 <= vx + 0.01 and x1 + w1 >= vx + vw - 0.01           # …and no edge of the screen is left empty
-    assert make_scene(SPECS["screen"], stage(VERTICAL, image=(1920, 1080))).loupe[0] == "below"
-    tall = make_scene(SPECS["screen"], stage(LANDSCAPE, image=(900, 1950)))
+    assert make_scene(SPECS["screen"], stage(VERTICAL, flat, image=(1920, 1080))).loupe[0] == "below"
+    tall = make_scene(SPECS["screen"], stage(LANDSCAPE, flat, image=(900, 1950)))
     assert tall.loupe[0] == "beside" and tall.frame == "phone"
 
 
 def test_diagram_flow_branches_and_loops_and_chains_stay_chains():
     chain = make_scene({"template": "diagram", "nodes": "Phone, Router, Internet",
-                        "edges": "Phone>Router; Router>Internet; Internet>Router"}, stage(LANDSCAPE))
+                        "edges": "Phone>Router; Router>Internet; Internet>Router"}, stage(LANDSCAPE, FLAT))
     assert not chain.flow
-    flow = make_scene(SPECS["flow"], stage(LANDSCAPE))
+    flow = make_scene(SPECS["flow"], stage(LANDSCAPE, FLAT))
     assert flow.flow and flow.back == {(2, 0)}
     (px, py), (cx, cy), (sx, sy), (ux, uy) = flow.centers
     assert px < cx < sx == ux and sy != uy                        # a branch opens into a column of two
     assert sy > uy                                                # the loop's end sits below, where the loop runs
-    vertical = make_scene(SPECS["flow"], stage(VERTICAL))
+    vertical = make_scene(SPECS["flow"], stage(VERTICAL, FLAT))
     (px, py), (cx, cy), (sx, sy), (ux, uy) = vertical.centers
     assert py < cy < sy == uy and sx > ux                          # rows top to bottom; the loop's end on the right
-    forced = make_scene({**SPECS["flow"], "layout": "chain", "nodes": "Phone, Cache, Server, Cloud"}, stage(LANDSCAPE))
+    forced = make_scene({**SPECS["flow"], "layout": "chain", "nodes": "Phone, Cache, Server, Cloud"}, stage(LANDSCAPE, FLAT))
     assert not forced.flow
     six = make_scene({"template": "diagram", "nodes": "A, B, C, D, E, F",
-                      "edges": "A>B; A>C; B>D; C>D; D>E; E>F", "dur": 7}, stage(VERTICAL))
+                      "edges": "A>B; A>C; B>D; C>D; D>E; E>F", "dur": 7}, stage(VERTICAL, FLAT))
     assert six.flow and six.fits()
 
 
@@ -252,6 +290,8 @@ def words(text: str):
 def test_line_chart_from_figures_tied_to_years():
     spec = suggest.line_chart_from_words(words("Se vendieron 12 millones en 2015, 30 en 2018 y 75 millones en 2024."))
     assert spec == {"template": "line_chart", "data": "2015:12, 2018:30, 2024:75", "at": 0.6}
+    data = suggest.line_chart_spec([("2019", 1234567), ("2020", 1.125), ("2021", 2.5)])["data"]
+    assert make_scene({"template": "line_chart", "data": data}, stage()).series == [[1234567, 1.125, 2.5]]      # every digit
     assert suggest.line_chart_from_words(words("In 2019 it used 40% and in 2022 55% and in 2025 70%"))["unit"] == "%"
     assert suggest.line_chart_from_words(words("Pasó de 12 en 2015 a 75 en 2024")) is None        # two points: bars
     assert suggest.line_chart_from_words(words("Tengo 3 apps, 4 fotos y 5 videos")) is None

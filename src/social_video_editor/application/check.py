@@ -7,7 +7,12 @@ and writes check.json:
 plus ≤ 3 s snippets of the worst moments in listen/ (escuchar/ with `language: es`). Everything is
 written to the version folder, or to --out DIR (the version folder is then never touched).
 Renders made before stems / text boxes were recorded are checked too: the checks that need them
-are skipped (or estimated) and say so in metrics.notes.
+are skipped (or estimated) and say so in metrics.notes; metrics.skipped = {check: why} lists every
+check that could not run.
+
+`check_file` runs the same checks on any video file (`sve check --video X.mp4`): it builds the
+dictionary `load_version` would give from the file itself plus what is known about it (a summary like
+the one of `sve audio`, text boxes, the score of its music, stems). The video is only ever read.
 """
 from __future__ import annotations
 
@@ -62,6 +67,9 @@ class Checker:
         self.errors: list[str] = []
         self.warnings: list[str] = []
         self.notes: list[str] = []
+        self.skipped: dict[str, str] = {}
+        self.from_file = bool(version.get("file"))      # any video (check_file), not a render of the engine
+        self.platform = ck.platform_name(self.cfg["output"].get("platform"))
         self.metrics: dict = {}
         self.moments: list[dict] = []
         res = str(self.summary.get("resolution", ""))
@@ -69,8 +77,13 @@ class Checker:
             self.W, self.H = (int(x) for x in res.split("x"))
         else:
             self.W, self.H = int(self.cfg["output"]["width"]), int(self.cfg["output"]["height"])
-        self.spans = shot_spans(self.summary)
+        self.spans = version.get("spans") or shot_spans(self.summary)
         self.cuts = [s["cut"] for s in self.spans[:-1] if s["cut"] is not None]
+
+    def skip(self, check: str, why: str) -> None:
+        """A check that cannot run for lack of data: said out loud, never passed in silence."""
+        self.skipped[check] = why
+        self.notes.append(why)
 
     def sound_cuts(self) -> list[float]:
         """The cuts where the sound changes too. A shot that "continues" the previous one (a long shot
@@ -200,9 +213,10 @@ class Checker:
     def stems(self, mix: dict) -> None:
         stems = self.v["stems"]
         if not stems:
-            why = ("not written: long render or no original sound, export.stems: true writes them"
+            why = ("pass --stems, or a --summary that names them" if self.from_file else
+                   "not written: long render or no original sound, export.stems: true writes them"
                    if "stems" in self.summary else "rendered before stems existed")
-            self.notes.append(f"no stems ({why}): stem balance and typing level skipped")
+            self.skip("stems", f"no stems ({why}): stem balance and typing level skipped")
             return
         th, audio = self.th, self.summary.get("audio", {})
         gain = ck.finite(audio.get("master_gain_db"))
@@ -286,7 +300,8 @@ class Checker:
     def typing_density(self) -> None:
         bursts = self.summary.get("typing")
         if bursts is None:
-            self.notes.append("typing bursts not recorded (old render): typing density skipped")
+            self.skip("typing", f"typing bursts not recorded{'' if self.from_file else ' (old render)'}: "
+                                "typing density skipped")
             return
         rates = [(ck.burst_rate(b), b) for b in bursts]
         rate, burst = max(rates, default=(0.0, None), key=lambda r: r[0])
@@ -325,7 +340,10 @@ class Checker:
         """B-roll fetched from other people's sources: each clip within its limit, the official
         channels' share of the video, and a record (footage/credits.json) for every file."""
         used = [d for d in self.summary.get("cutaways") or [] if d.get("type") == "broll" and d.get("third_party")]
+        used += [{**d, "behind": True} for d in self.summary.get("backdrops") or [] if d.get("third_party")]
         if not used:
+            if self.from_file and "cutaways" not in self.summary:
+                self.skip("footage", "no record of its clips: third-party footage check skipped")
             return
         total = self._total() or 0.0
         found = fg.issues(used, total, fg.settings(self.cfg))
@@ -338,17 +356,22 @@ class Checker:
 
     def texts(self) -> None:
         boxes = self.summary.get("text_boxes")
+        if boxes is None and not self.plan.get("shots") and self.from_file:
+            self.skip("safe_zone", f"{self.v.get('no_boxes') or 'no text boxes'} (pass --texts): "
+                                   "safe-zone check skipped")
+            return
         if boxes is None:
             try:
                 tl = compute_timeline(self.plan, self.cfg)
                 texts = absolute_texts(self.plan, tl)
             except Exception as e:          # a very old plan the current engine cannot place
-                self.notes.append(f"text boxes not recorded and not estimable ({e}): safe-zone check skipped")
+                self.skip("safe_zone", f"text boxes not recorded and not estimable ({e}): safe-zone check skipped")
                 return
             boxes = ck.estimated_boxes(texts, self.cfg["texts"]["styles"], self.W, self.H)
             self.notes.append("text boxes not recorded (old render): estimated from the styles (no right-edge check)")
         issues = ck.box_issues(boxes, self.W, self.H, self.th)
         self.metrics["text_boxes"] = {"count": len(boxes), "outside_safe_zone": len(issues),
+                                      "zone": ck.safe_zone(self.W, self.H, self.th)["orientation"],
                                       "issues": [{k: i[k] for k in ("text", "start", "end", "issues") if k in i}
                                                  for i in issues]}
         for i in issues:
@@ -359,12 +382,12 @@ class Checker:
     def beats(self, folder: Path, total: float) -> None:
         mus = self.summary.get("music")
         if not mus or not self.cuts:
-            self.notes.append("no music: cut-to-beat check skipped")
+            self.skip("beats", f"no {'cuts' if mus and self.from_file else 'music'}: cut-to-beat check skipped")
             return
         if (self.cfg.get("music") or {}).get("_automix"):           # playlist: the mix's own beat grid
             tl = self.svc.projects.read_json(Path(self.v["dir"]) / "automix.json")
             if not isinstance(tl, dict) or not tl.get("beats"):
-                self.notes.append("AutoMix timeline (automix.json) missing: cut-to-beat check skipped")
+                self.skip("beats", "AutoMix timeline (automix.json) missing: cut-to-beat check skipped")
                 return
             tempos = [s.get("tempo") for s in tl.get("songs", []) if s.get("tempo")]
             self._beat_deviation([b for b in tl["beats"] if 0 <= b <= total + 1],
@@ -379,7 +402,7 @@ class Checker:
         except UserError:
             path = None
         if not path:
-            self.notes.append(f"music file {mus.get('file')} not found: cut-to-beat check skipped")
+            self.skip("beats", f"music file {mus.get('file')} not found: cut-to-beat check skipped")
             return
         am = effective_analysis(music_analysis(self.svc, path, folder / "cache", save=False), self.cfg["music"])
         beats = beats_in_video(am, float(mus.get("start_sec") or 0), total)
@@ -405,20 +428,28 @@ class Checker:
 
     def duration(self, total: float) -> None:
         """duration.max / duration.target null or 0 → not checked. A slideshow fitted to its music
-        (photo.fit_to_music) lasts as long as the music: only reported."""
+        (photo.fit_to_music) lasts as long as the music: only reported. The platform's limits are always
+        checked when there is a platform."""
         d = self.cfg.get("duration") or {}
         target, mx = _limit(d.get("target", 30)), _limit(d.get("max", 60))
-        self.metrics["duration"] = {"sec": round(total, 2), "target": target, "max": mx}
+        p = ck.platform_findings(total, self.platform, self.W, self.H)
+        self.metrics["duration"] = {"sec": round(total, 2), "target": target, "max": mx,
+                                    "strict": bool(d.get("strict")),
+                                    **{k: p[k] for k in ("platform", "assumed", "max_sec", "advise_sec")}}
+        self.errors += p["errors"]
+        self.warnings += p["warnings"]
+        self.notes += p["notes"]
+        if p["platform"] is None:
+            self.skip("platform", "no platform (--platform or output.platform): its length limit not checked")
         fitted = bool((self.cfg.get("photo") or {}).get("fit_to_music")) and \
             any(s.get("type") == "photo" for s in self.plan.get("shots", []))
         if fitted:
             self.notes.append("photos fitted to the music: the duration follows the music (not checked)")
             return
-        if mx is not None and total > mx:
-            self.errors.append(f"duration {total:.1f} s over the maximum {mx:g} s")
-        elif target is not None and abs(total - target) > self.th["duration_tolerance"] * target:
-            self.warnings.append(f"duration {total:.1f} s vs target {target:g} s "
-                                 f"(± {self.th['duration_tolerance']:.0%})")
+        errors, warnings = ck.length_findings(total, target, mx, bool(d.get("strict")),
+                                              float(self.th["duration_tolerance"]))
+        self.errors += errors
+        self.warnings += warnings
 
 
 def _limit(v) -> float | None:
@@ -454,34 +485,62 @@ def _splice_dip(t: np.ndarray, mom: np.ndarray, a: float, b: float, side: float 
 
 
 def check_version(svc: Services, project: str, version: str | None = None,
-                  out: str | Path | None = None) -> tuple[dict, list[str]]:
-    """Runs every check → (check.json content, notes). Writes check.json + snippets to `out` or the version."""
+                  out: str | Path | None = None, platform: str | None = None) -> tuple[dict, list[str]]:
+    """Runs every check → (check.json content, notes). Writes check.json + snippets to `out` or the version.
+    platform: checked against this one instead of the version's output.platform."""
     if svc.inspector is None:
         raise UserError("No render inspector configured")
     folder = svc.projects.resolve(project)
     v = svc.projects.load_version(folder, version)
     if v["video"] is None:
         raise UserError(f"No video in {v['dir']}")
+    out_dir = Path(out).expanduser().absolute() if out else v["dir"]
+    _can_write(svc, out_dir, v["config"])
+    if platform:
+        v["config"]["output"]["platform"] = platform
     th = ck.thresholds(v["config"].get("check"), _project_check(svc, folder))
     c = Checker(svc, v, th)
     total = float(v["summary"].get("duration_sec") or 0) or None
-    mix, _ = c.audio(v["video"])
+    mix = _sound(c, v["video"])
     total = total or (mix["t"][-1] if mix["t"] else 0.0)
-    c.stems(mix)
-    c.cut_jumps()
     c.typing_density()
     c.video(v["video"])
     c.texts()
     c.footage()
     c.beats(folder, total)
     c.duration(total)
+    return _finish(c, out_dir, total)
 
-    out_dir = Path(out).expanduser() if out else v["dir"]
-    sub = labels(v["config"].get("language", "es"))["listen"]
+
+def _listen_name(cfg: dict) -> str:
+    return labels(cfg.get("language", "es"))["listen"]
+
+
+def _can_write(svc: Services, out_dir: Path, cfg: dict) -> None:
+    """Said before the analysis (minutes of a long video), not when its report cannot be written."""
+    for d in (out_dir, out_dir / _listen_name(cfg)):
+        problem = svc.projects.folder_problem(d)
+        if problem:
+            raise UserError(f"The report cannot be written: {problem}. Pass another folder with --out DIR")
+
+
+def _sound(c: Checker, video: Path) -> dict:
+    """Every check of the sound → the loudness series of the mix."""
+    mix, _ = c.audio(video)
+    c.stems(mix)
+    c.cut_jumps()
+    return mix
+
+
+def _finish(c: Checker, out_dir: Path, total: float, sound: bool = True) -> tuple[dict, list[str]]:
+    """Writes the snippets of the worst moments (sound=False: a video without audio has none) and check.json."""
+    svc, v, th = c.svc, c.v, c.th
+    sub = _listen_name(v["config"])
     listen_dir = out_dir / sub
-    svc.projects.clear_files(listen_dir, "*.wav")     # stale snippets of an earlier check
+    for kind in ck.MOMENT_KINDS:                  # stale snippets of an earlier check, and nothing else
+        svc.projects.clear_files(listen_dir, f"[0-9][0-9]_{kind}.wav")
     listen = []
-    picks = ck.pick_moments(c.moments, int(th["listen_max"]))
+    picks = ck.pick_moments(c.moments, int(th["listen_max"])) if sound else []
     for i, m in enumerate(picks, 1):
         start, dur = ck.snippet_window(m["t"], float(th["listen_sec"]), total)
         name = f"{i:02d}_{m['kind']}.wav"
@@ -490,8 +549,163 @@ def check_version(svc: Services, project: str, version: str | None = None,
         m["file"], m["start"] = f"{sub}/{name}", start
     c.metrics["moments"] = picks
     c.metrics["notes"] = c.notes
+    c.metrics["skipped"] = c.skipped
     c.metrics["thresholds"] = th
     result = {"version": v["name"], "ok": not c.errors, "errors": c.errors, "warnings": c.warnings,
               "metrics": c.metrics, "listen": listen}
     svc.projects.write_json(out_dir / "check.json", result)
     return result, c.notes
+
+
+# ── any video file ───────────────────────────────────────────────────────────
+
+CHECK_DIR = "_check"         # <video stem>_check/ next to the video: check.json + listen/
+STEM_NAMES = ("original", "music", "sfx")
+NOT_FOLDERS = (".mp4", ".mov", ".m4v", ".mkv", ".webm", ".json", ".wav")
+
+
+def _json(svc: Services, path, flag: str, hint: str):
+    p = Path(path).expanduser()
+    data = svc.projects.read_json(p)
+    if data is None:
+        raise UserError(f"{flag}: {p} {'is not valid JSON' if svc.projects.exists(p) else 'does not exist'}; "
+                        f"pass {hint}")
+    return data
+
+
+def _file_info(svc: Services, video: Path) -> dict:
+    if not svc.projects.exists(video):
+        raise UserError(f"--video: {video} does not exist")
+    try:
+        info = svc.probe.probe(video)
+    except Exception as e:                     # ffprobe could not read it
+        raise UserError(f"--video: {video.name} could not be read as a video: pass an .mp4 / .mov file") from e
+    if not info.get("width") or not float(info.get("duration") or 0) > 0:
+        raise UserError(f"--video: {video.name} has no picture or no length: pass a finished video")
+    return info
+
+
+def _file_summary(svc: Services, video: Path, given, total: float) -> tuple[dict, Path, list[str], list[str]]:
+    """(summary, its folder, notes, warnings): --summary, or the one `sve audio` leaves next to the video.
+
+    Given by hand it is used (a mistake in it is explained). Found by itself, only when it is surely about
+    this very file: same name and length, and the video's own SHA-256 when it carries one (copies keep it,
+    whatever their dates), else written after the video. An old one would judge the video by the wrong
+    loudness target."""
+    path = Path(given).expanduser().absolute() if given else video.with_suffix(".summary.json")
+    if given:
+        raw = _json(svc, path, "--summary", ck.SUMMARY_HINT)
+        data = ck.parse_summary(svc.projects.translate_summary(raw), total, f"--summary: {path.name}")
+        said = data.get("duration_sec")
+        other = said is not None and abs(float(said) - total) > 0.5
+        return data, path.parent, [], [f"{path.name} describes a video of {said} s and this one lasts {total:.1f} s: "
+                                       "is it its summary?"] if other else []
+    if not svc.projects.exists(path):
+        return {}, video.parent, [], []
+
+    def ignored(why: str):
+        return {}, video.parent, [], [f"{path.name}, next to the video, {why}: ignored (to use it anyway: "
+                                      f"--summary {path.name})"]
+    try:
+        data = ck.parse_summary(svc.projects.translate_summary(svc.projects.read_json(path)), total, path.name)
+    except UserError as e:
+        return {}, video.parent, [], [f"next to the video, ignored — {e}"]
+    if data.get("video") != video.name or abs(float(data.get("duration_sec", -1)) - total) > 0.5:
+        return ignored("does not say it is about it (its name and length)")
+    if data.get("video_sha256"):
+        if data["video_sha256"] != svc.projects.file_hash(video):
+            return ignored("is about an earlier version of the file")
+    else:
+        written, made = (svc.probe.fingerprint(p)["mtime_ns"] or 0 for p in (path, video))
+        if written < made:
+            return ignored("is older than it")
+    return data, path.parent, [f"read with {path.name}, found next to the video"], []
+
+
+def _file_stems(svc: Services, folder, summary: dict, base: Path) -> tuple[dict, list[str]]:
+    """({original, music, sfx: wav}, notes): the folder of --stems, or the ones the summary names."""
+    if folder:
+        d = Path(folder).expanduser()
+        found = {k: d / f"{k}.wav" for k in STEM_NAMES if svc.projects.exists(d / f"{k}.wav")}
+        if not found:
+            raise UserError(f"--stems: {d} has none of original.wav, music.wav, sfx.wav")
+        return found, []
+    named = {k: base / str(f) for k, f in (summary.get("stems") or {}).items() if k in STEM_NAMES}
+    lost = [k for k, p in named.items() if not svc.projects.exists(p)]
+    return ({k: p for k, p in named.items() if k not in lost},
+            [f"stems the summary names and are not there: {', '.join(lost)}"] if lost else [])
+
+
+def check_file(svc: Services, video, texts=None, summary=None, score=None, stems=None,
+               platform: str | None = None, out=None) -> tuple[dict, list[str]]:
+    """The checks of `check_version` on any video file → (check.json content, notes).
+
+    video: read only. texts / summary / score: JSON files (ck.BOXES_HINT, a render's or sve audio's
+    summary, ck.SCORE_HINT); stems: a folder with original / music / sfx .wav; out: folder for
+    check.json and the snippets (default <video stem>_check/ next to the video). The settings are the
+    base recipe's, with the loudness and true peak a summary says it was mastered to; size and length are
+    always the file's own. Without shots in the summary, the cuts are the scenes detected."""
+    if svc.inspector is None:
+        raise UserError("No render inspector configured")
+    video = Path(video).expanduser().absolute()         # "-x.mp4" would be an option to FFmpeg
+    out_dir = Path(out).expanduser().absolute() if out else video.with_name(video.stem + CHECK_DIR)
+    if out_dir.suffix.lower() in NOT_FOLDERS:
+        raise UserError(f"--out: {out_dir.name} is a file name; pass a folder for check.json and the snippets")
+    cfg = svc.recipes.load("base")
+    cfg["output"]["platform"] = ck.platform_name(platform)
+    info = _file_info(svc, video)
+    _can_write(svc, out_dir, cfg)
+    total = float(info["duration"])
+    size = (int(info["width"]), int(info["height"]))
+    data, base, notes, warnings = _file_summary(svc, video, summary, total)
+    no_boxes = None
+    if data.get("text_boxes") and not texts:            # drawn at the summary's size, not this copy's
+        drawn = ck.frame_size(data.get("resolution"))
+        data["text_boxes"] = ck.scale_boxes(data["text_boxes"], drawn, size) if drawn else None
+        if data["text_boxes"] is None:
+            no_boxes = (f"the text boxes of the summary are for a {drawn[0]}x{drawn[1]} picture and this one is "
+                        f"{size[0]}x{size[1]}" if drawn else "the summary does not say the size its text boxes are for")
+    data = {**data, "video": video.name, "duration_sec": round(total, 2), "resolution": f"{size[0]}x{size[1]}"}
+    mastered = data.get("audio") or {}
+    for key, said in (("loudness", "target_lufs"), ("true_peak", "true_peak_target")):
+        if ck.finite(mastered.get(said)) is not None:
+            cfg["audio"][key] = float(mastered[said])
+    if texts:
+        data["text_boxes"] = ck.parse_boxes(_json(svc, texts, "--texts", ck.BOXES_HINT), total)
+    if score:
+        data["music_composed"] = ck.parse_score(_json(svc, score, "--score", ck.SCORE_HINT))
+        data["music"] = data.get("music") or {"file": Path(score).name, "start_sec": 0.0}
+    tracks, lost = _file_stems(svc, stems, data, base)
+    spans = shot_spans(data)
+    if not spans:
+        try:
+            spans = ck.scene_spans(svc.video.scenes(str(video), float(cfg["analysis"]["scene_threshold"])), total)
+        except Exception as e:                 # the detector cannot open it: the rest is still checked
+            lost.append(f"cuts could not be detected ({e}): nothing is checked at the cuts")
+        else:
+            n = sum(s["cut"] is not None for s in spans)        # [] = one single shot, or it could not run
+            notes.append(f"{n} cuts found by scene detection" if n else
+                         "no cuts found by scene detection (one shot, or it could not read the video)")
+
+    c = Checker(svc, {"dir": video.parent, "name": video.name, "video": video, "summary": data, "plan": {},
+                      "config": cfg, "stems": tracks, "spans": spans, "file": True, "no_boxes": no_boxes}, ck.thresholds(cfg.get("check")))
+    c.notes += notes + lost
+    c.warnings += warnings
+    sound = bool(info.get("has_audio"))
+    if sound:
+        _sound(c, video)
+        if tracks and not {"original", "music"} <= set(tracks):
+            c.skip("music_vs_voice", "without both the original and the music stem: music under the voice skipped")
+    else:
+        c.warnings.append("the video has no audio track")
+        c.skip("audio", "no audio track: loudness, clipping, silences, harshness and stems skipped")
+    c.typing_density()
+    c.video(video)
+    c.texts()
+    c.footage()
+    if score:
+        c.beats(video.parent, total)
+    else:                                       # nobody said the cuts should be on a beat
+        c.skip("beats", "no score (pass --score): cut-to-beat check skipped")
+    c.duration(total)
+    return _finish(c, out_dir, total, sound)

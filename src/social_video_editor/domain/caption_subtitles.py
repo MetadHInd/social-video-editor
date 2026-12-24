@@ -1,7 +1,9 @@
 """Subtitles drawn as the graphics' narration box (`subtitles.style: caption`): every subtitle group
 (domain/text_layout.subtitle_groups: the same words, timing and splitting as the default subtitles)
 is a paper box from the pack's theme (kit.caption), the word being said marked with an ink band that
-grows under it. The whole track is one transparent graphic laid over the video (like `callouts`).
+grows under it; or word by word (`style: kinetic`): each one springs in when it is said, large letters
+with an ink edge that are read over any picture. The whole track is one transparent graphic laid over
+the video (like `callouts`).
 
 Where the box goes: its middle at `subtitles.y` of the height, centered, as wide as the default
 subtitles may be (text_layout.text_width · 0.86), kept inside the safe zone that `sve check` measures
@@ -9,18 +11,27 @@ subtitles may be (text_layout.text_width · 0.86), kept inside the safe zone tha
 """
 from __future__ import annotations
 
+import itertools
+
 from . import check
-from .graphics import kit, motion
-from .graphics.canvas import Canvas, RecordingCanvas
+from .graphics import colors, kit, motion
+from .graphics.canvas import Canvas, RecordingCanvas, saved
 from .graphics.scene import Scene
+from .graphics.theme import ink
 from .text_layout import text_scale, text_width
 
-STYLES = ("pillow", "caption")      # subtitles.style: the default Pillow layer, or the narration box
-CAPTION = "caption"
+STYLES = ("pillow", "caption", "kinetic")      # subtitles.style: the default Pillow layer, the narration box, word by word
+CAPTION, KINETIC = "caption", "kinetic"
+DRAWN = (CAPTION, KINETIC)          # the ones that are graphics
 SIZE = 1.0                          # the box's letters: this share of subtitles.size
 MARK_SECONDS = 0.12                 # the band under a word grows in this long
 MARK_STEPS = 4                      # …in this many drawings (frames in between reuse them)
 WIDTH = 0.86                        # as wide as the default subtitles' lines may be
+SPRING = 0.30                       # kinetic: seconds a word takes to stand still
+GROWN = 1.08                        # …and how much larger the one being said is
+GAP = 0.28                          # …between two words, in letter sizes (their edges take 0.17 of it)
+DROP = 0.30                         # …how far below its place it comes in, in letter sizes
+EDGE = 0.17                         # …its ink edge, in letter sizes
 
 
 def style(cfg: dict) -> str:
@@ -100,11 +111,107 @@ class SubtitleTrack(Scene):
                 for g, words, (x, y, w, h) in zip(self.groups, self.texts, self.boxes)]
 
 
+class KineticTrack(SubtitleTrack):
+    """The same groups word by word: each one springs in when it is said, larger and in the accent while it is, and
+    stays in paper color until its group ends. Nothing moves when a word goes back to its size: its place has room
+    for the large one."""
+
+    def layout(self) -> None:
+        super().layout()
+        st = self.st
+        c = st.theme["colors"]
+        light, dark = sorted((c["paper"], c["ink"]), key=lambda x: -colors.to_oklab(x)[0])
+        self.paper, self.edge = light, dark
+        accent = ink(st.theme, None)[0]
+        self.accent = accent if colors.to_oklab(accent)[0] > 0.55 else colors.lighten(accent, 0.45)      # it is read on the dark edge
+        left, top, right, bottom = (float(v) for v in self.spec.get("band") or (0, 0, st.W, st.H))
+        cy = float(self.spec.get("y", 0.64)) * st.H
+        self.boxes, self.places, self.sizes = [], [], []
+        for words in self.texts:
+            room, size = min(self.width, right - left), self.size
+            rows = self._rows(words, size, room)
+            while size > self.size * 0.35 and (max(self._long(r, size) for r in rows) > room or len(rows) * size * 1.2 + size * (EDGE + DROP) > bottom - top):
+                size *= 0.94
+                rows = self._rows(words, size, room)
+            line = size * 1.2
+            high, wide = len(rows) * line + size * EDGE, max(self._long(r, size) for r in rows)
+            y = min(max(cy - high / 2, top), bottom - high - size * DROP)      # (they come in from a little below)
+            places = []
+            for k, row in enumerate(rows):
+                x = self.cx - self._long(row, size) / 2 + size * EDGE
+                for word in row:
+                    w = st.measure(word, "display", size) * GROWN
+                    places.append((x + w / 2, y + size * EDGE / 2 + (k + 0.5) * line, w / GROWN))
+                    x += w + size * GAP
+            self.places.append(places)
+            self.sizes.append(size)
+            self.boxes.append((self.cx - wide / 2, y, wide, high))
+
+    def _long(self, row: list[str], size: float) -> float:
+        return sum(self.st.measure(w, "display", size) * GROWN for w in row) + size * GAP * (len(row) - 1) + 2 * size * EDGE
+
+    def _rows(self, words: list[str], size: float, room: float) -> list[list[str]]:
+        """As few rows as fit, of about the same length."""
+        n = len(words)
+        for count in range(1, n + 1):
+            fits = [[words[a:b] for a, b in zip((0, *cut), (*cut, n))] for cut in itertools.combinations(range(1, n), count - 1)] if n <= 12 else []
+            fits = [rows for rows in fits if max(self._long(r, size) for r in rows) <= room]
+            if fits:
+                return min(fits, key=lambda rows: max(self._long(r, size) for r in rows))
+        rows: list[list[str]] = [[]]
+        for word in words:                                  # one row after another
+            if rows[-1] and self._long([*rows[-1], word], size) > room:
+                rows.append([])
+            rows[-1].append(word)
+        return rows
+
+    def state(self, t: float) -> tuple[int, int, float] | None:
+        """(group, word being said, seconds since it began, up to when it stands still)."""
+        for i, g in enumerate(self.groups):
+            if g["start"] <= t < g["end"]:
+                words = g["words"]
+                k = max((j for j, w in enumerate(words) if w["start"] <= t), default=0)
+                since = t - (g["start"] if k == 0 else words[k]["start"])
+                return i, k, round(min(since, SPRING), 3)
+        return None
+
+    def draw(self, cv: Canvas, t: float) -> None:
+        s = self.state(t)
+        if s is None:
+            return
+        i, said, since = s
+        for k in range(said):
+            back = motion.ease_out(motion.progress(since, 0.0, 0.14)) if k == said - 1 else 1.0
+            self._word(cv, i, k, GROWN + (1 - GROWN) * back, 0.0, 1 - back)
+        p = motion.progress(since, -0.05, SPRING + 0.05)
+        most = GROWN + (GAP - EDGE) * self.sizes[i] / max(self.places[i][said][2], 1.0)         # it goes past its size, never onto the next one
+        self._word(cv, i, said, min(GROWN * (0.55 + 0.45 * motion.action(p, 0.0, 0.0, 2.4)), most), 1 - motion.ease_out(p), 1.0)
+
+    def _word(self, cv: Canvas, i: int, k: int, scale: float, far: float, lit: float) -> None:
+        x, y, w = self.places[i][k]
+        size = self.sizes[i]
+        with saved(cv):
+            cv.translate(x, y + far * size * DROP)
+            cv.rotate(min(9.0, 25.0 * size / max(w, 1.0)) * (-1 if k % 2 else 1) * far)      # a long word tilts less
+            cv.scale(scale, scale)
+            path = cv.text_path(self.texts[i][k], -w / 2, size * 0.35, "display", size)
+            deep = size * 0.055
+            cv.stroke(path.moved(deep, deep * 1.6), self.edge, size * EDGE, 0.55)
+            cv.stroke(path, self.edge, size * EDGE)
+            cv.fill(path.moved(deep, deep), colors.mix(self.edge, self.accent, 0.55 + 0.1 * lit))
+            cv.stroke(path, self.edge, size * 0.035)
+            cv.fill(path, colors.mix(self.paper, self.accent, lit))
+
+
+def track(spec: dict, stage) -> SubtitleTrack:
+    return (KineticTrack if spec.get("style") == KINETIC else SubtitleTrack)(spec, stage)
+
+
 def track_spec(groups: list[dict], cfg: dict, W: int, H: int, total: float) -> dict:
     """The SubtitleTrack spec for a video: its groups, place and size from the subtitle settings."""
     s = cfg.get("subtitles") or {}
     scale = text_scale(W, H)
-    return {"template": "subtitles", "dur": round(float(total), 4),
+    return {"template": "subtitles", **({"style": KINETIC} if style(cfg) == KINETIC else {}), "dur": round(float(total), 4),
             "groups": [{"words": [{"word": w["word"], "start": round(float(w["start"]), 3),
                                    "end": round(float(w["end"]), 3)} for w in g["words"]],
                         "start": round(float(g["start"]), 3), "end": round(float(g["end"]), 3)} for g in groups],

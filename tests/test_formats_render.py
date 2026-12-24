@@ -53,11 +53,12 @@ def test_a_short_is_its_own_vertical_video_and_the_long_one_ignores_it(workspace
 
 @pytest.mark.integration
 @requires_ffmpeg
-def test_subtitles_in_the_narration_box(workspace, monkeypatch):
+@pytest.mark.parametrize("style", ["caption", "kinetic"])
+def test_subtitles_drawn_as_a_graphic(workspace, monkeypatch, style):
     pytest.importorskip("skia", reason="the graphics extra (skia-python) is not installed or cannot load", exc_type=ImportError)
     monkeypatch.chdir(workspace.parent)
     d = explainer_project(workspace, "How does a message travel? And they travel apart.\n",
-                          {"subtitles": {"style": "caption"}})
+                          {"subtitles": {"style": style}})
     from social_video_editor.cli import main
 
     main(["plan", "demo"])
@@ -71,7 +72,10 @@ def test_subtitles_in_the_narration_box(workspace, monkeypatch):
     video = next(folder.glob("*.mp4"))
     t = (subs[0]["start"] + subs[0]["end"]) / 2
     box = frame(video, t)[subs[0]["y"] + 2:subs[0]["y"] + subs[0]["h"] - 2, subs[0]["x"] + 2:subs[0]["x"] + subs[0]["w"] - 2]
-    assert box.mean() > 120                       # the paper box is drawn over the red presenter
+    if style == "caption":
+        assert box.mean() > 120                   # the paper box is drawn over the red presenter
+    else:                                         # letters of paper or accent with their dark edge
+        assert (box.min(axis=2) > 170).sum() + (box[..., 1] > 170).sum() > 60 and (box.max(axis=2) < 60).sum() > 60
 
 
 @pytest.mark.integration

@@ -18,6 +18,9 @@ The full table is documented in docs/LEGACY_KEYS.md.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from unicodedata import combining, normalize
+
+from ...domain.graphics.camera import SPANISH
 
 
 @dataclass
@@ -40,7 +43,7 @@ def translate(data, ctx: Ctx):
         return {ctx.entry_names.get(k, k): translate(v, ctx.entry) for k, v in data.items()}
     out = {}
     for k, v in data.items():
-        ek = ctx.keys.get(k, k)
+        ek = _value(k, ctx.keys)
         if k in ctx.removed or ek in ctx.removed:
             continue
         if ek in ctx.values:
@@ -51,9 +54,23 @@ def translate(data, ctx: Ctx):
     return out
 
 
+class AsSaid(dict):
+    """A table of values (or keys) that are found with accents and capitals too ("Órbita", "Título"), however the table writes them."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.plain = {plain(k): v for k, v in self.items()}
+
+
+def plain(text: str) -> str:
+    return "".join(c for c in normalize("NFD", text.strip().lower()) if not combining(c))
+
+
 def _value(v, table: dict):
     if isinstance(v, list):
         return [_value(x, table) for x in v]
+    if isinstance(v, str) and v not in table and isinstance(table, AsSaid):
+        return table.plain.get(plain(v), v)
     return table.get(v, v) if isinstance(v, str) else v
 
 
@@ -61,18 +78,26 @@ def _value(v, table: dict):
 
 TRANSITIONS = {"corte": "cut", "fundido": "fade", "negro": "fade_black", "slide_arriba": "slide_up",
                "desliz_izq": "slide_left", "circulo": "circle", "difuminar": "blur", "cortina": "curtain",
-               "disolvencia": "dissolve"}
+               "disolvencia": "dissolve", "circulo_abre": "wipe_circle", "cristal": "crystal",
+               "atravesar": "through", "salir_de": "out_of", "seguir": "follow", "deslizar": "glide"}
 # unchanged: flash, zoom, whip, pixel, radial
 EFFECT_TYPES = {"zoom_golpe": "zoom_punch", "empuje": "push_in", "alejar": "pull_out", "sacudida": "shake",
                 "congelar": "freeze", "pulso_ritmo": "beat_pulse"}
 # unchanged: flash
 SHOT_TYPES: dict[str, str] = {"grafico": "graphic"}  # polaroid, collage: same in both languages
 # graphic shots / cues (docs/GRAPHICS.md): template names and their keys
-GRAPHIC_TEMPLATES = {"barras": "bars", "cifra": "number", "ficha": "product_card", "cartel": "title",
+GRAPHIC_TEMPLATES = AsSaid({"barras": "bars", "cifra": "number", "ficha": "product_card", "cartel": "title",
                      "titular": "headline", "lista": "list", "rotulo": "lower_third", "diagrama": "diagram",
                      "apuntes": "callouts", "vinetas": "bullets", "marco_ventana": "pip_frame", "escena": "scene",
-                     "lineas": "line_chart", "frente_a_frente": "versus", "codigo": "code", "pantalla": "screen"}
-GRAPHIC_KEYS = {"plantilla": "template", "titulo": "title", "datos": "data", "unidad": "unit", "prefijo": "prefix",
+                     "lineas": "line_chart", "frente_a_frente": "versus", "codigo": "code", "pantalla": "screen",
+                     "dispositivo": "device",
+                     "sellos": "stamps",
+                     "contador": "flip_counter",
+                     "opciones": "options",
+                     "monton": "pile",
+                     "mapa": "map",
+                     "titulo_cinetico": "kinetic_title"})
+GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "data", "unidad": "unit", "prefijo": "prefix",
                 "resaltar": "highlight", "maximo": "max", "valor": "value", "etiqueta": "label", "icono": "icon",
                 "debajo": "sub", "desde": "from", "contar": "count", "nombre": "name", "imagen": "image",
                 "caracteristicas": "specs", "precio": "price", "antetitulo": "kicker", "medio": "outlet",
@@ -80,11 +105,25 @@ GRAPHIC_KEYS = {"plantilla": "template", "titulo": "title", "datos": "data", "un
                 "flechas": "edges", "subtitulo": "caption", "tiempos": "times", "enlazar": "link",
                 "accion": "action", "sujeto": "subject", "destino": "target",
                 "datos2": "data2", "minimo": "min", "izquierda": "left", "derecha": "right", "filas": "rows",
-                "lineas": "lines", "salida": "output", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
-                "marco": "frame", "direccion": "url", "disposicion": "layout"}
+                "lineas": "lines", "salida": "output", "resultado": "result", "lenguaje": "lang", "indicador": "prompt", "aumento": "zoom",
+                "marco": "frame", "direccion": "url", "disposicion": "layout",
+                "camara": "camera", "cantidad_camara": "camera_amount",
+                "dispositivo": "device", "inicio_clip": "clip_start", "imagen2": "image2", "dispositivo2": "device2",
+                "inicio_clip2": "clip_start2", "área": "area", "area_en": "area_at", "toques": "taps",
+                "hasta": "to", "paso": "step", "lugares": "places", "ruta": "route", "distancia": "distance",
+                "segundo": "at", "fuente": "source",
+                "aspecto": "look",
+                "centro": "hub", "icono_centro": "hub_icon",
+                "fondo": "backdrop", "consulta_fondo": "backdrop_query"})
 # values of graphic keys
+CAMERA_MOVES = AsSaid({**{es: en for en, es in SPANISH.items()}, "ninguno": "none"})
+BACKDROPS = AsSaid({"tomas": "footage", "metraje": "footage", "ninguno": "none", "ninguna": "none"})      # any other text is a file
+BACKDROP = Ctx(keys=AsSaid({"archivo": "footage", "consulta": "broll", "desde": "start", "enfoque_x": "focus_x", "enfoque_y": "focus_y"}))
 DIAGRAM_LAYOUTS = {"cadena": "chain", "flujo": "flow"}
+CODE_RESULTS = {"bien": "ok", "mal": "error", "fallo": "error", "ninguno": "none"}
 SCREEN_FRAMES = {"navegador": "browser", "celular": "phone", "ventana": "window", "ninguno": "none"}
+DEVICES = AsSaid({"celular": "phone", "telefono": "phone", "tableta": "tablet", "portatil": "laptop", "computadora": "laptop"})
+PILE_LOOKS = AsSaid({"recibo": "receipt", "tarjeta": "card"})
 # script cues (script.md): the cue names that are not graphic templates, and their keys
 CUE_KINDS = {"camara": "camera", "foto": "photo", "toma": "broll"}
 CUE_KEYS = {"segundos": "seconds", "archivo": "file", "consulta": "query", "ventana": "pip", "marca": "brand",
@@ -93,7 +132,7 @@ PIP_CORNERS = {"abajo_derecha": "bottom_right", "abajo_izquierda": "bottom_left"
                "arriba_izquierda": "top_left"}
 SCRIPT_TAKES = {"ultima": "last", "mejor": "best"}
 SCRIPT_SUBTITLES = {"guion": "script", "voz": "speech"}
-SUBTITLE_STYLES = {"caja": "caption", "recuadro": "caption", "normal": "pillow"}
+SUBTITLE_STYLES = AsSaid({"caja": "caption", "recuadro": "caption", "cinetico": "kinetic", "normal": "pillow"})
 ROLES = {"gancho": "hook", "historia": "story", "revelacion": "reveal", "cierre": "outro",
          "apertura": "opening", "producto": "product", "estrella": "star"}
 # unchanged: polaroid, collage; any other role (free text) is kept
@@ -107,6 +146,8 @@ FRAMING_MODES = {"recortar": "crop", "desenfoque": "blur"}   # unchanged: auto
 FOOTAGE_KINDS = {"oficial": "official", "banco": "stock"}     # b-roll: a brand's own channel / a free library
 MUSIC_ALIGN = {"exacto": "exact"}
 MUSIC_FILE = {"ninguna": "none", "no": "none", "componer": "compose"}   # none = no music; compose = the engine's
+MUSIC_SILENCES = {"suspenso": "suspense"}
+MUSIC_ARG = {k: v for k, v in MUSIC_FILE.items() if k != "no"}   # sve audio --music: a file named "no" stays a file
 SFX_NAMES = {"tecla": "keystroke", "obturador": "shutter"}   # unchanged: whoosh, pop, flash
 RECIPE_NAMES = {"resena": "review", "antes_despues": "before_after"}
 # unchanged: base, unboxing, tutorial, vlog, storytime
@@ -165,7 +206,7 @@ CONFIG = Ctx(
           "tomas_externas": "broll", "revision": "review", "decisor": "decider"},
     removed=frozenset({"cierre"}),
     children={
-        "output": Ctx(keys={"ancho": "width", "alto": "height"}, removed=frozenset({"perfiles"})),
+        "output": Ctx(keys={"ancho": "width", "alto": "height", "plataforma": "platform"}, removed=frozenset({"perfiles"})),
         "cta": Ctx(keys={"texto": "text", "duracion": "duration"}),
         "pauses": Ctx(keys={"pausa_minima": "min_pause", "pausa_dejada": "keep_pause",
                             "silencio_db": "silence_db", "tramo_minimo": "min_span",
@@ -180,13 +221,14 @@ CONFIG = Ctx(
                             "cortos": "shorts", "cortos_max": "shorts_max", "corto_min": "short_min",
                             "corto_max": "short_max",
                             "lineas_auto": "auto_line_chart", "versus_auto": "auto_versus", "codigo_auto": "auto_code",
-                            "capturas_auto": "auto_screen", "diagramas_auto": "auto_diagram",
+                            "capturas_auto": "auto_screen", "diagramas_auto": "auto_diagram", "mapas_auto": "auto_map",
                             "cifras_en_contexto": "figure_context", "escenas_ajustadas": "scene_fit",
-                            "barras_con_verbos": "verb_bars"},
+                            "barras_con_verbos": "verb_bars", "graficos_con_la_voz": "anchor_graphics",
+                            "transiciones_auto": "auto_transitions", "plantillas_auto": "auto_templates"},
                       values={"take": SCRIPT_TAKES, "subtitles": SCRIPT_SUBTITLES, "transition": TRANSITIONS}),
         "pip": Ctx(keys={"activo": "enabled", "esquina": "corner", "tam": "size", "segundos_min": "min_seconds"},
                    values={"corner": PIP_CORNERS}),
-        "duration": Ctx(keys={"objetivo": "target", "maximo": "max"}, removed=frozenset({"minimo"})),
+        "duration": Ctx(keys={"objetivo": "target", "maximo": "max", "estricta": "strict"}, removed=frozenset({"minimo"})),
         "pacing": Ctx(keys={"toma_min": "shot_min", "toma_max": "shot_max", "frase_max": "phrase_max",
                             "separacion_min": "min_gap", "acelerar_sin_voz": "speed_without_voice"}),
         "hook": Ctx(keys={"estrategia": "strategy", "duracion": "duration", "texto": "text",
@@ -201,7 +243,8 @@ CONFIG = Ctx(
         "analysis": Ctx(keys={"muestras_por_seg": "samples_per_sec", "umbral_escena": "scene_threshold",
                               "trabajos": "jobs"}),
         "transcription": Ctx(keys={"modelo": "model", "idioma": "language", "contexto": "context",
-                                   "prob_min": "min_probability", "motor": "engine"}),
+                                   "prob_min": "min_probability", "motor": "engine",
+                                   "reemplazar": "replace", "margen_voz_ms": "vad_pad_ms"}),
         "color": COLOR,
         "framing": Ctx(keys={"modo": "mode", "enfoque_x": "focus_x", "enfoque_y": "focus_y",
                              "margen_zoom": "zoom_margin", "empuje_lento": "slow_push", "cara": "face"},
@@ -217,7 +260,8 @@ CONFIG = Ctx(
                            "eq_voz": "voice_eq", "compresor": "compressor",
                            "ganancia_sin_voz_db": "gain_without_voice_db", "pico": "true_peak",
                            "ganancia_max_master_db": "master_max_gain_db", "dibujadas_db": "drawn_shot_db",
-                           "respiraciones": "breaths", "nivelador_voz": "voice_leveler"}),
+                           "respiraciones": "breaths", "nivelador_voz": "voice_leveler",
+                           "voz_presencia": "voice_presence"}),
         "music": Ctx(keys={"archivo": "file", "carpeta": "folder", "volumen_con_voz_db": "volume_with_voice_db",
                            "volumen_sin_voz_db": "volume_without_voice_db", "entrada_seg": "start_at",
                            "fundido_salida": "fade_out", "fundido_entrada": "fade_in",
@@ -229,7 +273,8 @@ CONFIG = Ctx(
                            "componer": "compose"},
                      values={"file": MUSIC_FILE, "align": MUSIC_ALIGN},
                      children={"compose": Ctx(keys={"estilo": "preset", "semilla": "seed", "silencios": "silences",
-                                                    "acentos": "accents", "volumen_lufs": "lufs"})}),
+                                                    "acentos": "accents", "volumen_lufs": "lufs"},
+                                              values={"silences": MUSIC_SILENCES})}),
         "sfx": Ctx(keys={"activado": "enabled", "volumen_db": "volume_db", "pop_en_textos": "pop_on_texts",
                          "tecleo": "typing", "tecleo_db": "typing_db", "tecleo_max_por_seg": "typing_max_per_sec",
                          "whoosh_en_transiciones": "whoosh_on_transitions"}),
@@ -264,7 +309,8 @@ CONFIG = Ctx(
                             "parecido_toma": "clip_match", "caras": "faces", "guardar_intentos": "keep_attempts"}),
         "vision": VISION,
         "photo": PHOTO,
-        "graphics": Ctx(keys={"paquete": "pack", "tema": "theme"}),      # the theme's own keys are English only
+        "graphics": Ctx(keys={"paquete": "pack", "tema": "theme", "fondo": "backdrop"}, values={"backdrop": BACKDROPS},
+                        children={"backdrop": BACKDROP}),      # the theme's own keys are English only
         "broll": Ctx(keys={"fuentes": "sources", "candidatos": "candidates", "limite_busqueda": "search_limit",
                            "segundos_max": "max_seconds", "proporcion_max": "max_share", "credito": "credit",
                            "segundos_credito": "credit_seconds", "alto_min": "min_height", "megas_max": "max_megabytes",
@@ -285,18 +331,20 @@ EFFECT = Ctx(keys={"tipo": "type", "escala": "scale", "cantidad": "amount", "amp
              values={"type": EFFECT_TYPES})
 SEARCH = Ctx(keys={"en": "range", "criterio": "criterion", "texto": "text"}, values={"criterion": CRITERIA})
 SHOT = Ctx(
-    keys={"fuente": "source", "ini": "start", "fin": "end", "velocidad": "speed", "rol": "role",
+    keys=AsSaid({"fuente": "source", "ini": "start", "fin": "end", "velocidad": "speed", "rol": "role",
           "transicion": "transition", "efectos": "effects", "golpes": "beats", "continua": "continuous",
           "buscar": "search", "_buscado": "_searched", "tipo": "type", "de_toma": "from_shot",
           "de_tomas": "from_shots", "fondo_de": "background_from", "texto": "text", "giro": "tilt",
           "columnas": "columns", "enfoque_x": "focus_x", "enfoque_y": "focus_y", "volumen_db": "volume_db",
           "silenciar": "mute", "congelar": "freeze", "nota": "note", "puntaje": "score", "pico": "peak",
           "voz": "voice", "grupo": "group", "_golpes": "_beats", "duracion": "duration",
-          "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone", **GRAPHIC_KEYS},
+          "movimiento": "motion", "cantidad_movimiento": "motion_amount", "tono_auto": "auto_tone",
+          "transicion_en": "transition_at", **GRAPHIC_KEYS}),
     # unchanged: dur, zoom, subdivision, color (its keys use the color table)
     values={"role": ROLES, "transition": TRANSITIONS, "type": SHOT_TYPES, "template": GRAPHIC_TEMPLATES,
-            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES},
-    children={"effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
+            "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS, "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS,
+            "backdrop": BACKDROPS},
+    children={"backdrop": BACKDROP, "effects": EFFECT, "search": SEARCH, "_searched": SEARCH, "color": COLOR},
     removed=frozenset({"_apariciones"}),
 )
 TEXT = Ctx(
@@ -307,13 +355,17 @@ TEXT = Ctx(
 )
 # a cutaway (plan "cutaways") or a script cue: a graphic's keys plus where / how long it shows
 CUTAWAY = Ctx(
-    keys={"tipo": "type", "en_frase": "at_sentence", "hasta_frase": "until_sentence", "ini": "start", "fin": "end",
+    keys=AsSaid({"tipo": "type", "en_frase": "at_sentence", "hasta_frase": "until_sentence", "ini": "start", "fin": "end",
           "nota": "note", "texto": "text", "movimiento": "motion", "cantidad_movimiento": "motion_amount",
-          "desde_palabra": "from_word", "encaje": "fit", "dicho": "said", "consulta_local": "query_local",
+          "duracion": "duration", "desde_palabra": "from_word", "encaje": "fit", "dicho": "said", "consulta_local": "query_local",
           "idioma_consulta": "query_lang", "reserva": "fallback",
-          "enfoque_x": "focus_x", "enfoque_y": "focus_y", **CUE_KEYS, **GRAPHIC_KEYS},
-    values={"type": {**SHOT_TYPES, **CUE_KINDS}, "template": {**GRAPHIC_TEMPLATES, **CUE_KINDS}, "framing": FRAMING_MODES,
-            "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES},
+          "enfoque_x": "focus_x", "enfoque_y": "focus_y", "transicion": "transition",
+          "transicion_salida": "transition_out", "transicion_en": "transition_at", **CUE_KEYS, **GRAPHIC_KEYS}),
+    values={"transition": TRANSITIONS, "transition_out": TRANSITIONS, "type": {**SHOT_TYPES, **CUE_KINDS},
+            "template": AsSaid({**GRAPHIC_TEMPLATES, **CUE_KINDS}), "framing": FRAMING_MODES,
+            "source": FOOTAGE_KINDS, "layout": DIAGRAM_LAYOUTS, "frame": SCREEN_FRAMES, "result": CODE_RESULTS,
+            "camera": CAMERA_MOVES, "device": DEVICES, "device2": DEVICES, "look": PILE_LOOKS, "backdrop": BACKDROPS},
+    children={"backdrop": BACKDROP},
 )
 PLAN = Ctx(keys={"nota": "note", "tomas": "shots", "textos": "texts", "candidatos_extra": "extra_candidates",
                  "guion": "script", "frases": "sentences", "tomas_encima": "cutaways"},

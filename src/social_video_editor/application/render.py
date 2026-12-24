@@ -37,6 +37,8 @@ from ..domain.config import EXPORT_PROFILES, labels, output_name, variant_suffix
 from ..domain.explainer import refocus_faces, subtitle_analyses
 from ..domain.footage import CREDITS_FILE, credits_text
 from ..domain.models import Project, UserError
+from ..domain.graphics.scene import Scene
+from ..domain.music import beats_within
 from ..domain.models import PlanError
 from ..domain.photos import auto_tone_setting, photo_crf, photo_settings, resolve_photo_ref
 from ..domain.pieces import CollageShot, GraphicShot, PhotoShot, PolaroidShot, Sequence, VideoShot
@@ -45,20 +47,22 @@ from ..domain.shorts import find as find_short
 from ..domain.shorts import short_plan, shorts_of
 from ..domain.text_layout import srt_text, subtitle_groups, text_animation
 from ..domain.timebase import mmss
-from ..domain.check import thin_keystrokes, typing_bursts
+from ..domain.check import PLATFORM_LIMITS, platform_name, thin_keystrokes, typing_bursts
 from ..domain.timeline import Timeline, absolute_texts, compute_timeline
 from ..domain.transitions import get_transition
 from ..domain.voice_levels import polish_settings
 from ..log import log
 from .analyze import prepare_sources
-from .cutaways import files_signature, project_files, render_cutaways
+from .backdrops import footage_records, shown
+from .cutaways import arrange, files_signature, graphic_specs, render_cutaways
 from .enhance import enhanced_or_none
-from .graphic import build_scene, graphics_theme, require_graphics
+from .graphic import LOOK_VERSION, build_scene, graphics_theme, look_signature, require_graphics
 from .music import COMPOSE_DIR, prepare_music
 from .products import visual_search
 from .services import Services
 from .subtitles import render_caption_subtitles
 from .subtitles import wanted as caption_wanted
+from .transitions import Joiner, shot_words
 
 SEGMENT_VERSION = 7
 MUSIC_LEVELS_FILE = "music_levels.json"     # written by the music mix in the version folder (voice_mix.LEVELS_FILE)
@@ -83,10 +87,12 @@ class ShotRenderer:
     """
 
     def __init__(self, svc: Services, cfg: dict, infos: list[dict], analyses: list[dict], timeline: Timeline,
-                 W: int, H: int, draft: bool, cache: Path, jobs: int = 1, base: Path | None = None):
+                 W: int, H: int, draft: bool, cache: Path, jobs: int = 1, base: Path | None = None,
+                 beat_grid: dict | None = None, graphics: dict[int, dict] | None = None):
         self.svc, self.cfg, self.infos, self.analyses, self.tl = svc, cfg, infos, analyses, timeline
         self.W, self.H, self.draft, self.cache = W, H, draft, cache
         self.base = base                              # the project folder: files a graphic names are relative to it
+        self.beat_grid = beat_grid                    # beats of the music in video time: graphics beat with it
         self.fps = int(cfg["output"]["fps"])
         self.jobs = max(1, int(jobs))
         self.segments: list[Path | None] = [None] * len(timeline)
@@ -95,6 +101,10 @@ class ShotRenderer:
         self._claims_guard = threading.Lock()
         self._stop = threading.Event()                # set when a pooled shot fails: the pending ones are skipped
         self._theme: dict | None = None               # graphics theme, built on the first graphic shot
+        self.backdrops: list[dict] = []              # the footage behind the graphics (backdrops.shown), and its records
+        self.credits: list[dict] = []
+        self.scenes: dict[int, Scene] = {}            # graphic shot → what it drew (its drawn transitions ask it)
+        self._graphics = graphics                     # graphic shot → the spec it is drawn with (cutaways.arrange)
         self.voices: dict[str, Path] = {}             # recording name → its cleaned voice (audio.clean_voice)
 
     def render(self, waves: list[list[int]]) -> list[Path]:
@@ -195,7 +205,7 @@ class ShotRenderer:
                  "gain_db": 0.0, "fade": 0.01}
         path = self._segment_path({
             "sound_only": {k: d.get(k) for k in ("start", "end", "speed", "volume_db", "mute", "dur")},
-            "src": source["path"], "theme": self._theme, "W": self.W, "H": self.H, "fps": self.fps,
+            "src": source["path"], "theme": self._theme, "look": LOOK_VERSION, "W": self.W, "H": self.H, "fps": self.fps,
             "cfg": self.cfg.get("audio"), "draft": self.draft, "v": SEGMENT_VERSION}, prefix="sound_", n=14)
         with self._claim(path):
             if self.svc.cache.has(path):
@@ -310,23 +320,43 @@ class ShotRenderer:
         d = self.tl[shot.index].as_dict()
         if self._theme is None:
             self._theme = graphics_theme(self.svc, self.cfg)
-        spec = project_files(self.svc, self.base, {**shot.spec(), "dur": d["dur"]})
-        try:
-            scene = build_scene(self.svc, self.cfg, spec, self.W, self.H, self._theme)
-        except PlanError as e:
-            raise PlanError(f"Shot {shot.index} (graphic {shot.template}): {e}") from None
+        if self._graphics is None:
+            self._graphics = graphic_specs(self.svc, self.cfg, self.tl, [], self.W, self.H, self.infos, self.analyses,
+                                           self._theme, self.base)[0]
+        spec, scene = self._graphics[shot.index], self._scene(shot.index)
+        start = self.tl[shot.index].out_start
+        if scene.footage is not None and self.base is not None:
+            records = footage_records(self.svc, self.base)
+            self.backdrops.append(shown(self.svc, self.base, records, scene, f"shot {shot.index + 1}", start, start + d["dur"], self.credits))
+        self.scenes[shot.index] = scene
+        words = shot_words(scene, self.tl, shot.index, self.W, self.H, self._scene)
         shot.data["_sounds"] = [[name, round(at, 3)] for name, at in scene.sounds()]
         log(f"{self._header(shot)} graphic {shot.template} ({d['dur']:.2f} s) [{d.get('transition')}]")
         files = files_signature(self.svc, spec)
-        path = self._segment_path({"spec": spec, "theme": self._theme, "W": self.W, "H": self.H, "fps": self.fps,
+        path = self._segment_path({"spec": spec, "theme": self._theme, **look_signature(scene), "W": self.W, "H": self.H, "fps": self.fps,
                                    **({"files": files} if files else {}),
+                                   **words,
                                    "language": self.cfg.get("language"), "draft": self.draft, "v": SEGMENT_VERSION},
                                   prefix="graphic_", n=14)
         if self.svc.cache.has(path):
             return path
         n = int(round(d["dur"] * self.fps))
-        return self.svc.encoder.encode_frames(self.svc.graphics.frames(scene, self.fps, n), n, self.W, self.H,
-                                              self.fps, path, draft=self.draft)
+        try:
+            return self.svc.encoder.encode_frames(self.svc.graphics.frames(scene, self.fps, n), n, self.W, self.H,
+                                                  self.fps, path, draft=self.draft)
+        except PlanError as e:                  # (the footage behind it cannot be read any further)
+            raise PlanError(f"Shot {shot.index} (graphic {shot.template}): {e}") from None
+
+    def _scene(self, index: int) -> Scene | None:
+        """The graphic of a shot, built; None when it is not one. (The shots are drawn at once: another one is built anew.)"""
+        clip = self.tl[index]
+        if clip.piece.kind != "graphic":
+            return None
+        beats = beats_within(self.beat_grid, clip.out_start, clip.out_start + clip.dur)
+        try:
+            return build_scene(self.svc, self.cfg, self._graphics[index], self.W, self.H, self._theme, beats)
+        except PlanError as e:
+            raise PlanError(f"Shot {index} (graphic {clip.piece.template}): {e}") from None
 
     # ── still photos ─────────────────────────────────────────────────────────
     def visit_photo(self, shot: PhotoShot) -> Path:
@@ -484,6 +514,11 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
             profile = "shorts"
         log(f"Short {short}: sentences {entry['from_sentence']}–{entry['to_sentence']}, "
             f"{len(plan['shots'])} shots, {len(plan['cutaways'])} cutaways")
+    platform = platform_name(cfg["output"].get("platform"))    # a misspelled one: said before rendering
+    if labeled in PLATFORM_LIMITS:                    # --profile tiktok: sve check knows its limits
+        cfg["output"]["platform"] = labeled
+    elif profile == "shorts" and platform in (None, "youtube"):     # the automatic vertical short of a landscape
+        cfg["output"]["platform"] = "shorts"                        # project (one for TikTok or Reels stays there)
     if profile:
         p = EXPORT_PROFILES[profile]
         cfg["output"].update(width=p["width"], height=p["height"])
@@ -500,14 +535,21 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
         if moved:
             log(f"Framing: {moved} shots framed on the face again for {new[0]}×{new[1]}")
     mix_timeline = cfg["music"].pop("_automix_timeline", None)      # playlist: written to vN/automix.json
+    beat_grid = cfg["music"].pop("_beat_grid", None)
+    if not music:                                    # nothing to hear (--no-music): the graphics do not beat
+        beat_grid = None
     waves = tl.sequence.render_waves()               # validates shot references before encoding anything
     jobs = svc.encoder.parallel_jobs(cfg)            # also validates render.jobs / $SVE_JOBS
     total = tl.total
     log(f"Timeline: {len(tl)} shots, {total:.1f} s, {W}×{H}{' (draft)' if draft else ''}")
 
-    shots = ShotRenderer(svc, cfg, infos, analyses, tl, W, H, draft, project.cache, jobs, project.dir)
+    arranged = arrange(svc, cfg, plan, tl, W, H, infos, analyses, project.dir)
+    shots = ShotRenderer(svc, cfg, infos, analyses, tl, W, H, draft, project.cache, jobs, project.dir, beat_grid,
+                         arranged.shots)
     segments = shots.render(waves)
-    cuts = render_cutaways(svc, project, cfg, plan, tl, W, H, draft, infos, analyses)
+    joiner = Joiner(svc, cfg, tl, W, H, project.cache, infos, analyses)
+    changes = joiner.between_shots(segments, shots.scenes)          # drawn transitions, over the joined shots
+    cuts = render_cutaways(svc, project, cfg, plan, tl, W, H, draft, infos, analyses, beat_grid, arranged, joiner, segments)
 
     # Main version = new number (v4). Variants = number of the latest main version + suffix
     # (v4SinMusica / v4NoMusic, v4Borrador / v4Draft, v4Youtube…), so you can see where they come from.
@@ -538,7 +580,7 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
         svc.encoder.compose([{"dur": c.dur, "overlap": c.overlap, "transition": c.piece.transition} for c in tl],
                             segments, layer, music, sfx, cfg, W, H, total, voice, draft, vdir, premaster,
                             stems_dir=vdir / "stems" if stems_wanted(cfg, tl, total) else None,
-                            **({"cutaways": cuts.files + ([track] if track else [])} if cuts.files or track else {}))
+                            **({"cutaways": over} if (over := changes + cuts.files + ([track] if track else [])) else {}))
         lufs = svc.encoder.master_audio(premaster, final, cfg)
     except BaseException:                 # UserError is a SystemExit; Ctrl-C also leaves the folder marked
         failed = svc.projects.mark_failed(vdir, labels(lang)["failed"])
@@ -590,8 +632,12 @@ def render(svc: Services, project: Project, plan: dict, draft: bool = False, pro
         if proof:                         # kept with the video: what shows the track was generated by this program
             svc.projects.write_json(vdir / MUSIC_ORIGIN_FILE, proof)
             summary["music_origin"] = MUSIC_ORIGIN_FILE
-    if cuts.credits:                      # third-party footage: who to credit in the video's description
-        svc.projects.write_text(vdir / CREDITS_FILE, credits_text(cuts.credits, str(cfg.get("language", "es"))))
+    backdrops = sorted([*shots.backdrops, *cuts.backdrops], key=lambda b: b["start"])
+    if backdrops:                         # real footage under the graphics
+        summary["backdrops"] = backdrops
+    credits = cuts.credits + [r for r in shots.credits if r not in cuts.credits]
+    if credits:                           # third-party footage: who to credit in the video's description
+        svc.projects.write_text(vdir / CREDITS_FILE, credits_text(credits, str(cfg.get("language", "es")), backdrops))
         summary["credits"] = CREDITS_FILE
     svc.projects.write_json(vdir / "summary.json", summary)
     log(f"Done → {final}  ({total:.1f} s, {lufs.get('after_lufs', '?')} LUFS, "

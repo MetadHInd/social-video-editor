@@ -4,6 +4,7 @@ from __future__ import annotations
 from importlib import resources
 from pathlib import Path
 
+from ...domain import heard_words
 from ...domain.config import deep_merge, resolve
 from ...domain.models import UserError
 from . import legacy_es
@@ -61,8 +62,17 @@ class YamlRecipeRepository:
         cfg = self.read("base")
         name = legacy_es.recipe_name(name or "base")
         if name != "base":
-            cfg = deep_merge(cfg, self.read(name))
-        return resolve(deep_merge(cfg, legacy_es.config(settings or {})))
+            cfg = _layer(cfg, self.read(name))
+        return resolve(_layer(cfg, legacy_es.config(settings or {})))
+
+
+def _layer(base: dict, over: dict) -> dict:
+    """`over` merged on `base`; its transcription.replace pairs win over the ones that hear the same."""
+    out = deep_merge(base, over)
+    pairs = [(c.get("transcription") or {}).get("replace") for c in (base, over)]
+    if all(isinstance(p, dict) and not any(isinstance(v, dict) for v in p.values()) for p in pairs):
+        out["transcription"]["replace"] = heard_words.merge(*pairs)
+    return out
 
 
 def header_description(text: str) -> str:

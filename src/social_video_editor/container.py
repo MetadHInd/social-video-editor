@@ -7,6 +7,8 @@ from .adapters.ffmpeg.inspector import FfmpegRenderInspector
 from .adapters.ffmpeg.photo_encoder import FfmpegPhotoEncoder
 from .adapters.ffmpeg.probe import FfprobeMediaProbe
 from .adapters.ffmpeg.sfx import FfmpegSoundEffects
+from .adapters.ffmpeg.transition_renderer import FfmpegTransitionRenderer
+from .adapters.files.atlas import PackagedAtlas
 from .adapters.files.cache import JsonCacheStore
 from .adapters.footage.official import OfficialChannelSource
 from .adapters.footage.pexels import PexelsSource
@@ -35,6 +37,7 @@ from .application.services import Services
 def build_services() -> Services:
     recipes = YamlRecipeRepository()
     encoder = FfmpegEncoder()
+    atlas = PackagedAtlas()              # lazy: read when a map is asked for
     return Services(
         probe=FfprobeMediaProbe(),
         encoder=encoder,
@@ -52,10 +55,12 @@ def build_services() -> Services:
         inspector=FfmpegRenderInspector(),
         photos=FfmpegPhotoEncoder(encoder),
         upscaler=RealEsrganUpscaler(fallback=LanczosUpscaler()),   # lazy: torch only loaded by sve enhance
-        graphics=SkiaGraphicRenderer(),  # lazy: skia only loaded when a graphic is drawn
+        graphics=SkiaGraphicRenderer(atlas=atlas),  # lazy: skia only loaded when a graphic is drawn
         packs=FilePackRepository(),
+        atlas=atlas,
         footage={s.name: s for s in (OfficialChannelSource(), PexelsSource(), PixabaySource(), WikimediaSource())},
         classifier=NliClassifier(),      # lazy: transformers only loaded when the decider asks it
         reasoner=OllamaReasoner(),       # plain HTTP to a local Ollama server (nothing loaded here)
         synth=NumpySynthesizer(),        # lazy: numpy / scipy / soundfile only loaded when it composes
+        transitions=FfmpegTransitionRenderer(),      # lazy: cv2 only loaded when one is drawn
     )

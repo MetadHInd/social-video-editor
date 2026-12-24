@@ -6,10 +6,220 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Composed music that never stops: `music.compose.silences: suspense` puts a tense part (a low chord, a heartbeat, a clock and a
+  rise) where the track was cut dead before the question and at the twist. Spanish: `silencios: suspenso`.
+- Graphic `map`: one place, a list, a trip, your own route (GeoJSON or GPX) or a country that rises with its figure, on a relief
+  board with a camera that goes along. It names the country it shows, measures distances and says how, and shows tiny countries
+  within their surroundings. Flat version with `decor.style: flat`. Works offline.
+- Map data: 251 countries and territories, 4,596 regions and 2,920 cities of Natural Earth (public domain, 0.9 MB), with about 140
+  wrong or awkward names corrected (`docs/ATLAS.md`, `scripts/build_atlas.py`).
+- The director proposes a `map` for a trip said word by word, with all its stops; never for one that did not happen or is in
+  doubt, and a figure is its distance only when the sentence says so (`script.auto_map`).
+- Real footage behind a graphic: `backdrop` (a video, a photo, `footage`, `none`, or `{footage, start, focus_x, focus_y}`) and
+  `backdrop_query`, which `sve broll` resolves with its license record. `graphics.backdrop: footage` does it for a whole project,
+  only with licensed stock or the project's own photos and recordings where nobody talks; `diagram` takes it only when asked.
+  The clip is toned with the theme but keeps its own colors and replaces only the place; the shade behind each word grows until
+  it reads as well as over the plain place. Short clips slow down or loop without a jump. `credits.txt`, `credits.json`,
+  `summary.json`, `sve check` and `sve report` include it. Wrong files or keys are told, with their shot, before the render.
+- Graphics follow the voice: in the `explainer` recipe each bar, point, list item, row, step or figure appears when it is said,
+  found by its figure ("two hours" is 120 min), its label or its value, in Spanish and English; in doubt the graphic keeps its
+  own pace. `bars`, `line_chart`, `list`, `versus`, `diagram` and `number` accept `times` (partial too: `"0.5, -, 2"`), which
+  always wins; `script.anchor_graphics: false` turns it off. `sve report` says which graphics follow the voice and warns about
+  long still stretches. Templates with `hears = True` receive the words said while they are on screen (`heard`).
+- Drawn transitions `wipe_circle`, `crystal`, `through`, `out_of`, `follow` and `glide` between any two full-frame pictures,
+  graphics included; cutaways take them with `transition`, `transition_out` and `transition_at`. The voice and every start stay
+  where they were.
+- The director chooses some of them by meaning (`script.auto_transitions`) and proposes `device`, `stamps`, `flip_counter`,
+  `options`, `pile`, `radar` and `kinetic_title` only from what was literally asserted (`script.auto_templates`): never from a
+  negation, a doubt or a question. Both can be turned off.
+- Template hooks `portal`, `traveler` and `words_level`.
+- Solid look for `code`, `screen`, `list`, `product_card`, `headline`, `title`, `callouts`, `bullets` and `lower_third`: thick
+  things in a lit place, in action from the first frame; the ones over the video land with a spring, clear of the face.
+- `code` takes `result` (`ok`, `error`, `none`); without it a check or a cross appears only when the output leaves no doubt.
+- `screen` brings out whole rows, cards and lines, with their switch. `title` takes its illustration from its words, and
+  `icon: none` works in `title`, `list`, `product_card` and `headline`. `duration` is accepted for `dur`.
+- Solid look for `diagram`, `versus`, `line_chart`, `bars` and `number`: thick things in a lit place with a camera, composed for
+  vertical, landscape and low frames. `theme.decor.style: flat` (Spanish `plano`) brings back the previous drawings.
+- `bars` takes 1–8 values and an `icon`; values below zero go to the other side of a real zero.
+- A `diagram` chain without `edges` joins its things in order (`edges="-"` for none), and the engine says which labels had no room.
+- **Graphics with depth.** Full-frame graphics are drawn in three layers (scenery, subject, optional foreground) and get a
+  camera: `push`, `pull`, `pan`, `tilt`, `orbit`, `reveal` or `none` (`camera`, `camera_amount`, theme `motion.camera`; Spanish
+  names work with or without accents and capitals). It leans towards what the graphic is about, is level when it is read and
+  settles into a slow drift; two graphics in a row never move alike, words stay in the safe zone, no edge is ever empty and the
+  caption does not move. Everything can be switched off in the theme.
+- Color lights that breathe, floating particles and a soft light (never a flash) that peaks when the subject arrives; on light
+  stages it tints. Fast markers leave a trail (`motion.trail`).
+- Graphics beat with the music (`motion.pulse`), also when a short song loops, and half as much on charts, lists and code.
+- For packs: canvas calls `fill_linear`, `fill_radial`, `light`, `push_blur`, `perspective`, `kept` and `later`;
+  `space.draw(halo=…)`; `Scene.foreground`, `focus`, `shines`, `beat_share`, `on_stage` and `shot`.
+- A graphic template can ask what is around it (`neighbours = True`): `around` (presenter, graphic, photo or clip, before and
+  after) and `before` (what the last graphic left said, `Scene.leaves()`), across graphic shots and cutaways alike. The
+  presenter's face always counts, also in a window or an instant photo; overlays are told what they are laid on.
+  `sve graphic <project> --shot N` draws such a graphic with the same spec as the render.
+- For packs: `Scene.entrance`, when a scene that never settles can be read, and `Scene.caption_level(t)`, to fade the caption
+  before the end.
+- Graphic templates `device` (a screen recording or screenshot on a solid phone, tablet or laptop), `stamps` (cards stamped one
+  by one; a mark nobody wrote is never filled in), `flip_counter`, `options` (A or B, or a grid with one lit), `pile` (receipts
+  that fall while the total counts up), `radar` and `kinetic_title`: each with its own composition for vertical, landscape and
+  square, sounds, and Spanish names.
+- Videos inside graphics, in step with the output, including variable frame rate, rotated clips and non-square pixels.
+- `subtitles.style: kinetic`: the spoken words spring in one by one, readable over any picture and inside the safe zone.
+- Amounts in `pile` and `flip_counter` are read whole by language (`$1,250`, `12,50 €`, `-$50`); an ambiguous value or mixed
+  units are an error, and a written total that does not match its items gives a warning.
+- `sve broll --query "…"` (no project): a sheet of the clips found, with id, length, size, license and author; `--pick`
+  downloads the chosen ones with `credits.json` and `credits.txt`, framed around the subject with `--vertical` or
+  `--landscape`. Options `--source`, `--count`, `--language`, `--out`. Nothing without an accepted license is downloaded,
+  and no file of the folder is replaced unless the command wrote it.
+- `sve broll <project> --clean` (same as `--unused`).
+- `domain/graphics/timeline.py`: choreography for graphics. Tweens and springs composed with chain / all_ / sequence /
+  stagger / delay / loop and read at any instant (numbers, colors, tuples), with 31 easings and 8 spring
+  presets ported from Motion Canvas (MIT, see THIRD_PARTY_NOTICES.md).
+- `domain/graphics/space.py`: light 3D on the 2D canvas. A camera (perspective or isometric) that frames a scene in vertical
+  or landscape; boxes, rounded slabs, cylinders and extruded icons or words; flat shading, ink outline, halftone and
+  ground shadow from the theme; content placed on a face in perspective; ink lines that stay still when the
+  camera orbits touching solids; circles with as many sides as their size asks for; `lettering` reports characters the
+  font lacks; a size of 0 or less draws nothing.
+- `domain/graphics/colors.py`: mix, lighten and darken "#RRGGBB" colors in OKLab.
+- 32 animated illustrations (transport, places, paperwork, people, devices), found by Spanish and English words; everyday
+  words such as *casa* or *ruta* draw only when they are the whole label (`@icon(…, labels=…)`).
+- Theme key `icon_depth` (off by default) gives illustrations a dotted shadow, a side and a lit rim.
+- `transcription.replace` (`{"acmi flow": AcmeFlow}`) corrects misheard names wherever the words are used: subtitles,
+  `.srt`, script matching. Whole words, any case or accents, one or several on either side. Changing it needs no new
+  transcription; the later layer (recipe, project, `--replace`) wins.
+- `transcription.vad_pad_ms` changes how much sound is kept around speech; try other values, also 0, when a first or
+  last word is lost.
+- `sve transcribe` and `sve audio`: `--context`, `--replace HEARD=WRITTEN` (repeatable), `--vad-pad-ms`.
+- `sve music --compose --script FILE | --sections FILE` and `--accents`: a standalone track along a script's arc
+  headings or a list of sections (script times are estimated).
+- `sve thumbs --video FILE --at 1,2.5,4 | --every 2`: sheets of any video's frames, with the second on each; exact with a
+  variable frame rate.
+- `sve check --video X.mp4 [--summary] [--texts] [--score] [--stems] [--platform] [--out]`: the checks of a render on
+  any finished video, without a project (reads what `sve audio` writes). The video is only read; the report goes to
+  `X_check/`. Checks without data are listed in `metrics.skipped`.
+- `sve audio` writes `video_sha256` in its summary, so `sve check --video` uses it by itself only for that very file.
+- Length limits by platform (`output.platform`, `sve check --platform`; `sve render --profile` and automatic vertical
+  shorts set it): an error over what TikTok, Reels, Shorts or YouTube accept, a warning over the length they recommend
+  or allow to every account. Sources in docs/RESEARCH.md.
+- `duration.strict`.
+- **`sve transcribe <audio|video>`** (Spanish `transcribir`, `--modelo`, `--idioma`, `--salida`): transcribes
+  one file without a project — a voice note (.opus, .ogg, .m4a), a WAV at any rate, a video — into
+  `<stem>_words.json` (`[{word, start, end, prob}]`) next to it (or `--out`), and with `--srt` subtitles in
+  `<stem>.srt` (phrases of up to 8 words, or up to the end of a sentence). A missing file, a file that is
+  not audio or video and one without an audio track are user errors that say what to pass.
+- **`sve audio <video> --voice <recording>`** (Spanish `audio`, `--voz`, `--desfase`, `--musica`, `--estilo`,
+  `--semilla`, `--guion`, `--secciones`, `--acentos`, `--efectos`, `--voz-presencia`, `--volumen`,
+  `--musica-bajo-voz`, `--musica-bajo-pausa`, `--musica-intro`, `--receta`, `--salida`):
+  the whole audio of a finished video in one command, without a project. The voice is cleaned over the whole
+  recording (RNNoise), transcribed, its pauses lowered away from the words and placed at `--offset`; `--music
+  compose` composes a track for it (sections from `--sections` JSON, from a `--script`'s arc headings aligned
+  to the transcription, or from the transcribed sentences; `--preset`, `--bpm`, `--seed`, `--accents`; proof
+  of origin next to the output), or an audio file is used as it is; the music level follows the voice
+  (`music.under_voice_db` / `under_pause_db` / `intro_db`, or `--music-under-voice-db` / `--music-under-pause-db`
+  / `--music-intro-db` for one run; `--recipe` takes the settings from another recipe); `--sfx` JSON `[["whoosh", 1.2, -11], …]` adds
+  sound effects; everything is mixed under the picture (copied, never re-encoded) and mastered to
+  `--loudness` (default `audio.loudness`) / `audio.true_peak`. Writes `<stem>_audio.mp4`, the pre-master stems
+  (`<out>_stems/original.wav`, `music.wav`, `sfx.wav`) and `<out>.summary.json`, shaped like a render's
+  (`video`, `duration_sec`, `resolution`, `music`, `music_composed`, `audio`, `music_levels`, `stems`) for `sve check`.
+- `audio.voice_presence` (Spanish `voz_presencia`, default `false`; `sve audio --voice-presence`): after the
+  cleaning, a gentle leveler (so a quiet voice note reaches the compressor too), EQ (220 Hz −3 dB, 3 kHz +4 dB,
+  5.5 kHz +2 dB), a 4:1 compressor from −24 dB (+6 dB makeup) and a soft limiter
+  (`adapters/ffmpeg/voice.presence_chain`).
+- Ports: `VideoEncoder.lower_breaths`, `place_audio`, `music_under_voice` and `mix_audio`;
+  `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
+
 ### Changed
+- Captions of the `explainer` recipe no longer leave a word alone, nor end on "and", "the", "of", "y", "que"… when the next
+  caption has room.
+- Between two graphics the words of the first fade together with their plates, once its last item has been read, before the next
+  one comes in: two texts are never read at once.
+- In new plans, shots and the cutaways over them take turns at the camera moves.
+- A key a graphic does not read is reported with the one it looks like (an error in `sve graphic --cue`, a warning elsewhere).
+- `versus` names a winner only with `*`, or when both figures share a measure and the label says which way is better; the score
+  is shown in the VS emblem.
+- Charts convert compatible units (`1h 20m` and `45 min`) and refuse to mix measures; the axis of `line_chart` includes zero
+  unless `min` is given, and grows to hold every value.
+- Long figures are said in fewer letters (`1.2M`, `37.4 billion`) only when no digit is lost.
+- For packs: scenes can set `still_place` and `flat`; a pack built on a solid template keeps its own class.
+- Spanish names of templates and keys accept accents and capitals; `en-US` or `EN` count as `en`.
+- A background that never changes is drawn once per graphic (a template with its own `scenery` is drawn at each instant unless
+  it sets `still_place = True`); words still flying in do not widen the room of the camera.
+- Diagram labels stand beside their arrows. The theme's numbers are checked when a graphic is made, with an error that names
+  the key.
+- What `sve broll` prints is in the project's language (es / en).
+- `--clean --yes` deletes only regular files inside `footage/` recorded as unused that are still the file downloaded
+  (`sha256`) and that no plan, rendered version, `project.yaml`, source folder or script names; when in doubt a clip stays,
+  with the reason. Without a readable plan, script and record it deletes nothing. Other projects are not looked at.
+- Between b-roll clips that score nearly the same, one of an author not shown yet goes first; if none of
+  those will do, the others are tried too.
+- Clip names: an id with capitals or other signs gets a short hash; an existing file is never replaced.
+- The package ships THIRD_PARTY_NOTICES.md next to LICENSE; building it needs setuptools 77 or newer.
+- Labels are matched whole, with or without an article, and as `A / B`.
+- Changing `transcription.context` or `vad_pad_ms` transcribes cached sources again (only the words). Older caches keep
+  their words; the current context is recorded in them, except in old Spanish-format ones, which are not saved just for
+  that.
+- `transcription.context` also accepts a list of words.
+- `sve audio --recipe NAME` now also takes the recipe's `transcription` settings (before: always the base recipe's).
+- `sve music --compose` checks `--seconds` (2–3600) and `--bpm` (40–220).
+- `sve check`: over `duration.max` is a warning, no longer an error (`duration.strict: true` keeps the error).
+- `sve check` deletes only its own old snippets (`NN_<kind>.wav`), and says before the analysis when it cannot write its
+  report.
+- **The Whisper workers decode any audio with FFmpeg** (16 kHz mono float32 through a pipe) instead of
+  reading a 16 kHz WAV with soundfile: no more `assert sr == 16000`. The 16 kHz WAV of the project analysis
+  gives the same samples as before.
+- **Every transcription has a time limit, per run and in total**: each Whisper run may take 120 s + 4 ×
+  the audio's length (+ 900 s when the model has to be downloaded; `SVE_TRANSCRIBE_TIMEOUT` sets another in
+  seconds), and all its attempts together — a fallback model, the fallback from the Apple GPU engine to
+  faster-whisper — never take more than twice the first run's limit. A model that is not downloaded is
+  announced with its approximate size before the download starts, and `HF_HUB_DOWNLOAD_TIMEOUT` defaults
+  to 30 s in the worker. A run that fails or runs out of time is retried once with a model already
+  downloaded: the closest one (the largest not bigger than the one asked for, else the smallest bigger
+  one), or only a smaller one when the model asked for was downloaded already; the engine fallback does
+  not repeat it. The analysis records the model that actually transcribed, and passes each source's length
+  so it is not measured again.
+- **`SVE_OFFLINE` now also turns off Whisper downloads**: a model that is not downloaded is not even
+  started (`model X is not downloaded and SVE_OFFLINE is set; using Y`), and the worker reaches the hub with
+  `HF_HUB_OFFLINE`.
 - README demo: a third GIF, an explainer made from a script (`scripts/make_demo.py` builds a voice memo and a
   `script.md` whose cues become a title, an illustrated scene, bars, a list, a versus card and a number, with
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
+
+### Fixed
+- The colors of a shot no longer move when a graphic shot comes before it (15 levels of 255 with FFmpeg 7, 8 with FFmpeg 9): every
+  picture is brought to the matrix of the finished video before it is joined.
+- `through` and `out_of` with a screen of another shape than the frame (a phone in a wide video, a laptop in a vertical one): the
+  next picture stays inside the screen, along its real corners and following it while it moves, until its edges leave the frame;
+  the words of the graphic that comes in wait until then, or less when it is short, so that they can be read. A screen too narrow
+  to go into opens a circle instead, and the log says so. Templates give the corners of a turned screen with
+  `portal_corners(t)`.
+- `sve broll --clean` reads plans written in Spanish, and deletes nothing if one of them cannot be read.
+- The words of a graphic that never rests fade before a drawn change too: what counts is when its last item was said, not
+  the end of its movement.
+- Cutaway clips no longer repeat or skip a frame at some starts; the generated whoosh is the same in every render.
+- Sources and kickers are never cut; code lines separated with `;` keep their indentation; `//` in a web address is no longer
+  colored as a comment; no white fragments where a tilted page crosses the edge of the frame.
+- A value of 0 no longer draws a sliver of a bar; titles and sources over a place are readable on light themes.
+- `explainer`: words the transcription missed at the start or the end of a sentence are found in the sound of the recording, so
+  the shot no longer begins or ends in the middle of the sentence, and its subtitles show them as the script says them.
+- Spanish `fuente` is the `source` of a graphic; the second of `options` (`at`) is `segundo`.
+- A relative path in `sources` is read from the project's folder (before: only from the folder the command ran in, which still
+  works when the project has no such file).
+- Halftone dots vanished in large illustrations.
+- The marker of `bars` covered its figure in landscape, and full bars grew past their gauge.
+- The rays of `number` and `line_chart` crossed the figure; the drops of a drained battery fell behind the caption.
+- A negative music `start_at` shifted the beats.
+- A subject that fits whole in the crop is cropped instead of shown over blurred bars.
+- `broll.max_megabytes` is applied (it was always 250).
+- An API key is no longer quoted in an error nor sent on after a redirect; only http(s) addresses are opened.
+- Each clip is recorded before it is stored; one replaced with `--force` keeps its record; an unreadable `credits.json`
+  is not overwritten.
+- A cached search is asked again when more results are wanted.
+- Two `sve broll` at once in one folder lose no record.
+- What `--clean` could not delete (locked, read-only) is listed and not counted as deleted.
+- A `credits.json` entry without `file` is kept as it is; `credits.txt` says when a license is unknown.
+- `sve broll` reports a folder without permission or a full disk as a message, not a traceback.
+- Composed music: a short last section crashed or made sections overlap.
+- JSON and YAML files are written atomically: an interrupted write keeps the previous file.
 
 ## [0.6.0] - 2026-11-16
 

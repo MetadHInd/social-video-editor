@@ -24,11 +24,13 @@ from .timeline import Timeline
 
 KINDS = ("graphic", "photo", "broll")
 PLACEMENT_KEYS = ("type", "at_sentence", "until_sentence", "seconds", "start", "end", "note", "pip", "item_times",
-                  "from_word", "fallback")
+                  "from_word", "fallback", "transition", "transition_out", "transition_at", "said_at")
 PIP_KINDS = ("graphic", "photo")
 AROUND_PRESENTER = ("callouts", "bullets")   # overlays drawn around the presenter: never over a full-frame cutaway   # full-frame cutaways the presenter's window can sit on
 NO = {"0", "false", "no", "off", "n"}
 READ_SECONDS = 0.8          # a cutaway stays at least its entrance + this long (time to read it)
+TOGETHER = "_varied_together"      # plan key (written by the director): shots and cutaways take turns at the camera moves
+LANDS = 0.5                 # seconds an item takes to land once it is said
 DEFAULT_ENTRANCE = 1.0      # entrance assumed when it cannot be measured (no drawing library)
 PHOTO_ENTRANCE = 0.4
 MIN_VISIBLE = 0.6           # a cutaway that would be shorter than this is left out
@@ -134,7 +136,8 @@ def resolve(plan: dict, timeline: Timeline, fps: int, entrance: Callable[[dict],
     pip: the picture-in-picture settings (domain/pip.py): full-frame graphics and photos that last
     at least `min_seconds` get `pip = True` (the presenter stays in a window over them).
     An entry's "item_times" ([[source, seconds], …]: when each item of an overlay is said) become the
-    graphic's `times`, in seconds from the moment the cutaway starts.
+    graphic's `times`, in seconds from the moment the cutaway starts; its "said_at" ([source, seconds]:
+    when the chosen one is said) its `at`.
 
     entrance(plan entry) → seconds the picture takes to come in (a graphic's `settle`); a cutaway
     stays at least that + READ_SECONDS, growing up to the next cutaway when its sentence is shorter.
@@ -180,6 +183,8 @@ def resolve(plan: dict, timeline: Timeline, fps: int, entrance: Callable[[dict],
             continue
         item.start, item.end = start, end
         come_in = float(entrance(c)) if entrance else (PHOTO_ENTRANCE if kind != "graphic" else DEFAULT_ENTRANCE)
+        if plan.get(TOGETHER) and kind == "graphic" and not item.overlay:       # (a plan of before keeps its lengths)
+            come_in = max(come_in, _last_said(c, timeline, start))
         placed.append((item, come_in + READ_SECONDS, fixed))
     placed.sort(key=lambda p: (p[0].start, p[0].index))
     out: list[Cutaway] = []
@@ -212,9 +217,18 @@ def resolve(plan: dict, timeline: Timeline, fps: int, entrance: Callable[[dict],
                         and (source.get("pip") is not None or length >= float((pip or {}).get("min_seconds", 0))))
             if source.get("item_times"):
                 item.spec["times"] = _item_times(source["item_times"], timeline, item.start, length)
+            if source.get("said_at"):
+                item.spec["at"] = _item_times([source["said_at"]], timeline, item.start, length)[0]
             out.append(item)
     out.sort(key=lambda c: (c.start, c.overlay, c.index))
     return out, warnings
+
+
+def _last_said(entry: dict, timeline: Timeline, start: float) -> float:
+    """Seconds from its start until the last of the things that wait for the voice has landed; 0: none does."""
+    marks = [*(entry.get("item_times") or []), *([entry["said_at"]] if entry.get("said_at") else [])]
+    said = [at for source, t in marks if (at := output_time(timeline, int(source), float(t))) is not None]
+    return max(said) - start + LANDS if said else 0.0
 
 
 def _item_times(marks: list, timeline: Timeline, start: float, length: float) -> list[float]:
@@ -242,23 +256,30 @@ def soften(files: list[dict], fade: float, fps: int, total: float | None = None)
     "fade_out" (seconds): it dissolves in over the presenter and back out. Two that follow each other
     (the second starts where the first ends) never show the presenter between them: the first does not
     fade out and stays underneath ("hold", seconds after its end) while the second dissolves in over it.
-    A fade is at most a third of its clip; none at the very start or end of the video. → files"""
-    if fade <= 0:
+    A fade is at most a third of its clip; none at the very start or end of the video. A clip with "soft"
+    ({"in", "out"}: seconds) has dissolves of its own, 0 where a drawn transition covers the change. → files"""
+    if fade <= 0 and not any("soft" in f for f in files):
         return files
     half = 0.5 / fps
     full = sorted((f for f in files if not f.get("alpha") and not f.get("pip")), key=lambda f: float(f["start"]))
+
+    def seconds(f: dict, side: str) -> float:
+        """Its own dissolve on that side ("soft": domain/changes.py), or the plan's."""
+        own = (f.get("soft") or {}).get(side)
+        return fade if own is None else float(own)
+
     for k, f in enumerate(full):
         start, end = float(f["start"]), float(f["end"])
-        d = min(fade, (end - start) / 3)
+        d, d_out = (min(seconds(f, side), (end - start) / 3) for side in ("in", "out"))
         before = full[k - 1] if k else None
         after = full[k + 1] if k + 1 < len(full) else None
         f["fade_in"] = round(d, 4) if start > half else 0.0
         joined = after is not None and abs(float(after["start"]) - end) <= half
         at_end = total is not None and end >= total - half
-        f["fade_out"] = 0.0 if joined or at_end else round(d, 4)
+        f["fade_out"] = 0.0 if joined or at_end else round(d_out, 4)
         if joined:
             nxt = float(after["end"]) - float(after["start"])
-            f["hold"] = round(min(fade, nxt / 3) + 1 / fps, 4)
+            f["hold"] = round(min(seconds(after, "in"), nxt / 3) + 1 / fps, 4)
         if before is not None and abs(float(before["end"]) - start) <= half:
             f["fade_in"] = round(d, 4)                   # over the picture before it, never over the presenter
     return files

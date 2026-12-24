@@ -8,8 +8,11 @@ Thresholds: recipe section `check:` (DEFAULTS below are used for anything missin
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
+
+from .models import UserError
 
 DEFAULTS = {
     "loudness_tolerance_lu": 1.0,     # integrated loudness within ±1 LU of audio.loudness
@@ -31,7 +34,7 @@ DEFAULTS = {
     "safe_bottom": 0.78,
     "safe_right": 0.08,               # …and off the right 8 % where TikTok's buttons are…
     "right_rail": [0.35, 0.85],       # …(that column spans this part of the height)
-    "duration_tolerance": 0.25,       # ±25 % of duration.target (over duration.max is an error)
+    "duration_tolerance": 0.25,       # ±25 % of duration.target (over duration.max: a warning, see length_findings)
     "listen_max": 6,                  # snippets of the worst moments
     "listen_sec": 3.0,
 }
@@ -43,6 +46,197 @@ LANDSCAPE_SAFE = {
     "landscape_safe_bottom": 0.90,
     "landscape_safe_side": 0.05,      # … and this far from the left and right edges
 }
+
+
+# How long a video may be on each platform (sources quoted in docs/RESEARCH.md §5; checked 2026-12-22).
+#   max_sec: the platform does not take it (or not as that format) → error
+#   advise_sec: it is taken, but `advise` happens → warning
+PLATFORM_LIMITS = {
+    "tiktok": {"max_sec": 3600, "advise_sec": 600,
+               "advise": "TikTok sets the longest upload per account and its in-app camera stops at 10 min",
+               "source": "https://www.tiktok.com/creator-academy/article/power-of-tiktok-studio-web",
+               "checked": "2026-12-22"},
+    # reels: the source supports the 3 min threshold; the 20 min maximum is stated by third parties (RESEARCH.md §5)
+    "reels": {"max_sec": 1200, "advise_sec": 180,
+              "advise": "Instagram does not recommend reels over 3 min to people who do not follow the account",
+              "source": "https://creators.instagram.com/faq", "checked": "2026-12-22"},
+    "shorts": {"max_sec": 180, "advise_sec": None, "advise": None,
+               "source": "https://support.google.com/youtube/answer/15424877", "checked": "2026-12-22"},
+    "youtube": {"max_sec": 43200, "advise_sec": 900,
+                "advise": "YouTube takes more than 15 min only from verified accounts",
+                "source": "https://support.google.com/youtube/answer/71673", "checked": "2026-12-22"},
+}
+LENGTH_SLACK = 0.1           # a container is a few ms longer than its picture (the last AAC frame)
+
+
+def platform_name(value) -> str | None:
+    """output.platform / --platform → a key of PLATFORM_LIMITS, None when unset. Anything else is a mistake."""
+    if value in (None, False, "", "none"):
+        return None
+    name = str(value).strip().lower()
+    if name not in PLATFORM_LIMITS:
+        raise UserError(f"Unknown platform '{value}' (output.platform, --platform). "
+                        f"Options: {', '.join(PLATFORM_LIMITS)}")
+    return name
+
+
+def platform_findings(total: float, platform: str | None, W: int, H: int) -> dict:
+    """What the platform says about a video of `total` seconds: {"platform", "assumed", "max_sec",
+    "advise_sec", "errors", "warnings", "notes"}. A landscape video without a platform is taken as a
+    YouTube one ("assumed": its advice is then only a note); a vertical / square one has no default."""
+    assumed = platform is None and W > H
+    name = "youtube" if assumed else platform
+    out: dict = {"platform": name, "assumed": assumed, "max_sec": None, "advise_sec": None,
+                 "errors": [], "warnings": [], "notes": []}
+    if name is None:
+        return out
+    lim = PLATFORM_LIMITS[name]
+    out.update(max_sec=lim["max_sec"], advise_sec=lim["advise_sec"])
+    if total > lim["max_sec"] + LENGTH_SLACK:
+        out["errors"].append(f"duration {total:.1f} s over the {lim['max_sec']} s {name} accepts")
+    elif lim["advise_sec"] and total > lim["advise_sec"] + LENGTH_SLACK:
+        out["notes" if assumed else "warnings"].append(f"duration {total:.1f} s: {lim['advise']}")
+    if name == "shorts" and W > H:
+        out["warnings"].append("wider than tall: YouTube publishes it as a normal video, not as a Short")
+    if name == "youtube" and W <= H and total <= PLATFORM_LIMITS["shorts"]["max_sec"] + LENGTH_SLACK:
+        out["notes"].append("vertical or square and up to 3 min: YouTube publishes it as a Short")
+    return out
+
+
+def length_findings(total: float, target: float | None, longest: float | None, strict: bool,
+                    tolerance: float) -> tuple[list[str], list[str]]:
+    """(errors, warnings) of the recipe's own length: over duration.max is a warning (an error with
+    duration.strict), else far from duration.target a warning. None = not checked."""
+    if longest is not None and total > longest:
+        message = f"duration {total:.1f} s over the maximum {longest:g} s"
+        return ([message], []) if strict else ([], [message])
+    if target is not None and abs(total - target) > tolerance * target:
+        return [], [f"duration {total:.1f} s vs target {target:g} s (± {tolerance:.0%})"]
+    return [], []
+
+
+# ── a video file without a project (sve check --video) ───────────────────────
+
+BOXES_HINT = ('a list like [{"text": "Hello", "x": 90, "y": 400, "w": 800, "h": 120, "start": 0, "end": 2.5}] '
+              '(pixels of the video, seconds), or a summary.json with "text_boxes"')
+SCORE_HINT = ('the music_composed of a summary.json, a *_origin.json written with a composed track, or '
+              '{"beats": [0.5, 1.0, …]} (seconds of the video)')
+
+
+def parse_boxes(data, total: float, name: str = "--texts") -> list[dict]:
+    """The text boxes of --texts, checked. start / end left out = the whole video."""
+    rows = data.get("text_boxes") if isinstance(data, dict) else data
+    if not isinstance(rows, list) or not rows:
+        raise UserError(f"{name}: there are no text boxes in it; write {BOXES_HINT}")
+    out = []
+    for i, b in enumerate(rows, 1):
+        if not isinstance(b, dict):
+            raise UserError(f"{name}: box {i} is not an object; write {BOXES_HINT}")
+        n = {k: finite(b.get(k)) for k in ("x", "y", "w", "h")}
+        n["start"], n["end"] = finite(b.get("start", 0.0)), finite(b.get("end", total))
+        bad = [k for k, v in n.items() if v is None]
+        if bad:
+            raise UserError(f"{name}: box {i} needs a number in {', '.join(bad)}; write {BOXES_HINT}")
+        if n["w"] <= 0 or n["h"] <= 0 or n["end"] < n["start"]:
+            raise UserError(f"{name}: box {i} needs w and h over 0 and an end after its start")
+        out.append({**b, **n, "text": str(b.get("text", ""))})
+    return out
+
+
+SUMMARY_HINT = "the summary.json of a render or the .summary.json of sve audio"
+
+
+def frame_size(resolution) -> tuple[int, int] | None:
+    """"1080x1920" → (1080, 1920); None when it is not that."""
+    m = re.fullmatch(r"([1-9]\d*)x([1-9]\d*)", str(resolution or "").strip())
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def scale_boxes(boxes: list[dict], size: tuple[int, int], to: tuple[int, int]) -> list[dict] | None:
+    """Text boxes drawn in a picture of `size`, in the pixels of a copy of `to`; None when the copy has
+    another shape (cropped or padded: where the texts ended up is unknown)."""
+    if abs(size[0] * to[1] / (size[1] * to[0]) - 1) > 0.02:           # even sizes round a little
+        return None
+    kx, ky = to[0] / size[0], to[1] / size[1]
+    return [{**b, "x": b["x"] * kx, "w": b["w"] * kx, "y": b["y"] * ky, "h": b["h"] * ky} for b in boxes]
+
+
+def parse_summary(data, total: float, name: str) -> dict:
+    """A summary written by somebody else's hands: every part `sve check` reads has the shape it expects,
+    or a UserError that names the part. Parts that are missing stay missing."""
+    def wrong(part: str, want: str):
+        return UserError(f"{name}: \"{part}\" must be {want}; pass {SUMMARY_HINT}")
+
+    if not isinstance(data, dict):
+        raise UserError(f"{name}: it is not a summary; pass {SUMMARY_HINT}")
+    out = {k: v for k, v in data.items() if v is not None}
+    for part in ("audio", "stems", "music", "music_composed"):
+        if part in out and not isinstance(out[part], dict):
+            raise wrong(part, "an object")
+    for part in ("shot_details", "cutaways", "typing", "text_boxes"):
+        if part in out and not isinstance(out[part], list):
+            raise wrong(part, "a list")
+    if "duration_sec" in out and finite(out["duration_sec"]) is None:
+        raise wrong("duration_sec", "a number of seconds")
+    if "resolution" in out and frame_size(out["resolution"]) is None:
+        raise wrong("resolution", 'a size like "1080x1920"')
+    for key in ("target_lufs", "true_peak_target"):
+        if (out.get("audio") or {}).get(key) is not None and finite(out["audio"][key]) is None:
+            raise wrong(f"audio.{key}", "a number")
+    if any(not isinstance(f, str) for f in (out.get("stems") or {}).values()):
+        raise wrong("stems", "an object of file names")
+    for d in out.get("shot_details") or []:
+        if not isinstance(d, dict) or not isinstance(d.get("n", 0), int) or (
+                d.get("cut_sec") is not None and finite(d["cut_sec"]) is None):
+            raise wrong("shot_details", "a list of shots, with numbers in n and cut_sec")
+    for b in out.get("typing") or []:
+        if not isinstance(b, (list, tuple)) or len(b) != 3 or any(finite(x) is None for x in b):
+            raise wrong("typing", "a list of [start, end, count]")
+    for d in out.get("cutaways") or []:
+        if not isinstance(d, dict) or not isinstance(d.get("kind") or "", str) or (
+                d.get("type") == "broll" and None in (finite(d.get("start")), finite(d.get("end")))):
+            raise wrong("cutaways", "a list of cutaways, with numbers in start and end")
+    out["shot_details"] = [{**d, **({"cut_sec": float(d["cut_sec"])} if d.get("cut_sec") is not None else {})}
+                           for d in out.get("shot_details") or []]
+    if "typing" in out:
+        out["typing"] = [[float(a), float(b), int(float(n))] for a, b, n in out["typing"]]
+    if "cutaways" in out:
+        out["cutaways"] = [{**d, **{k: float(d[k]) for k in ("start", "end") if finite(d.get(k)) is not None}}
+                           for d in out["cutaways"]]
+    if out.get("text_boxes"):
+        out["text_boxes"] = parse_boxes(out["text_boxes"], total, f"{name}: text_boxes")
+    if out.get("music_composed"):
+        out["music_composed"] = parse_score(out["music_composed"], f"{name}: music_composed")
+    return out
+
+
+def parse_score(data, name: str = "--score") -> dict:
+    """The beat grid of --score as a summary's `music_composed`: {"bpm", "sections": [[kind, start,
+    end]], "beats"}. Takes a score, a proof of origin, a summary (its music_composed) or bare beats."""
+    if isinstance(data, dict) and isinstance(data.get("music_composed"), dict):
+        data = data["music_composed"]
+    if not isinstance(data, dict):
+        raise UserError(f"{name}: it is not a score; pass {SCORE_HINT}")
+    sections = []
+    for s in data.get("sections") or []:
+        row = [s.get("kind"), s.get("start"), s.get("end")] if isinstance(s, dict) else s
+        if not isinstance(row, (list, tuple)) or len(row) != 3 or finite(row[1]) is None or finite(row[2]) is None:
+            raise UserError(f"{name}: a section needs kind, start and end; pass {SCORE_HINT}")
+        sections.append([str(row[0]), float(row[1]), float(row[2])])
+    beats = data.get("beats") or []
+    if not isinstance(beats, list) or any(finite(b) is None for b in beats):
+        raise UserError(f"{name}: beats must be a list of seconds; pass {SCORE_HINT}")
+    bpm = finite(data.get("bpm"))
+    if not beats and not (sections and bpm and bpm > 0):
+        raise UserError(f"{name}: there are no beats in it; pass {SCORE_HINT}")
+    return {**data, "bpm": bpm, "sections": sections, "beats": sorted(float(b) for b in beats)}
+
+
+def scene_spans(scenes: list, total: float) -> list[dict]:
+    """The shots of a file nobody described, from its detected scenes, shaped like the summary's."""
+    return [{"n": i, "type": "video", "start": float(a), "end": float(b),
+             "cut": float(b) if float(b) < total - 0.05 else None, "transition": None}
+            for i, (a, b) in enumerate(scenes, 1)]
 
 
 def thresholds(*layers: dict | None) -> dict:
@@ -391,7 +585,10 @@ def burst_rate(burst) -> float:
 def composed_beats(composed: dict | None, total: float | None = None) -> list[float]:
     """The beat grid of a track the engine composed (cfg music._composed / summary music_composed):
     every music section (not a silence) has its beats every 60/bpm s from its start, as the composer
-    wrote them (domain/compose.py), the grid starting again after each silence."""
+    wrote them (domain/compose.py), the grid starting again after each silence. Without sections (a
+    score given to sve check as bare beats), its `beats` as they are."""
+    if composed and not composed.get("sections") and composed.get("beats"):
+        return [float(b) for b in composed["beats"] if total is None or 0 <= float(b) <= total + 1]
     if not composed or not composed.get("bpm"):
         return []
     T = 60.0 / float(composed["bpm"])
@@ -515,6 +712,11 @@ def pick_moments(candidates: list[dict], n: int, spacing: float = 2.0) -> list[d
         chosen.append(c)
         per_kind[c["kind"]] = per_kind.get(c["kind"], 0) + 1
     return sorted(chosen, key=lambda c: -c["severity"])
+
+
+# What a moment to listen to can be: the snippets are named NN_<kind>.wav, and only those are replaced
+MOMENT_KINDS = ("clipping", "silence", "harsh", "splice_gap", "splice_dip", "splice_peak", "sfx_loud", "music_masks",
+                "typing_loud", "typing_dense", "loud_jump", "music_covers_voice", "off_beat")
 
 
 def snippet_window(t: float, length: float, total: float) -> tuple[float, float]:

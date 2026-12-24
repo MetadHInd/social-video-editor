@@ -76,7 +76,7 @@ def test_a_clip_that_passed_only_just_and_is_turned_down_becomes_a_drawn_card(wo
     out = capsys.readouterr().out
     (cut,) = plan_of(d)
     assert cut["type"] == "graphic" and cut["_auto"] == "card" and cut["_decided"] == "llm"
-    assert "dropped" in out and "an illustrated card instead" in out and "0 fetched" in out
+    assert "dropped" in out and "un gráfico ilustrado" in out and "0 descargadas" in out
     assert not (d / "footage" / "stock_7_edge_case.mp4").exists()
     (asked,) = clip_prompts(reasoner)                    # the interest is clearly fine: only "does it show it?"
     assert asked.startswith("¿Esta imagen tiene relación con lo que dice la frase, aunque no sea exacta? Frase: «Every time")

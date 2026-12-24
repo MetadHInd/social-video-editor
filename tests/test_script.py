@@ -292,6 +292,15 @@ def test_plan_marks_missing_sentences_and_fails_when_nothing_was_said():
         _plan(said("completely different words"))
 
 
+def test_a_graphic_that_says_dur_and_duration_lasts_its_dur():
+    from social_video_editor.domain.graphics import Stage, build_theme, make_scene
+
+    both = parse_script('One.\n[title text="Hi" dur=2 duration=5]\nTwo.', None, TEMPLATES).cues[0]
+    assert both.seconds is None and both.spec["dur"] == "2" and "duration" not in both.spec
+    assert parse_script('One.\n[title text="Hi" duration=5]\nTwo.', None, TEMPLATES).cues[0].seconds == 5
+    assert make_scene({"template": "title", "text": "Hi", "dur": 2, "duration": 5}, Stage(1080, 1920, build_theme())).dur == 2
+
+
 def test_cue_seconds_and_kinds_reach_the_plan():
     text = "One two three.\n[photo file=\"a.jpg\" seconds=2]\nFour five six. Seven eight nine.\n"
     plan = _plan(said("One two three.", 1, "Four five six.", 0.1, "Seven eight nine."), text)
@@ -901,3 +910,42 @@ def test_notes_around_the_presenter_end_when_a_full_frame_cutaway_comes_in():
     notes = next(c for c in placed if c.overlay)
     photo = next(c for c in placed if not c.overlay)
     assert notes.end == pytest.approx(photo.start, abs=1 / 30) and notes.start == pytest.approx(s0["start"], abs=0.05)
+
+
+def _sounds(loud, seconds, step=0.1):
+    """The loudness of a recording that is loud only inside the spans given."""
+    return {"step": step, "db": [-12.0 if any(a <= i * step + 1e-6 < b - 1e-6 for a, b in loud) else -42.0
+                                 for i in range(round(seconds / step))]}
+
+
+def _said(pairs):
+    return [{"word": w, "start": a, "end": b} for w, a, b in pairs]
+
+
+UNHEARD = "Closing your apps to save battery today"
+
+
+def test_words_the_transcription_missed_at_the_start_are_not_cut_off():
+    words = sa.transcript([{"words": _said([("your", 1.2, 1.4), ("to", 1.9, 2.1), ("save", 2.1, 2.5),
+                                                      ("battery", 2.5, 3.0), ("today", 3.0, 3.4)])}])
+    without = sa.align([UNHEARD], words)[0]
+    match = sa.align([UNHEARD], words, None, [_sounds([(0.8, 1.7), (1.9, 3.4)], 5)])[0]
+    assert match["start"] == pytest.approx(0.72) and match["end"] == without["end"]
+    assert [w for w, _, _ in match["words"]] == UNHEARD.split() and match["words"][0][1] == pytest.approx(0.8)
+
+
+def test_words_the_transcription_missed_at_the_end_are_not_cut_off():
+    words = sa.transcript([{"words": _said([("Closing", 0.5, 0.9), ("your", 0.9, 1.1), ("apps", 1.1, 1.5),
+                                                      ("to", 1.5, 1.6), ("save", 1.6, 2.0)])}])
+    match = sa.align([UNHEARD], words, None, [_sounds([(0.5, 2.8)], 5)])[0]
+    assert match["end"] == pytest.approx(2.92) and [w for w, _, _ in match["words"]] == UNHEARD.split()
+
+
+def test_the_sound_is_only_followed_for_missing_words_and_never_into_another_sentence():
+    heard = [("first", 0.2, 0.6), ("words", 0.6, 1.0), ("here", 1.0, 1.4), ("to", 1.9, 2.1), ("save", 2.1, 2.5),
+             ("battery", 2.5, 3.0), ("today", 3.0, 3.4)]
+    words, noise = sa.transcript([{"words": _said(heard)}]), [_sounds([(0.0, 5.0)], 5)]
+    whole = ["First words here.", "to save battery today"]
+    assert sa.align(whole, words, None, noise) == sa.align(whole, words)
+    match = sa.align(["First words here.", "Your apps to save battery today"], words, None, noise)[1]
+    assert match["start"] >= 1.4 - 0.081 and match["words"][0][1] >= 1.4

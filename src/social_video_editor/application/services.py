@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..ports import (AudioAnalyzer, CacheStore, FootageSource, GraphicRenderer, ImageComposer, ImageUpscaler, MediaProbe,
+from ..ports import (AtlasSource, AudioAnalyzer, CacheStore, FootageSource, GraphicRenderer, ImageComposer, ImageUpscaler, MediaProbe,
                      MusicDownloader, MusicSynthesizer, PackRepository, PhotoRenderer, ProjectRepository, RecipeRepository,
-                     Reasoner, RenderInspector, SoundEffects, TextClassifier, TextRenderer, Transcriber, VideoAnalyzer,
-                     VideoEncoder, VisualDetector)
+                     Reasoner, RenderInspector, SoundEffects, TextClassifier, TextRenderer, Transcriber,
+                     TransitionRenderer, VideoAnalyzer, VideoEncoder, VisualDetector)
 
 
 @dataclass
@@ -29,7 +29,9 @@ class Services:
     upscaler: ImageUpscaler | None = None
     graphics: GraphicRenderer | None = None
     packs: PackRepository | None = None
+    atlas: AtlasSource | None = None                     # countries and cities of the `map` graphic
     footage: dict[str, FootageSource] | None = None      # by name, for `sve broll`
     classifier: TextClassifier | None = None             # the decider's small model (zero-shot NLI)
     reasoner: Reasoner | None = None                     # the decider's local language model
     synth: MusicSynthesizer | None = None                # composes original music (music.file: compose)
+    transitions: TransitionRenderer | None = None        # the drawn transitions (domain/transitions.DRAWN)

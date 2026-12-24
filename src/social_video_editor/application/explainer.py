@@ -4,18 +4,20 @@ from __future__ import annotations
 
 from collections import Counter
 
-from ..domain import director, explainer, script_align, shorts, support
+from ..domain import director, director_flow, explainer, script_align, shorts, support
 from ..domain.backdrop import has_picture
 from ..domain.graphics import TEMPLATES
 from ..domain.models import PlanError, Project
 from ..domain.script import GRAPHIC, parse_script
+from ..domain.suggest_solid import is_recording
 from ..domain.timebase import mmss
 from ..domain.timeline import compute_timeline
 from ..log import log
-from .cutaways import place_cutaways, project_files
+from .cutaways import TOGETHER, place_cutaways, project_files
 from .decide import run_decided
-from .graphic import build_scene, graphics_theme
+from .graphic import build_scene, graphics_theme, tell_unknown_keys
 from .services import Services
+from .transitions import busy
 
 MAX_LOG_LINES = 12
 SCREEN_FOLDERS = ("", "photos", "fotos", "screens", "screenshots", "capturas", "pantallas", "images", "imagenes")
@@ -36,7 +38,8 @@ def script_plan(svc: Services, project: Project, analyses: list[dict], infos: li
     if not words:
         raise PlanError("The recording has no transcribed speech: the script cannot be matched to it "
                         "(is there a voice in the sources? check transcription.language)")
-    matches = script_align.align([s.text for s in script.sentences], words, cfg)
+    matches = script_align.align([s.text for s in script.sentences], words, cfg,
+                                 [(an or {}).get("audio") for an in analyses])
     plan = explainer.build_plan(script, matches, cfg, name)
     blind = [k for k, info in enumerate(infos or []) if not has_picture(info)]
     if blind:
@@ -49,12 +52,13 @@ def script_plan(svc: Services, project: Project, analyses: list[dict], infos: li
     screens: list[str] = []
     if d["auto_screen"]:
         plan["cutaways"] = director.screen_cues(plan["cutaways"], _sizes(svc, project, plan["cutaways"]))
-        screens = _screenshots(svc, project) if auto_broll else []
+        screens = _screenshots(svc, project, bool(d["auto_templates"])) if auto_broll else []
 
     def propose(decide) -> tuple[list[dict], list[dict]]:
         """The director's footage (where the presenter would stay alone too long), then notes around the
         presenter where nothing else is on screen; the plan is not changed (this may run more than once)."""
-        cuts = director.propose(plan, cfg, overlay, decide=decide, screens=screens) if auto_broll else []
+        cuts = director.propose(plan, cfg, overlay, decide=decide, screens=screens,
+                                places=svc.atlas.load if svc.atlas else None) if auto_broll else []
         merged = {**plan, "cutaways": sorted(plan["cutaways"] + cuts, key=lambda c: c.get("at_sentence", 0))}
         notes = support.propose(merged, cfg.get("language", "es"), decide=decide, settings=cfg) if notes_on else []
         return cuts, notes
@@ -132,14 +136,15 @@ def _sizes(svc: Services, project: Project, cutaways: list[dict]) -> dict:
     return out
 
 
-def _screenshots(svc: Services, project: Project) -> list[str]:
+def _screenshots(svc: Services, project: Project, recordings: bool = False) -> list[str]:
     """The project's screenshots the script may name (director.screen_for), relative to the project:
-    pictures in its folder or in SCREEN_FOLDERS whose name says they are one."""
+    pictures in its folder or in SCREEN_FOLDERS whose name says they are one. recordings: videos whose name says
+    they were recorded from a screen too."""
     out: list[str] = []
     for sub in SCREEN_FOLDERS:
         for path in svc.projects.list_files(project.dir / sub if sub else project.dir):
             name = f"{sub}/{path.name}" if sub else path.name
-            if director.is_screenshot(name) and name not in out:
+            if (director.is_screenshot(name) or recordings and is_recording(name)) and name not in out:
                 out.append(name)
             if len(out) >= MAX_SCREENS:
                 return out
@@ -154,6 +159,7 @@ def _check_graphics(svc: Services, cfg: dict, script, theme: dict, base=None) ->
     for cue in script.cues:
         if cue.kind != GRAPHIC:
             continue
+        tell_unknown_keys(cue.spec, f"Script line {cue.line}: ")
         try:
             build_scene(svc, cfg, project_files(svc, base, cue.spec), W, H, theme)
         except PlanError as e:
@@ -161,11 +167,21 @@ def _check_graphics(svc: Services, cfg: dict, script, theme: dict, base=None) ->
 
 
 def frame_plan(svc: Services, project: Project, plan: dict, infos: list[dict], analyses: list[dict]) -> None:
-    """After the pauses are shortened: punch-ins at the visible jump cuts and framing on the face."""
+    """After the pauses are shortened: the transitions of the cutaways (their place is known now), punch-ins at the
+    visible jump cuts and framing on the face."""
     cfg = project.cfg
+    flow = bool(director.settings(cfg)["auto_transitions"]) and bool(plan.get("cutaways"))
+    plan.pop(TOGETHER, None)
+    if flow:
+        plan[TOGETHER] = True
+    else:
+        director_flow.clear(plan.get("cutaways") or [])
     tl = compute_timeline(plan, cfg)
     W, H = int(cfg["output"]["width"]), int(cfg["output"]["height"])
-    placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=project.dir)
+    placed, warnings = place_cutaways(svc, cfg, plan, tl, W, H, base=project.dir, infos=infos, analyses=analyses)
+    fps = int(cfg["output"]["fps"])
+    if flow and (chosen := director_flow.choose(plan["cutaways"], placed, plan.get("sentences") or [], fps, tl.total, busy(tl, fps))):
+        log(f"  director: {chosen} transition(s) that say how one picture leads to the next; the others dissolve")
     counts = explainer.frame_shots(plan, tl, placed, cfg, infos, analyses)
     windows = sum(c.pip for c in placed)
     log(f"Explainer: {len(tl)} shots, {tl.total:.1f} s, {len(placed)} cutaways"

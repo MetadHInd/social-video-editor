@@ -70,9 +70,9 @@ def loudness(video: Path, start: float, end: float) -> float:
 # ── the filter and the composition ───────────────────────────────────────────
 def test_cutaway_filter_shifts_each_clip_to_its_start():
     text, label = filters.cutaways("[v1]", [{"start": 1.0, "end": 2.0}, {"start": 3.0, "end": 4.5, "alpha": True}], 5, 30)
-    assert "[5:v]fps=30,setpts=PTS-STARTPTS+1.000000/TB[cut0]" in text
+    assert "[5:v]fps=30,setpts=N+30,settb=AVTB,setpts=PTS-6667[cut0]" in text
     assert "[v1][cut0]overlay=0:0:eof_action=repeat:enable='between(t,0.983333,1.983333)'[vcut0]" in text
-    assert "[6:v]fps=30,format=rgba,setpts=PTS-STARTPTS+3.000000/TB[cut1]" in text
+    assert "[6:v]fps=30,format=rgba,setpts=N+90,settb=AVTB,setpts=PTS-6667[cut1]" in text
     assert "[vcut0][cut1]overlay=0:0:format=auto:eof_action=repeat:enable='between(t,2.983333,4.483333)'[vcut1]" in text
     assert label == "[vcut1]"
 
@@ -81,7 +81,7 @@ def test_cutaway_filter_puts_clips_on_the_frame_grid_and_fades_them():
     items = [{"start": 1.59, "end": 3.053, "fade_in": 0.2, "hold": 0.2333}, {"start": 3.053, "end": 4.0, "fade_in": 0.2,
                                                                             "fade_out": 0.2}]
     text, _ = filters.cutaways("[v1]", items, 1, 30)
-    assert "setpts=PTS-STARTPTS+1.600000/TB" in text                 # 1.59 s is not a frame: 1.6 s is
+    assert "setpts=N+48," in text                 # 1.59 s is not a frame: 1.6 s is
     assert "tpad" not in text and text.count("eof_action=repeat") == 2   # its last frame held by the overlay…
     assert "between(t,1.583333,3.283300)" in text                    # its window reaches into the next one
     assert "format=yuva420p,fade=t=in:st=1.600000:d=0.2000:alpha=1" in text

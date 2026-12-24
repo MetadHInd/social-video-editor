@@ -15,6 +15,7 @@ A clip that passed only just (relevance or interest within BORDER of `broll.min_
 """
 from __future__ import annotations
 
+import copy
 import time
 from pathlib import Path
 
@@ -23,26 +24,35 @@ import numpy as np
 from ..domain import decide as dd
 from ..domain import director, footage, review
 from ..domain import products as dp
+from ..domain.broll_text import say, translate
+from ..domain.changes import KEYS as CHANGE_KEYS
 from ..domain.cutaways import FREE_SECONDS, kind_of
 from ..domain.footage import FootageError
-from ..domain.models import Project, UserError
+from ..domain.graphics.backing import asked, spoken_words
+from ..domain.models import PlanError, Project, UserError
 from ..domain.timeline import compute_timeline
 from ..log import log
-from .cutaways import footage_records, place_cutaways
+from .backdrops import footage_name, graphics_of, named, refused_in
+from .cutaways import arrange, footage_rule, place_cutaways
 from .decide import run_decided
+from .footage_use import Unreadable, in_use, named_by, read_entries
 from .products import vision_available
 from .services import Services
 
 SEARCH_CACHE = footage.SEARCH_CACHE
 SEARCH_TTL = 24 * 3600                      # stock libraries ask for search answers to be cached a day
 PREVIEWS = "footage_preview"                # in the project cache: small copies of long videos, deleted after use
+NO_PLACE = "the graphic {template} has no place that footage can take: it would not be seen"
+BEHIND = "backdrop of"                      # name of the cue of a clip that goes under a graphic
 SHOWN = 3                                   # candidates listed per cue by --dry-run
 PAD = 0.5                                   # seconds kept around the piece of a long video
-CARD_CONTENT = ("text", "items", "value", "data", "nodes", "rows", "lines", "image")   # what makes a drawn card show something
+CARD_CONTENT = ("text", "items", "value", "data", "nodes", "rows", "lines", "image", "to", "places", "highlight")   # what makes a drawn card show something
 AUTO_DIRECTOR = "director"                  # "_auto" of the b-roll the director proposed (domain/director.py)
 LOOK_FPS = 1.0                              # frames per second the vision model looks at in a downloaded clip
 MOTION_FRAMES = (0.15, 0.4, 0.65, 0.9)      # where in the chosen piece its motion is measured
 INTEREST_WEIGHT = 1.0                       # how much "alive" counts against "on the subject" when ranking
+CLOSE_LOOK = 0.02                           # stills whose scores differ less than this look equally good
+CLOSE_FIT = 0.09                            # …and, without stills, clips at most two places apart that fit equally well
 STILL_SLACK = 0.02                          # a still may score this much under the minimums and still be tried
 TEXT_FPS = 4.0                              # frames per second searched for printed text (ads change fast; it is cheap)
 CROP_FRAMES = (0.2, 0.5, 0.8)               # where in the chosen piece the crops are compared
@@ -127,6 +137,21 @@ class _Looker:
                 "motion": round(motion, 4),
                 "interest": None if lively is None else footage.interest(lively, 0.0, motion)}
 
+    def place(self, path: Path, query: str) -> tuple[tuple[float, float] | None, float | None]:
+        """(focus, fit) of a whole clip in this frame, chosen as for the clips of a plan; (None, None)
+        for a clip that is framed in the middle."""
+        info = self.svc.probe.probe(path)
+        spans = footage.crop_spans(info.get("width") or 0, info.get("height") or 0, self.W, self.H)
+        if len(spans) == 1:
+            return None, None
+        t_text, boxes = self.svc.video.text_boxes(str(path), 1.0)
+        v = query_emb = None
+        if self.ok:
+            v = self.vision_settings()
+            query_emb = np.asarray(self.svc.visual.text_embeddings([query], v), np.float32)
+        duration = float(info.get("duration") or 0)
+        return self._frame(path, info, spans, 0.0, duration, duration, t_text, boxes, query_emb, v)[:2]
+
     def _frame(self, path, info, spans, start, seconds, duration, t_text, boxes, query_emb, v):
         """(focus, fit, text share) of a clip of another shape, from a few frames of the chosen piece: the
         subject whole (cropped around it, or shown large over a blurred copy when it is wider than the
@@ -136,8 +161,9 @@ class _Looker:
         inside = [i for i, x in enumerate(t_text) if start - 1e-6 <= x < end] or ([footage.nearest(t_text, start)] if t_text else [])
         frames = self.svc.video.read_frames(str(path), at)
         wide = spans[0][0] != spans[-1][0]
+        profiles = [footage.detail_profile(f[:, :, ::-1], 1 if wide else 0) for f in frames]
         shape = footage.framing(info.get("width") or 0, info.get("height") or 0, self.W, self.H,
-                                footage.subject_span([footage.detail_profile(f[:, :, ::-1], 1 if wide else 0) for f in frames]))
+                                footage.subject_span(profiles), footage.subject_span(profiles, footage.WHOLE_MASS))
         if shape["mode"] in ("crop", "fit"):
             f = shape["focus"]
             show = shape.get("fit") or (spans[0][2][2] - spans[0][2][0] if wide else spans[0][2][3] - spans[0][2][1])
@@ -175,14 +201,73 @@ def _lengths(svc: Services, cfg: dict, plan: dict, W: int, H: int, base: Path | 
     return {c.index: c.end - c.start for c in placed}
 
 
-def _search(svc: Services, cache: dict, src, query: str, limit: int, orientation: str, language: str,
+def _behind(plan: dict, takes) -> tuple[list[tuple[str, dict, dict]], list[dict]]:
+    """The graphics that ask for a clip behind them with words → ([(name of the cue, a cue like the b-roll ones, the graphic)],
+    [what to tell of the ones where it would not be seen]: nothing is looked for them). takes: cutaways.footage_rule."""
+    out, not_seen = [], []
+    for where, i, entry in graphics_of(plan):
+        try:
+            ask = asked(entry)
+        except PlanError as e:
+            raise PlanError(f"{named(where, i, entry)}: {e}") from None
+        if ask is None or not ask.query:
+            continue
+        name = f"{BEHIND} {where} {i + (where == 'shot')}"
+        if not takes(entry):
+            not_seen.append({"n": name, "query": ask.query, "status": "not_seen", "file": ask.file or None, "candidates": [],
+                             "notes": [NO_PLACE.format(template=entry.get("template"))]})
+        else:
+            out.append((name, {"query": ask.query, "_behind": True, "said": " ".join(sorted(spoken_words(entry))),
+                               **({"file": ask.file} if ask.file else {})}, entry))
+    return out, not_seen
+
+
+def _behind_lengths(cfg: dict, plan: dict, lengths: dict[int, float]) -> dict[str, float]:
+    """{name of the cue: seconds its graphic is on screen}."""
+    out = {f"{BEHIND} cutaway {i}": seconds for i, seconds in lengths.items()}
+    try:
+        out.update({f"{BEHIND} shot {k.index + 1}": k.dur for k in compute_timeline(plan, cfg)})
+    except (UserError, KeyError, TypeError, ValueError):
+        pass
+    return out
+
+
+def _mark_behind(svc: Services, project: Project, cfg: dict, plan: dict, records: dict[str, dict], W: int, H: int, takes) -> None:
+    """Writes in each record when its clip is seen under a graphic ("behind": [{"graphic", "start", "end"}], seconds of the
+    video as the plan is now), and takes it away from the ones that are not."""
+    if not records:
+        return
+    seen: dict[str, list[dict]] = {}
+    try:
+        tl = compute_timeline(plan, cfg)
+        done = arrange(svc, cfg, copy.deepcopy(plan), tl, W, H, None, None, project.dir)
+        when = {("cutaway", c.index): (c.start, c.end) for c in done.cutaways} | {("shot", k.index): (k.out_start, k.out_end) for k in tl}
+        for where, specs in (("shot", done.shots), ("cutaway", done.specs)):
+            for i, spec in specs.items():
+                ask = asked(spec)
+                file = footage_name(svc, project.dir, records, Path(ask.file).expanduser()) if ask is not None and ask.file else ""
+                if file in records and takes(spec):
+                    start, end = when[where, i]
+                    seen.setdefault(file, []).append(
+                        {"graphic": f"{where} {i + (where == 'shot')}", "start": round(start, 2), "end": round(end, 2)})
+    except (UserError, KeyError, TypeError, ValueError):
+        return                                  # a plan that cannot be placed yet: the render says why
+    for file, rec in records.items():
+        rec.pop("behind", None)
+        if file in seen:
+            rec["behind"] = sorted(seen[file], key=lambda x: x["start"])
+
+
+def _search(svc: Services, cache: dict, src, query: str, limit: int, orientation: str | None, language: str,
             brand: dict | None, now: float) -> list[dict]:
-    key = "|".join([src.name, language, orientation, (brand or {}).get("channel_id", ""), query])
+    """A source's answer, cached a day (asked again when more results are wanted than were asked then)."""
+    key = "|".join([src.name, language, orientation or "any", (brand or {}).get("channel_id", ""), query])
     hit = cache.get(key)
-    if isinstance(hit, dict) and now - float(hit.get("at", 0)) < SEARCH_TTL:
+    if isinstance(hit, dict) and now - float(hit.get("at", 0)) < SEARCH_TTL \
+            and int(hit.get("limit") or limit) >= limit:
         return hit["candidates"]
     found = src.search(query, limit, orientation, language, brand)
-    cache[key] = {"at": round(now), "candidates": found}
+    cache[key] = {"at": round(now), "limit": limit, "candidates": found}
     return found
 
 
@@ -197,10 +282,10 @@ def _merged(found: list[dict]) -> list[dict]:
     return out
 
 
-def _describe(c: dict) -> str:
-    size = f"{c['width']}×{c['height']}" if c.get("width") and c.get("height") else "size unknown"
+def _describe(c: dict, language: str = "en") -> str:
+    size = f"{c['width']}×{c['height']}" if c.get("width") and c.get("height") else say("size unknown", language)
     title = f" “{c['title'][:40]}”" if c.get("title") else ""
-    return (f"{c['source']} {c['id']}{title} · {c.get('author') or 'unknown author'} · {c.get('license') or '?'} · "
+    return (f"{c['source']} {c['id']}{title} · {c.get('author') or say('unknown author', language)} · {c.get('license') or '?'} · "
             f"{size} · {float(c.get('duration') or 0):.0f} s · {c.get('page') or ''}")
 
 
@@ -214,21 +299,38 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
     if plan is None:
         raise UserError(f"No plan.json in {project.dir}: run `sve plan {project.name}` first")
     cues = [(i, c) for i, c in enumerate(plan.get("cutaways") or []) if kind_of(c, i) == "broll"]
-    out = {"cues": [], "fetched": 0, "missing": 0, "dry_run": dry_run}
+    W, H = int(cfg["output"]["width"]), int(cfg["output"]["height"])
+    takes = footage_rule(svc, cfg, W, H, base=project.dir)
+    behind, not_seen = _behind(plan, takes)  # clips to go under a graphic: looked for like the others, written on the graphic
+    cues += [(name, c) for name, c, _ in behind]
+    out = {"cues": not_seen, "fetched": 0, "missing": 0, "dry_run": dry_run}
     if not cues:
+        if not dry_run:                     # clips left by an earlier plan: their record says so
+            records = _records(svc, project)
+            told = copy.deepcopy(records)
+            _mark_turned_down(plan, records)
+            _mark_used(svc, project, plan, records)
+            _mark_behind(svc, project, cfg, plan, records, W, H, takes)
+            if records != told:
+                _write_records(svc, project, records)
         return out
     s = footage.settings(cfg)
     sources = svc.footage or {}
     listed = allowed_brands(svc, cfg)
-    W, H = int(cfg["output"]["width"]), int(cfg["output"]["height"])
     orientation = "portrait" if H > W else "landscape" if W > H else "square"
     language = str(cfg.get("language", "es"))
     lengths = _lengths(svc, cfg, plan, W, H, project.dir)
+    lengths.update(_behind_lengths(cfg, plan, lengths))
     keep_match = float(review.settings(cfg)["clip_match"]) > 0       # sve make judges the clips' match (review.clip_match)
-    records = footage_records(svc, project)
+    records = _records(svc, project)
+    _mark_turned_down(plan, records)
+    most = footage.max_bytes(s)
+    for src in sources.values():
+        src.max_bytes = most
     cache_path = project.cache / SEARCH_CACHE
     cache = svc.projects.read_json(cache_path)
     cache = cache if isinstance(cache, dict) else {}
+    svc.projects.remove(project.cache / PREVIEWS)               # what an interrupted run left there
     looker = _Looker(svc, project, cfg, W, H)
     now = time.time()
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
@@ -240,10 +342,12 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
     rejected_path = project.cache / REJECTED
     turned_down = {tuple(x) for x in svc.projects.read_json(rejected_path) or [] if isinstance(x, list) and len(x) == 2}
     taken = set()                           # clips the video already shows: never the same one in two places
+    authors = set()                         # …and who filmed them: another author's clips are tried first
     for _, c in cues:
         rec = records.get(str(c.get("file") or ""))
         if rec and not force and svc.projects.exists(project.dir / str(c["file"])):
             taken.add((rec.get("source"), _clip_id(str(c["file"]), rec)))
+            authors.add(footage.author_key(rec))
     for i, c in cues:
         query = str(c.get("query") or "").strip()
         entry = {"n": i, "query": query, "status": "missing", "file": c.get("file"), "notes": [], "candidates": []}
@@ -298,13 +402,15 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
                 continue
             if dry_run:
                 entry["status"], entry["source"] = "candidates", name
-                entry["candidates"] = [_describe(x) for x in ranked[:SHOWN]]
+                entry["candidates"] = ranked[:SHOWN]
                 break
-            got = _take(svc, project, src, ranked, query, need, s, looker, entry, said)
+            got = _take(svc, project, src, ranked, query, need, s, looker, entry, said,
+                        frozenset() if _retry else authors)         # after a "no", the clips' own order decides
             if got is None:
                 continue
-            cand, path, start, score, piece, focus, fit, interest = got
-            file = f"{footage.FOLDER}/{path.name}"
+            cand, piece_file, start, score, piece, focus, fit, interest = got
+            file = _store(svc, project, records, piece_file, footage.record(
+                cand, "", svc.projects.file_hash(piece_file), query, stamp, piece))
             old = str(c.get("file") or "")
             before, old_rec = dict(c), records.get(old)
             c["file"], c["clip_start"] = file, round(start, 3)
@@ -316,19 +422,21 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
                 c["focus_x"], c["focus_y"] = focus
             if fit:                                         # the subject is wider than a crop: shown whole, large
                 c["fit"] = fit
-            if on_screen > footage.limit(src.kind, s) + 0.05:
+            if c.get("_behind"):                            # it goes round when it is short: nothing to hold
+                pass
+            elif on_screen > footage.limit(src.kind, s) + 0.05:
                 c["seconds"] = footage.limit(src.kind, s)
                 entry["notes"].append(f"on screen {on_screen:.1f} s → held to {c['seconds']:g} s "
                                       f"(broll.max_seconds.{src.kind})")
-            records[file] = footage.record(cand, file, svc.projects.file_hash(path), query, stamp, piece)
             taken.add((cand.get("source"), str(cand.get("id"))))
-            if old and old != file:
-                records.pop(old, None)
+            authors.add(footage.author_key(cand))
+            if old and old != file and svc.projects.is_gone(project.dir / old, project.dir / footage.FOLDER):
+                records.pop(old, None)              # a clip replaced but still there keeps its record (unused now)
             entry.update(status="fetched", file=file, source=name, author=cand.get("author"),
                          license=cand.get("license"), seconds=round(need, 2),
                          score=None if score is None else round(float(score), 3))
             near = borderline(score, interest, s)
-            if near is not None:
+            if near is not None and not c.get("_behind"):
                 doubts.append({"n": i, "entry": entry, "before": before, "old": old, "old_rec": old_rec, "file": file,
                                "at": round(start + need / 2, 2), "said": said or query, "clip": f"{name} {cand.get('id')}",
                                "key": (cand.get("source"), str(cand.get("id"))),
@@ -337,15 +445,21 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
             break
         if entry["status"] == "missing" and not entry["notes"]:
             entry["notes"].append("no source could be tried (broll.sources)")
+    for name, c, owner in behind:
+        if c.get("file") and not dry_run and any(e["n"] == name and e["status"] == "fetched" for e in out["cues"]):
+            owner.pop("backdrop_query", None)
+            owner["backdrop"] = {"broll": c["query"], "footage": c["file"], "start": c["clip_start"],
+                                 **{k: c[k] for k in ("focus_x", "focus_y") if c.get(k) is not None}}
     if not dry_run:                         # no clip passed: an illustrated card with what is said, instead
         said = {int(x["n"]): x for x in plan.get("sentences") or [] if isinstance(x, dict) and x.get("words")}
         main = director.topic(list(said.values()))
         cards: dict[int, dict] = {}
         fallback = bool(s.get("fallback_card", True))
-        if doubts or (fallback and any(e["status"] == "missing" for e in out["cues"])):
+        shown = [e for e in out["cues"] if isinstance(e["n"], int)]         # (a graphic without its clip keeps its normal place)
+        if doubts or (fallback and any(e["status"] == "missing" for e in shown)):
             frames: dict[int, Path | None] = {}
             drop, by, cards = run_decided(svc, project, lambda decide: _settle(
-                svc, project, plan, out["cues"], doubts, frames, said, main, fallback, language, decide))
+                svc, project, plan, shown, doubts, frames, said, main, fallback, language, decide))
             for d in doubts:
                 if d["n"] in drop:
                     _drop(svc, project, plan, records, d, by[d["n"]])
@@ -355,24 +469,25 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
                 turned_down |= {d["key"] for d in doubts if d["n"] in drop}
                 svc.projects.write_json(rejected_path, sorted(list(k) for k in turned_down))
                 svc.projects.write_json(cache_path, cache)
-                svc.projects.write_json(project.dir / footage.FOLDER / footage.RECORD, [records[k] for k in sorted(records)])
+                _write_records(svc, project, records)
                 svc.projects.save_plan(project, plan)
                 log(f"B-roll: {len(drop)} clip(s) turned down; trying the next candidates")
                 return fetch_broll(svc, project, dry_run, False, _retry=True)
             if drop:                        # turned down again: never downloaded for this project again either
                 turned_down |= {d["key"] for d in doubts if d["n"] in drop}
                 svc.projects.write_json(rejected_path, sorted(list(k) for k in turned_down))
-        for e in out["cues"]:
+        for e in shown:
             c = plan["cutaways"][e["n"]]
             if e["status"] != "missing" or not s.get("fallback_card", True):
                 continue
             card = cards.get(e["n"]) or {}
-            keep = {k: c[k] for k in ("at_sentence", "until_sentence", "from_word", "seconds", "note", "_decided") if k in c}
-            shown = next((str(card[k]) for k in CARD_CONTENT if card.get(k)), "")
-            if card.get("template") and shown:          # a title, a scene, a list, a figure, bars… anything with content
+            keep = {k: c[k] for k in ("at_sentence", "until_sentence", "from_word", "seconds", "note", "_decided", *CHANGE_KEYS,
+                                      "_change") if k in c}
+            content = next((str(card[k]) for k in CARD_CONTENT if card.get(k)), "")
+            if card.get("template") and content:          # a title, a scene, a list, a figure, bars… anything with content
                 plan["cutaways"][e["n"]] = {"type": "graphic", **card, **keep, "_auto": c.get("_auto") or "card"}
                 e["status"] = "card"
-                e["notes"].append(f"no clip passed: an illustrated card instead ({card['template']} “{shown}”)")
+                e["notes"].append(f"no clip passed: an illustrated card instead ({card['template']} “{content}”)")
             elif c.get("_auto") == AUTO_DIRECTOR:
                 plan["cutaways"][e["n"]] = None
                 e["status"] = "dropped"
@@ -380,7 +495,8 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
             else:
                 continue
             changed = True
-        plan["cutaways"] = [c for c in plan["cutaways"] if c is not None]
+        if plan.get("cutaways"):
+            plan["cutaways"] = [c for c in plan["cutaways"] if c is not None]
     out["fetched"] = sum(e["status"] == "fetched" for e in out["cues"])
     out["missing"] = sum(e["status"] in ("missing", "no_query") for e in out["cues"])
     svc.projects.write_json(cache_path, cache)
@@ -388,24 +504,122 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
     if dry_run:
         return out
     credits_changed = _credit_overlays(plan, records, s)
-    used = {str(c.get("file")) for c in plan.get("cutaways") or [] if c.get("file")}
-    for file, rec in records.items():
-        rec["used"] = file in used
+    _mark_used(svc, project, plan, records)
+    _mark_behind(svc, project, cfg, plan, records, W, H, takes)
     if records:
-        svc.projects.write_json(project.dir / footage.FOLDER / footage.RECORD, [records[k] for k in sorted(records)])
+        _write_records(svc, project, records)
     if changed or credits_changed:
         svc.projects.save_plan(project, plan)
     return out
 
 
-def _by_stills(svc: Services, project: Project, src, ranked: list[dict], query: str, said: str, s: dict,
-              looker: _Looker, entry: dict) -> list[dict]:
-    """The candidates in the order their stills say (the ones that look like what is said and alive
+def _mark_turned_down(plan: dict, records: dict[str, dict]) -> None:
+    """Writes in the record of each clip turned down for a cue that it was: the cue may go, or become a card."""
+    for file in refused_in(plan):
+        if file in records:
+            records[file][footage.TURNED_DOWN] = True
+
+
+def _records(svc: Services, project: Project) -> dict[str, dict]:
+    return {r["file"]: r for r in _entries(svc, project) if footage.has_file(r)}
+
+
+def _entries(svc: Services, project: Project) -> list[dict]:
+    """footage/credits.json to be completed and written again: one that cannot be read is never overwritten."""
+    try:
+        return read_entries(svc, project.dir / footage.FOLDER)
+    except Unreadable:
+        raise UserError(f"{project.dir / footage.FOLDER / footage.RECORD} cannot be read; it says where the clips come from, "
+                        "so it is not overwritten: fix its JSON first") from None
+
+
+def _write_records(svc: Services, project: Project, records: dict[str, dict]) -> None:
+    folder = project.dir / footage.FOLDER
+    svc.projects.make_folder(folder)
+    with svc.projects.locked(folder):
+        _put_records(svc, project, records)
+
+
+def _put_records(svc: Services, project: Project, records: dict[str, dict], without: str = "") -> None:
+    """Writes the records over the ones on disk (the folder is locked). What only the disk has stays: entries
+    without a file, a second record of a file, and clips another run added meanwhile — not the ones that are gone,
+    nor `without`."""
+    folder = project.dir / footage.FOLDER
+    left, out = dict(records), []
+    for r in reversed(_entries(svc, project)):
+        file = r["file"] if footage.has_file(r) else None
+        if file in left:
+            out.append(left.pop(file))
+        elif file is None or file in records or (file != without and not svc.projects.is_gone(project.dir / file, folder)):
+            out.append(r)
+    svc.projects.replace_json(folder / footage.RECORD, sorted([*reversed(out), *left.values()], key=lambda r: str(r.get("file") or "")))
+
+
+def _store(svc: Services, project: Project, records: dict[str, dict], piece: Path, rec: dict) -> str:
+    """Moves a finished piece into footage/ under a name nobody uses → "footage/<name>". Its record is written
+    before the file is there, so an interruption never leaves a clip without its origin."""
+    folder = project.dir / footage.FOLDER
+    svc.projects.make_folder(folder)
+    with svc.projects.locked(folder):
+        named = [Path(f).name for f in (*records, *_records(svc, project))]
+        file = f"{footage.FOLDER}/{free_name(svc, folder, piece.name, named)}"
+        records[file] = {"file": file, **{k: v for k, v in rec.items() if k != "file"}}
+
+        def undo() -> None:
+            records.pop(file, None)
+            _put_records(svc, project, records, without=file)
+        publish_recorded(svc, piece, project.dir / file, lambda: _put_records(svc, project, records), undo)
+    return file
+
+
+def publish_recorded(svc: Services, src: Path, dst: Path, write, undo) -> None:
+    """Writes the record (`write`), then moves the file to its place. If that does not happen, the record goes
+    again (`undo`) — unless the file did arrive: then it keeps its record."""
+    write()
+    try:
+        svc.projects.move_new(src, dst)
+    except BaseException as e:
+        if isinstance(e, FileExistsError) or not svc.projects.exists(dst):
+            undo()
+        raise
+
+
+def free_name(svc: Services, folder: Path, name: str, also: list[str] | tuple = ()) -> str:
+    """`name`, or name_2, name_3… when `folder` (or a record: also) has something with that stem: a file that is
+    there is never replaced. Capitals and the form of the accents do not count (nor do they on many disks)."""
+    taken = {footage.same_letters(Path(n).stem) for n in (*svc.projects.names_in(folder), *also)}
+    stem, ext, n = Path(name).stem, Path(name).suffix, 1
+    while footage.same_letters(stem if n == 1 else f"{stem}_{n}") in taken:
+        n += 1
+    return f"{stem if n == 1 else f'{stem}_{n}'}{ext}"
+
+
+def _mark_used(svc: Services, project: Project, plan: dict, records: dict[str, dict]) -> bool:
+    """Writes in each record whether the project uses its clip (footage_use.py: the rule of --clean too, except
+    that the clips a cue turned down are not in use) → whether any changed."""
+    try:
+        named = named_by(svc, project, [plan], skip=(footage.REFUSED_KEY,))
+    except Unreadable as e:
+        log(f"B-roll: {e} cannot be read; the `used` flags of {footage.RECORD} stay as they are")
+        return False
+    before = [r.get("used") for r in records.values()]
+    for file, rec in records.items():
+        rec["used"] = in_use(svc, project, file, named)
+    return before != [r["used"] for r in records.values()]
+
+
+def _by_stills(svc: Services, project: Project, src, ranked: list[dict], query: str, said: str, need: float, s: dict,
+              looker: _Looker, entry: dict, authors: set | frozenset = frozenset()) -> tuple[list[dict], list[dict]]:
+    """(the order to try them, the plain order) of the candidates. Plain: the candidates in the order their stills say (the ones that look like what is said and alive
     first); the ones whose still is clearly off are left out. Without the vision model, or without
-    stills, the order is kept."""
+    stills, the order is kept. To try: close scores settled by who filmed them (footage.new_authors_first)."""
+    def as_ranked() -> tuple[list[dict], list[dict]]:          # the score footage.rank gave them
+        marks = [footage.fit(c, looker.W, looker.H, need) - 0.04 * k for k, c in enumerate(ranked)]
+        return footage.new_authors_first(ranked, authors, marks, CLOSE_FIT), ranked
+
     pool = ranked[:max(int(s["thumbnails"]), 0)]
     if not looker.ok or not pool:
-        return ranked
+        return as_ranked()
     files = []
     for c in pool:
         try:
@@ -414,7 +628,7 @@ def _by_stills(svc: Services, project: Project, src, ranked: list[dict], query: 
             files.append(None)
     shown = [k for k, f in enumerate(files) if f is not None]
     if not shown:
-        return ranked
+        return as_ranked()
     emb = svc.visual.picture_embeddings([files[k] for k in shown], looker.vision_settings())
     rel, alive = looker.judge(emb, query, said)
     marks = {}
@@ -433,24 +647,43 @@ def _by_stills(svc: Services, project: Project, src, ranked: list[dict], query: 
     keep.sort(key=lambda x: (x[0], x[1]), reverse=True)
     if off:
         entry["notes"].append(f"{src.name}: {off} of {len(pool)} left out by their still (off the subject or dull)")
-    return [c for _, _, c in keep] + ranked[len(pool):]
+    plain, rest = [c for _, _, c in keep], ranked[len(pool):]
+    return footage.new_authors_first(plain, authors, [x[0] for x in keep], CLOSE_LOOK) + rest, plain + rest
 
 
 def _take(svc: Services, project: Project, src, ranked: list[dict], query: str, need: float, s: dict,
-          looker: _Looker, entry: dict, said: str = ""):
+          looker: _Looker, entry: dict, said: str = "", authors: set | frozenset = frozenset()):
     """Downloads the best candidates of one source and keeps the one that shows the query best and no
-    printed text → (candidate, file, start inside the file, score, piece of the original, focus) or None.
+    printed text → (candidate, its piece in the project cache, start inside it, score, piece of the original,
+    focus, fit, interest) or None.
     Only the piece that is used is kept (plus PAD on each side): a stock clip is cut out of the download,
-    an official one is downloaded again as that piece alone, in full quality."""
-    folder = project.dir / footage.FOLDER
+    an official one is downloaded again as that piece alone, in full quality.
+
+    Another author's clips go first (authors: the ones already shown), but that only adds tries: if none of
+    them will do, the ones the plain order would have tried are tried too."""
     several = max(int(s["candidates"]), 1) if looker.ok else 1      # nothing to compare them with: the first is taken
     tries = several + EXTRA_TRIES
+    preferred, plain = _by_stills(svc, project, src, ranked, query, said, need, s, looker, entry, authors)
+    looked: list[dict] = []
+    for order in (preferred, plain[:tries]):
+        got = _best_of(svc, project, src, [c for c in order if c not in looked], several, tries, looked, query, need, s,
+                       looker, entry, said)
+        if got is not None:
+            return got
+    return None
+
+
+def _best_of(svc: Services, project: Project, src, order: list[dict], several: int, tries: int, looked: list[dict], query: str,
+             need: float, s: dict, looker: _Looker, entry: dict, said: str):
+    """_take for one order of the candidates: `several` clips that pass are compared, out of `tries` downloads at
+    most. looked: every candidate downloaded is added to it."""
+    folder = project.cache / PREVIEWS / "piece"
     tried: list[tuple[float, int, dict, Path, dict]] = []
     downloads = 0
-    ranked = _by_stills(svc, project, src, ranked, query, said, s, looker, entry)
-    for k, cand in enumerate(ranked):
+    for k, cand in enumerate(order):
         if len(tried) >= several or downloads >= tries:
             break
+        looked.append(cand)
         dest = project.cache / PREVIEWS / footage.file_name(cand)
         try:
             downloads += 1
@@ -647,33 +880,38 @@ def _credit_overlays(plan: dict, records: dict[str, dict], s: dict) -> bool:
     return True
 
 
-def broll_lines(result: dict) -> list[str]:
-    """What `sve broll` prints."""
+def broll_lines(result: dict, language: str = "en") -> list[str]:
+    """What `sve broll` prints, in `language` (the project's; domain/broll_text.py)."""
+    def tell(template: str, **values) -> str:
+        return say(template, language, **values)
+
     cues = result["cues"]
     if not cues:
-        return ["The plan has no broll cutaways (a [broll query=\"…\"] cue in the script adds one)."]
+        return [tell('The plan has no broll cutaways (a [broll query="…"] cue in the script adds one).')]
     kept = sum(e["status"] == "kept" for e in cues)
-    head = (f"B-roll: {len(cues)} cues · {result['fetched']} fetched · {kept} already had a clip · "
-            f"{result['missing']} without a clip")
     if result["dry_run"]:
-        head = f"B-roll (dry run, nothing downloaded): {len(cues)} cues · {kept} already have a clip"
-    lines = [head]
+        lines = [tell("B-roll (dry run, nothing downloaded): {n} cues · {kept} already have a clip", n=len(cues), kept=kept)]
+    else:
+        lines = [tell("B-roll: {n} cues · {fetched} fetched · {kept} already had a clip · {missing} without a clip",
+                      n=len(cues), fetched=result["fetched"], kept=kept, missing=result["missing"])]
     for e in cues:
         what = f"  [{e['n']}] “{e['query']}”" if e["query"] else f"  [{e['n']}] {e.get('file')}"
         if e["status"] == "kept":
-            lines.append(f"{what}: keeps {e['file']}")
+            lines.append(tell("{cue}: keeps {file}", cue=what, file=e["file"]))
         elif e["status"] == "fetched":
-            score = f", match {e['score']:.2f}" if e.get("score") is not None else ""
-            lines.append(f"{what}: {e['file']} — {e['source']}, {e.get('author') or 'unknown author'}, "
+            score = f", {tell('match {score}', score=format(e['score'], '.2f'))}" if e.get("score") is not None else ""
+            lines.append(f"{what}: {e['file']} — {e['source']}, {e.get('author') or tell('unknown author')}, "
                          f"{e.get('license') or '?'} ({e['seconds']:g} s{score})")
         elif e["status"] == "candidates":
-            lines.append(f"{what}: would look at")
-            lines += [f"      {c}" for c in e["candidates"]]
+            lines.append(tell("{cue}: would look at", cue=what))
+            lines += [f"      {_describe(c, language)}" for c in e["candidates"]]
+        elif e["status"] == "not_seen":
+            lines.append(tell("{cue}: not looked for", cue=what))
         elif e["status"] in ("dropped", "card"):
-            lines.append(f"{what}: no clip found")
+            lines.append(tell("{cue}: no clip found", cue=what))
         else:
-            lines.append(f"{what}: ⚠ no clip")
-        lines += [f"      · {n}" for n in e["notes"]]
+            lines.append(tell("{cue}: ⚠ no clip", cue=what))
+        lines += [f"      · {translate(n, language)}" for n in e["notes"]]
     if not result["dry_run"] and result["fetched"]:
-        lines.append(f"Record: {footage.FOLDER}/{footage.RECORD} · next: sve render <project> --draft")
+        lines.append(tell("Record: {file} · next: sve render <project> --draft", file=f"{footage.FOLDER}/{footage.RECORD}"))
     return lines

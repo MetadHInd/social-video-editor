@@ -21,11 +21,12 @@ src/social_video_editor/
 ├── adapters/      implementations: ffmpeg/, opencv/, librosa/, whisper/, pillow/, files/, system/, ytdlp/, clip/, upscale/, skia/,
 │                  footage/
 ├── application/   use cases: analyze, plan (explainer), render (cutaways), thumbs, view, report, check, products,
-│                  music, enhance, graphic, broll, make, project
+│                  music, enhance, graphic, broll, broll_query (clips without a project), broll_unused, footage_use, make, project, transcribe, audio_track (sve audio)
 ├── container.py   composition root: wires every port to its adapter (build_services)
 ├── cli.py         argparse front end (`sve …`)
 ├── recipes/       packaged YAML recipes (base.yaml + one per video type)
-└── data/vocabulary/  packaged product names (es/en) for the vision model
+├── data/vocabulary/  packaged product names (es/en) for the vision model
+└── data/atlas/    packaged countries, regions and cities of the `map` graphic (docs/ATLAS.md)
 ```
 
 Dependency rule: `domain` imports nothing from the other layers; `application` uses `domain` and
@@ -37,21 +38,23 @@ the `Services` bundle of ports (`application/services.py`); `adapters` implement
 | Port (`ports/__init__.py`) | Adapter | Role |
 |---|---|---|
 | `MediaProbe` | `adapters/ffmpeg/probe.py` · `FfprobeMediaProbe` | Size (with rotation), fps, duration, audio, HDR/HLG flags. |
-| `VideoEncoder` | `adapters/ffmpeg/encoder.py` · `FfmpegEncoder` | Proxies, 16 kHz wav, one segment per shot, raw-frame segments (opaque, or with transparency: `encode_overlay`), final compose (transitions, cutaways laid over the joined picture, text layer, music, sfx; long videos joined in chunks, `render.chunk_*`), loudness mastering, cover; AutoMix song features and the rendered playlist mix (`music_features`, `render_automix`, in `automix_render.py`; plan in `domain/automix.py`). Filter strings live in `adapters/ffmpeg/filters.py`; the HLG→SDR LUT in `luts.py`. |
+| `VideoEncoder` | `adapters/ffmpeg/encoder.py` · `FfmpegEncoder` | Proxies, 16 kHz wav, one segment per shot, raw-frame segments (opaque, or with transparency: `encode_overlay`), final compose (transitions, cutaways laid over the joined picture, text layer, music, sfx; long videos joined in chunks, `render.chunk_*`), loudness mastering, cover; for `sve audio` (`application/audio_track.py`): `lower_breaths` (the pauses of a voice track lowered), `place_audio` (a track at an offset of the video's timeline), `music_under_voice` (the music bed measured against a voice track, `voice_mix.py`) and `mix_audio` (tracks mixed under the picture, copied); AutoMix song features and the rendered playlist mix (`music_features`, `render_automix`, in `automix_render.py`; plan in `domain/automix.py`). Filter strings live in `adapters/ffmpeg/filters.py`; the HLG→SDR LUT in `luts.py`. |
 | `VideoAnalyzer` | `adapters/opencv/video_analyzer.py` · `OpenCvVideoAnalyzer` | Per-frame samples (brightness, sharpness, motion, color), scene changes (PySceneDetect), frame reading, the presenter's face (`faces.py`: Haar cascade on OpenCV 4, YuNet on OpenCV 5 with a small model in the user cache), lines of printed text (`text.py`, no model). |
 | `AudioAnalyzer` | `adapters/librosa/audio_analyzer.py` · `LibrosaAudioAnalyzer` | Loudness/peaks of a source; tempo, beat grid and drop of a song (math in `domain/music.py`). |
-| `Transcriber` | `adapters/whisper/transcriber.py` · `WhisperTranscriber` | Word-level faster-whisper transcription, run in a subprocess (`worker.py`) because OpenCV and PyAV libraries clash in one process. |
+| `Transcriber` | `adapters/whisper/transcriber.py` · `WhisperTranscriber` | Word-level faster-whisper transcription, run in a subprocess (`worker.py`) because OpenCV and PyAV libraries clash in one process. The worker decodes any audio with FFmpeg (`decode.py`, 16 kHz mono through a pipe); `run_worker` gives each run a time limit, announces a model download and retries once with a model already downloaded. |
 | `TextRenderer` | `adapters/pillow/text_layer.py` · `PillowTextRenderer` | Draws subtitles and text cards as still PNGs + an ffconcat list; returns keystroke times. Emoji-aware text in `rich_text.py`. |
 | `ImageComposer` | `adapters/pillow/composer.py` · `PillowComposer` | Polaroid and collage frames, contact sheets (video frames, or the photos themselves: `photo_sheets`). |
 | `PhotoRenderer` | `adapters/ffmpeg/photo_encoder.py` · `FfmpegPhotoEncoder` | Still photos: finding them (folders), and one photo → a segment (EXIF orientation, `photo.auto_tone` exposure fix with local shadow recovery for backlit photos, cover or blurred-background framing, sub-pixel Ken Burns, warmth / vignette, `render.photo_crf`). Tone curve math in `domain/photos.py`. |
 | `ImageUpscaler` | `adapters/upscale/realesrgan.py` · `RealEsrganUpscaler` (fallback `lanczos.py` · `LanczosUpscaler`) | `sve enhance`: small photos enlarged ×4 (torch loaded lazily), big ones reduced, into `cache/photos/`. |
 | `GraphicRenderer` | `adapters/skia/renderer.py` · `SkiaGraphicRenderer` | Animated graphics (optional `[graphics]` extra, skia imported lazily): the `Stage` with real text measuring, frames / overlay frames / stills of a `Scene`, contact sheets. Draws each distinct state of a scene once. |
 | `PackRepository` | `adapters/files/packs.py` · `FilePackRepository` | Packs (`<workspace>/packs/<name>/`): a channel's theme, its Python module of elements, templates and illustrations, and its `brands.yaml` (brands whose official channel may be used for b-roll). |
+| `AtlasSource` | `adapters/files/atlas.py` · `PackagedAtlas` | The countries, regions and cities of the `map` graphic (`domain/atlas.py`), read from the package when a map is asked for ([format](ATLAS.md)). |
+| `TransitionRenderer` | `adapters/ffmpeg/transition_renderer.py` · `FfmpegTransitionRenderer` | The drawn transitions as short silent clips laid over the change: it reads both pictures as raw NV12, one frame at a time, paints them (`adapters/opencv/transition_painter.py`) and encodes the result. |
 | `FootageSource` (one per source, `Services.footage` by name) | `adapters/footage/` · `PexelsSource`, `PixabaySource`, `WikimediaSource`, `OfficialChannelSource` | `sve broll`: search for clips and download one (`ready`, `search`, `download`). Stock libraries read their API key from the environment; the commons returns each file's license; the official source searches inside a listed brand's channel with yt-dlp, filters the download by channel id and fetches only the piece that is used. HTTP with the standard library (`http.py`; errors never show the request URL). |
 | `SoundEffects` | `adapters/ffmpeg/sfx.py` · `FfmpegSoundEffects` | Mixes all sound effects into one track; synthesizes missing `sfx/*.wav`. |
 | `RecipeRepository` | `adapters/files/recipes.py` · `YamlRecipeRepository` | `base → recipe → settings` merge and language resolution. |
-| `ProjectRepository` | `adapters/files/projects.py` · `YamlProjectRepository` | project.yaml, plan.json, the narration script (`read_script`, `translate_cue`), version folders, outputs, music lookup (one track, or `music.playlist`: `find_playlist`). |
-| `CacheStore` | `adapters/files/cache.py` · `JsonCacheStore` | Per-project JSON cache (media info, analyses, words, music analyses). |
+| `ProjectRepository` | `adapters/files/projects.py` · `YamlProjectRepository` | project.yaml, plan.json, the narration script (`read_script`, `translate_cue`), a text file given by the user (`read_text`), version folders, outputs, music lookup (one track, or `music.playlist`: `find_playlist`). |
+| `CacheStore` | `adapters/files/cache.py` · `JsonCacheStore` | Per-project JSON cache (media info, analyses, words, music analyses); temporary files and work folders (`file`, `discard`, `folder`, `discard_dir`). |
 | `MusicDownloader` | `adapters/ytdlp/downloader.py` · `YtDlpDownloader` | `sve music`. |
 | `RenderInspector` | `adapters/ffmpeg/inspector.py` · `FfmpegRenderInspector` | `sve check`: EBU R128 loudness series, decoded audio, black/frozen frames, listening snippets (rules in `domain/check.py`). |
 | `VisualDetector` | `adapters/clip/detector.py` · `ClipVisualDetector` | Local CLIP via sentence-transformers (optional `[vision]` extra, imported lazily): frame, picture (crops) and text embeddings in one space; frame embeddings cached in `cache/<id>_clip.npy`. Scoring, segmentation and labeling live in `domain/products.py`. |
@@ -136,6 +139,22 @@ spec (cue / plan shot)  ──make_scene──▶  Scene (a template, laid out o
 - Time is quantized where the theme asks (objects on twos); after the entrances a scene is a loop of
   `motion.LOOP_TICKS` states (ambient motion and stroke wobble are periodic in it), so the renderer
   draws at most that many more pictures however long the graphic stays.
+- Depth: `camera.py` (pure math) gives the pose of each layer (`scenery`, `draw`, `foreground`) at each instant
+  and fits the move to what the graphic draws (`Scene.extent`, measured on a `probe.py` canvas) and is about
+  (`Scene.focus`); where a table cannot be enlarged to hide its ends (`Camera.loose`) the compositor continues it past
+  the frame; `atmosphere.py` places the lights and particles. `adapters/skia/compositor.py` keeps a picture per layer and state (256 MB at
+  most) and moves and blends them for every frame. `Scene.layered()` says whether that is needed; overlays and
+  themes with everything off are drawn flat by `Scene.paint()`. `scene.vary_cameras` writes the move of each graphic of
+  a video in its spec (no two in a row alike), so it is part of the key of its cached clip.
+- Footage under a graphic: `backing.py` (pure) reads `backdrop`, says how a clip fills the time (`timing`), its color matrix
+  (`matrix`), which words lie on the place (`words_on`) and how much of each point is footage, place or shade
+  (`Shares.settle` grows the shade until the words are read). `adapters/skia/backing.py` works the footage at a third of the size and
+  enlarges it onto a fixed full-size part. `application/backdrops.py` shares the project's clips out (`cutaways.graphic_specs`,
+  so the file is part of the spec and of the cached clip's key) and writes the credits; whether a graphic takes footage at all is one
+  rule for everybody (`cutaways.footage_rule` → `Scene.takes_footage`); `application/broll.py` resolves the queries.
+- Beats: `prepare_music` leaves the beats in video time in `cfg["music"]["_beat_grid"]`; `render` takes them out
+  and gives each graphic its own (`domain/music.beats_within`). They are part of the key of its cached clip
+  (`application/graphic.look_signature`).
 - A `GraphicShot` (`domain/pieces.py`) is a drawn shot without dependencies; `ShotRenderer.visit_graphic`
   builds the scene, records its sound effects on the shot (`_sounds`) and encodes the frames like a
   polaroid or collage. The segment is cached by spec + theme + size.
@@ -152,6 +171,7 @@ script.md ──parse_script──▶ Script (sentences, cues)
                                ▼  pauses.shorten_plan_pauses, then explainer.frame_shots (punch-ins, face focus)
                             plan.json
 render: timeline ──cutaways.resolve──▶ Cutaway(start, end) ──▶ one silent segment each (cache/segments/cut_*)
+        ──voice.follow_voice (domain/anchors.py)──▶ the spec each graphic is drawn with: the second its items are said (`times`)
         ──compose──▶ joined shots ▸ cutaways overlaid by time ▸ text layer ▸ audio (untouched by cutaways)
 ```
 
@@ -197,11 +217,26 @@ check:  summary "cutaways" ──footage.issues──▶ third_party_too_long ·
   score minus text), where the subject is (`detail_profile`, `subject_span`) and so how the clip fills the
   frame (`framing`: whole / crop / fit / scene, then `pick_crop` for a scene), the record and the credit
   lines, the limits per kind.
+- `domain/director_flow.py` chooses how some cutaways come in and go by what is said (`script.auto_transitions`), once
+  their place is known; `domain/suggest_solid.py` reads when a sentence asks for one of the solid graphics
+  (`script.auto_templates`). The changes themselves: `domain/changes.py`.
 - `domain/director.py` proposes b-roll (`_auto: director`, `from_word`, a `fallback` title card) where the
   presenter would stay alone on camera too long; `application/explainer.script_plan` adds them before
   the notes (`support.py`), so notes go where the presenter is still alone.
 - A source that cannot answer raises `FootageError`; the use case notes it and tries the next source.
   Nothing is fetched at render time: a broll cutaway without a file is left out with a warning.
+- `application/broll_query.py` (`sve broll --query`) reuses the search, the ranking and the framing without a plan:
+  sources ──▶ sheet.jpg + candidates.json ──--pick──▶ the clips + credits.json + credits.txt. The license is
+  checked again before each download, and each record is written before its clip is
+  put in place (`publish_recorded`), and no file is replaced unless this command provably wrote it.
+- `application/footage_use.py` is the one rule of which clips a project uses (the `used` flag, and what `--clean`
+  may delete): when in doubt, a clip is in use. `--clean` also asks the plans of the rendered versions and the hash
+  in the record.
+- `credits.json` is always read again, changed and replaced in one go under `ProjectRepository.locked(folder)`
+  (`adapters/files/lock.py`: the system's own lock on the folder, freed when the process ends, killed or not), so two
+  runs at once lose no record. The lock is not held while something is searched or downloaded, and is never nested.
+- What `sve broll` prints is in the project's language (`domain/broll_text.py`): the notes in the results
+  stay in English and are translated when printed; a test requires a Spanish line for every one.
 - A file inside `<project>/footage/` is third-party footage and must have a record whose hash matches;
   any other `file` is the user's own clip.
 
@@ -265,6 +300,7 @@ profiles are defined there too.
 | To add… | Where |
 |---|---|
 | **A transition** | `domain/transitions.py:TRANSITIONS` (duration, fixed, sound) and `adapters/ffmpeg/filters.py:XFADE` (FFmpeg xfade name). Optional Spanish alias in `legacy_es.TRANSITIONS` + `docs/LEGACY_KEYS.md` (a test checks they match). |
+| **A drawn transition** | `domain/transitions.py` (`drawn=True`; XFADE `fade` is what lies under it), where things go in `domain/transition_motion.py`, its pixels in a method `_<name>` of `adapters/opencv/transition_painter.py`. `application/transitions.py` finds the place it starts from; which cutaways it joins is `domain/changes.py`. |
 | **A shot effect** | `domain/effects.py:EFFECT_TYPES` and its drawing in `adapters/ffmpeg/filters.py` (`zoom_expr`, `motion`, `flash_filters`…). If it adds a shot key that changes the picture, add it to `SHOT_SIGNATURE_KEYS` in `application/render.py`. |
 | **A graphic template / illustration / element** | `@template("name")` on a `Scene` subclass in `domain/graphics/templates.py`, `@icon("name", words=…)` in `icons.py`, `@element("name")` in `kit.py` — or the same decorators in a pack's `elements.py` (no engine change). Document it in [GRAPHICS.md](GRAPHICS.md). |
 | **A shot type** | Subclass `DrawnShot` (or `Shot`) in `domain/pieces.py`, register it in `SHOT_TYPES`, add `visit_<kind>` to `PieceVisitor` and `ShotRenderer`, and the drawing method to the `ImageComposer` port + Pillow adapter. |

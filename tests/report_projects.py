@@ -5,6 +5,7 @@ poorly, many cutaways and warnings, b-roll to fetch and clips left over, a faile
 left by `sve make`. Used by tests/test_report_screen.py (and to measure the report's length)."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -160,6 +161,7 @@ def busy_explainer(ws: Path) -> Path:
     for r in records:
         (d / r["file"]).parent.mkdir(exist_ok=True)
         (d / r["file"]).write_bytes(b"\0" * 1_200_000)
+        r["sha256"] = hashlib.sha256(b"\0" * 1_200_000).hexdigest()
     _json(d / "footage" / "credits.json", records)
     _json(d / "cache" / "footage_search.json", {"k": {"at": 1, "candidates": []}})
     for v in ("v1Borrador", "v1Borrador_2", "v1", "v1SinMusica", "v2Borrador"):

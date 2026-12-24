@@ -124,6 +124,21 @@ Sources: [Wild & Free Tools — safe zones](https://wildandfreetools.com/blog/ve
 [ConvertIntoMP4 — export settings](https://convertintomp4.com/da/blog/tiktok-youtube-shorts-export-settings) ·
 [The PostFlow — export settings](https://thepostflow.com/post-production/post-production-workflows/export-settings-youtube-instagram-tiktok/)
 
+### Length limits by platform
+
+Checked on 2026-12-22. "Limit" is what the platform takes (`sve check`: error); "threshold" is a length it takes
+with a cost (warning). The table in the code is `PLATFORM_LIMITS` (`domain/check.py`).
+
+| Platform | Limit | Threshold | What the source says |
+|---|---|---|---|
+| TikTok | 60 min | 10 min | Official ([Creator Academy, TikTok Studio on the web](https://www.tiktok.com/creator-academy/article/power-of-tiktok-studio-web)): "you can upload videos up to 60 minutes long … up to a size of 30GB". Official ([Content Posting API](https://developers.tiktok.com/doc/content-posting-api-reference-query-creator-info)): "Creators have different maximum durations". The 10 min of the in-app camera is stated by third parties only ([Metricool](https://metricool.com/tiktok-video-length/)). |
+| Instagram Reels | 20 min | 3 min | Threshold, official ([Instagram for Creators FAQ](https://creators.instagram.com/faq)): "We recommend videos to unconnected audiences that are 3 minutes or less". The 20 min limit was read only in third parties ([Buffer](https://buffer.com/resources/instagram-reels-length), [Kapwing](https://www.kapwing.com/resources/how-to-make-long-form-videos-on-instagram-2026-guide/)) and in a search excerpt of the Help Center, whose page could not be opened. Through the publishing API it is less, official ([Meta](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media)): "15 mins maximum, 3 seconds minimum", 300 MB. |
+| YouTube Shorts | 3 min | — | Official ([YouTube Help](https://support.google.com/youtube/answer/15424877)): "a square or vertical aspect ratio up to three minutes in length"; longer or wider, it is a normal video. A Short over one minute with an active copyright claim is blocked (`sve check` does not look at this). |
+| YouTube | 12 h | 15 min | Official ([YouTube Help](https://support.google.com/youtube/answer/71673)): 15 minutes by default, more with a verified account; "256 GB or 12 hours, whichever is less". |
+
+A search excerpt of TikTok's support pages also gives 30 min for uploads from the web; the page could not be
+opened, and the Creator Academy figure is used.
+
 ## 6. Music by format
 
 | Format | Music | Indicative tempo |

@@ -1,25 +1,37 @@
-"""Internal: python -m social_video_editor.adapters.whisper.worker <wav> <config.json> <out.json>"""
+"""Internal: python -m social_video_editor.adapters.whisper.worker <audio> <config.json> <out.json>
+
+<audio> is any audio or video file FFmpeg reads (a 16 kHz WAV, a voice note, a 48 kHz recording, a video):
+it is decoded to 16 kHz mono by FFmpeg through a pipe (decode.py)."""
 import json
 import sys
 
+from .decode import load_audio
+
+
+def vad_parameters(t: dict) -> dict | None:
+    """The voice detector's options for transcription.vad_pad_ms (None: its defaults)."""
+    pad = t.get("vad_pad_ms")
+    return None if pad is None else {"speech_pad_ms": int(pad)}
+
 
 def main() -> None:
-    wav, cfg_p, out_p = sys.argv[1:4]
+    src, cfg_p, out_p = sys.argv[1:4]
     with open(cfg_p, encoding="utf-8") as f:
         t = json.load(f)
-    import soundfile as sf
+    try:
+        audio = load_audio(src)          # 16 kHz mono float32, decoded by FFmpeg (never PyAV's reader)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    if not audio.size:
+        with open(out_p, "w", encoding="utf-8") as f:
+            json.dump([], f)
+        return
     from faster_whisper import WhisperModel
-
-    # the audio is passed already decoded (16 kHz mono): avoids PyAV's reader, whose API changed
-    audio, sr = sf.read(wav, dtype="float32")
-    if audio.ndim > 1:
-        audio = audio.mean(1)
-    assert sr == 16000, "the wav must be 16 kHz"
 
     model = WhisperModel(t.get("model", "small"), device="cpu", compute_type="int8")
     segments, _ = model.transcribe(
         audio, language=t.get("language", "es"), word_timestamps=True, vad_filter=True,
-        initial_prompt=t.get("context") or None, beam_size=5,
+        vad_parameters=vad_parameters(t), initial_prompt=t.get("context") or None, beam_size=5,
     )
     words = []
     for s in segments:

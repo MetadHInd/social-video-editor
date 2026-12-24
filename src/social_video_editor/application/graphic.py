@@ -13,11 +13,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..domain.graphics import TEMPLATES, build_theme, make_scene, parse_cue
-from ..domain.graphics.scene import Scene
-from ..domain.models import UserError
+from ..domain.graphics.backing import look_of, without
+from ..domain.graphics.keys import complaint, misspelled
+from ..domain.graphics.scene import Scene, vary_cameras
+from ..domain.graphics.spec import split_list, spoken
+from ..domain.models import PlanError, UserError
 from ..log import log
 from .services import Services
 
+LOOK_VERSION = 3         # change it when the engine draws the same graphic differently: cached ones are drawn again
+FOOTAGE_VERSION = 2      # the same for the ones with footage behind them (backdrop)
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 
 SAMPLES = {
@@ -55,6 +60,18 @@ SAMPLES = {
         {"template": "diagram", "title": "Adónde va una foto", "nodes": "Celular, Caché, Servidor, Nube",
          "edges": "Celular>Caché:guarda; Caché>Servidor:si es nueva; Caché>Nube:copia; Servidor>Celular:listo", "dur": 6,
          "caption": "Y el celular se entera al final."},
+        {"template": "device", "title": "Tus ajustes a mano", "image": "@screen", "area": "0.02, 0.52, 0.7, 0.2", "label": "Apágalo aquí",
+         "source": "Captura de ejemplo", "caption": "Está a un toque."},
+        {"template": "stamps", "title": "¿Mito o verdad?", "items": "Cerrar apps ahorra batería; El calor la daña; Reiniciar ayuda; Cargar de noche la mata",
+         "marks": "mito,verdad,verdad,mito", "caption": "Dos de cuatro son mitos."},
+        {"template": "flip_counter", "title": "Faltan para el viaje", "from": 30, "to": 7, "step": 1, "unit": "días", "label": "y ya está todo listo", "icon": "globe",
+         "caption": "Solo una semana."},
+        {"template": "options", "title": "¿Dónde guardas tus fotos?", "items": "En el teléfono; En la nube", "highlight": 2, "caption": "Gana la nube."},
+        {"template": "options", "title": "¿Qué gasta más?", "items": "Pantalla; Música; Mapas; Correo", "highlight": "Pantalla", "caption": "La pantalla, siempre."},
+        {"template": "pile", "title": "¿A dónde se va el dinero?", "items": "Renta:$800; Comida:$320; Teléfono:$45; Cine:$30", "total": True, "caption": "Todos los meses."},
+        {"template": "map", "title": "El océano, en línea recta", "from": "Madrid", "to": "Lima", "caption": "Un viaje de punta a punta."},
+        {"template": "radar", "title": "Una señal, toda la casa", "hub": "Router", "items": "Celular; Laptop; Televisor; Bocina; Cámara", "caption": "Todos a la vez."},
+        {"template": "kinetic_title", "text": "Tu celular no necesita más memoria", "highlight": "memoria", "caption": "De verdad."},
     ],
     "en": [
         {"template": "title", "text": "How does a message travel?", "kicker": "Chapter 1", "icon": "phone"},
@@ -90,6 +107,18 @@ SAMPLES = {
         {"template": "diagram", "title": "Where a photo goes", "nodes": "Phone, Cache, Server, Cloud",
          "edges": "Phone>Cache:saves; Cache>Server:if new; Cache>Cloud:backup; Server>Phone:done", "dur": 6,
          "caption": "And the phone hears back at the end."},
+        {"template": "device", "title": "Your settings at hand", "image": "@screen", "area": "0.02, 0.52, 0.7, 0.2", "label": "Turn it off here",
+         "source": "Sample screenshot", "caption": "It is one tap away."},
+        {"template": "stamps", "title": "Myth or true?", "items": "Closing apps saves battery; Heat harms it; Restarting helps; Charging overnight kills it",
+         "marks": "myth,true,true,myth", "caption": "Two of four are myths."},
+        {"template": "flip_counter", "title": "Until the trip", "from": 30, "to": 7, "step": 1, "unit": "days", "label": "and everything is packed", "icon": "globe",
+         "caption": "Only one week left."},
+        {"template": "options", "title": "Where do you keep your photos?", "items": "On the phone; In the cloud", "highlight": 2, "caption": "The cloud wins."},
+        {"template": "options", "title": "What uses more?", "items": "Screen; Music; Maps; Mail", "highlight": "Screen", "caption": "The screen, always."},
+        {"template": "pile", "title": "Where the money goes", "items": "Rent:$800; Food:$320; Phone:$45; Movies:$30", "total": True, "caption": "Every month."},
+        {"template": "map", "title": "Straight over the ocean", "from": "Madrid", "to": "Lima", "caption": "A trip from end to end."},
+        {"template": "radar", "title": "One signal, the whole house", "hub": "Router", "items": "Phone; Laptop; TV; Speaker; Camera", "caption": "All at once."},
+        {"template": "kinetic_title", "text": "Your phone does not need more memory", "highlight": "memory", "caption": "Really."},
     ],
 }
 
@@ -113,10 +142,75 @@ def graphics_theme(svc: Services, cfg: dict) -> dict:
     return build_theme(pack, g.get("theme"))
 
 
-def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict | None = None) -> Scene:
+_told: set[str] = set()
+
+
+def tell_unknown_keys(spec: dict, where: str = "", strict: bool = False) -> None:
+    """Says, once each, which keys of a graphic nothing reads. `strict` (a cue being typed now): one that looks
+    misspelled is an error. In a plan or a script it is a warning: what drew before still draws."""
+    for key, meant in misspelled(spec):
+        text = complaint(spec, key, meant)
+        if strict and meant:
+            raise PlanError(text)
+        if text not in _told:
+            _told.add(text)
+            log(f"  ⚠ {where}{text}")
+
+
+def build_scene(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict | None = None,
+                beats: list | None = None) -> Scene:
+    """beats: the music under the graphic, [[seconds from its start, downbeat], …] (domain/music.beats_within).
+    A template that asks for its neighbours always finds `around`, even where nobody knows them."""
     require_graphics(svc)
+    tell_unknown_keys(spec)
+    spec = with_neighbours(spec)
     stage = svc.graphics.stage(W, H, theme or graphics_theme(svc, cfg), cfg.get("language", "es"))
-    return make_scene(spec, stage)
+    scene = make_scene(spec, stage)
+    for told in scene.warnings():
+        log(f"WARNING graphic '{scene.name}': {told}")
+    if scene.no_footage:
+        log(f"WARNING graphic '{scene.name}': {scene.no_footage}")
+    if scene.pulse() > 0:
+        scene.beats = list(beats or [])
+    return scene
+
+
+def takes_footage(svc: Services, cfg: dict, spec: dict, W: int, H: int, theme: dict, unasked: bool = False) -> bool:
+    """Whether footage behind a graphic would be seen: the one rule (Scene.takes_footage, and the theme) for looking for a clip,
+    putting it there and crediting it. unasked: a clip that nobody wrote on this graphic."""
+    cls = TEMPLATES.get(str(spec.get("template") or "").lower())
+    if cls is None or cls.overlay or cls.own_picture or not look_of(theme).footage or unasked and not cls.unasked_footage:
+        return False
+    if svc.graphics is None or svc.graphics.ready():
+        return True
+    try:                                    # (a template may choose its place by what it says or by its size)
+        return make_scene(with_neighbours(without(spec)), svc.graphics.stage(W, H, theme, cfg.get("language", "es"))).takes_footage()
+    except PlanError:                       # said when it is drawn
+        return False
+
+
+def asks_neighbours(spec: dict) -> bool:
+    cls = TEMPLATES.get(str(spec.get("template") or "").lower())
+    return cls is not None and cls.neighbours
+
+
+def with_neighbours(spec: dict, around: tuple[str | None, str | None] = (None, None), before: dict | None = None) -> dict:
+    """The spec of a graphic whose template asks for its neighbours (Scene.neighbours), with `around`: what is
+    on screen just before and just after it ("presenter", "graphic", "photo", "clip", "" for nothing or not
+    known), always a list of two, and `before`: what the last graphic that left something said (Scene.leaves);
+    no key when there is none. A key written in the plan wins (`around` may be written "clip, photo"). Any
+    other template keeps its spec, the same object, so its cached clip stays valid."""
+    if not asks_neighbours(spec):
+        return spec
+    sides = around if spec.get("around") is None else spec["around"]
+    sides = [str(a or "").strip().lower() for a in (split_list(sides) if isinstance(sides, str) else sides)]
+    return {**({"before": dict(before)} if before else {}), **spec, "around": (sides + ["", ""])[:2]}
+
+
+def look_signature(scene: Scene) -> dict:
+    """What changes the pixels of a graphic besides its spec, theme and size: for the key of its cached clip."""
+    return {"look": LOOK_VERSION, **({"beats": scene.beats} if scene.beats else {}),
+            **({"footage": FOOTAGE_VERSION} if scene.footage is not None else {})}
 
 
 def preview_times(scene: Scene) -> list[float]:
@@ -147,7 +241,7 @@ def proof(svc: Services, cfg: dict, out_dir: Path, video: bool = False) -> list[
     out_dir = Path(out_dir)
     theme = graphics_theme(svc, cfg)
     sample = svc.graphics.sample_image(out_dir / "_sample_product.png")
-    language = cfg.get("language", "es")
+    language = spoken(cfg.get("language", "es"))
     screenshot = sample_screenshot(svc, out_dir / "_sample_screen.png", language)
     said = CAPTIONS.get(language, CAPTIONS["en"])
     files = {"@sample": str(sample), "@screen": str(screenshot)}
@@ -159,7 +253,7 @@ def proof(svc: Services, cfg: dict, out_dir: Path, video: bool = False) -> list[
     out = []
     for W, H in (VERTICAL, LANDSCAPE):
         tag = "vertical" if H > W else "landscape"
-        scenes = [build_scene(svc, cfg, s, W, H, theme) for s in specs]
+        scenes = [build_scene(svc, cfg, s, W, H, theme) for s in vary_cameras(specs, theme, H > W)]
         pictures = []
         for scene in scenes:
             t0, t1, t2, t3 = preview_times(scene)
@@ -180,11 +274,12 @@ def proof(svc: Services, cfg: dict, out_dir: Path, video: bool = False) -> list[
 
 
 def sample_screenshot(svc: Services, out: Path, language: str = "en") -> Path:
-    """A made-up settings page (drawn with the engine's own list graphic, default look) to stand in
+    """A made-up settings page (drawn with the engine's own list graphic, flat look) to stand in
     for a screenshot in the style proof."""
     items = {"es": "Ahorro de batería; Modo oscuro; Actualizar en segundo plano",
              "en": "Battery saver; Dark mode; Background refresh"}
-    stage = svc.graphics.stage(1600, 1000, build_theme(), language)
+    language = spoken(language)
+    stage = svc.graphics.stage(1600, 1000, build_theme({"decor": {"style": "flat"}}), language)
     page = make_scene({"template": "list", "title": "Ajustes" if language == "es" else "Settings",
                        "items": items.get(language, items["en"])}, stage)
     return svc.graphics.save_picture(svc.graphics.still(page, page.dur - 0.05), out)

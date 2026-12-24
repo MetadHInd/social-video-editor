@@ -6,13 +6,14 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from social_video_editor.adapters.files.jsonio import write_json
 from social_video_editor.adapters.files.recipes import YamlRecipeRepository
 from social_video_editor.application import music as am
 from social_video_editor.domain import compose as dc
-from social_video_editor.domain.models import Project
+from social_video_editor.domain.models import Project, UserError
 from social_video_editor.domain.script import split_sentences
 
 # ── the score ────────────────────────────────────────────────────────────────
@@ -306,3 +307,131 @@ def test_spanish_alias():
     cfg = YamlRecipeRepository().load("explainer", {"musica": {"archivo": "componer",
                                                                "componer": {"estilo": "warm", "semilla": 2}}})
     assert dc.is_compose(cfg["music"]) and dc.settings(cfg["music"])["preset"] == "warm"
+
+
+# ── sve music --compose along an arc ─────────────────────────────────────────
+
+ARC_SCRIPT = ("# Scene\nThe cargo is ready and the whole team is waiting at the door.\n# Conflict\nThe truck never comes.\n"
+              "# Question\nWhat if it came in two minutes, every single day of the week?\nIt can, and here is how it works.\n"
+              "# Solution\nBook it now and relax for the rest of the afternoon.\n")
+
+
+def _compose_cli(tmp_path, monkeypatch, *args):
+    import json
+
+    from social_video_editor import cli
+
+    monkeypatch.setenv("SVE_WORKSPACE", str(tmp_path))
+    cli.main(["music", "--compose", "--seed", "3", *args])
+    return json.loads(max(tmp_path.rglob("*.origin.json"), key=lambda p: p.stat().st_mtime_ns).read_text(encoding="utf-8"))
+
+
+def test_music_follows_a_script(tmp_path, monkeypatch, capsys):
+    script = tmp_path / "script.md"
+    script.write_text(ARC_SCRIPT, encoding="utf-8")
+    proof = _compose_cli(tmp_path, monkeypatch, "--guion", str(script), "--segundos", "24", "--acentos", "12")
+    secs = proof["sections"]
+    assert [s["kind"] for s in secs] == ["intro", "silence", "chorus", "outro"]
+    assert proof["audio"]["duration"] == 24.0 and proof["context"]["marks"] == 4
+    assert "spread over 24 s" in capsys.readouterr().out
+    # the same arc sve audio would take from a voice that says it at those times
+    from social_video_editor.domain import audio_track as at
+    from social_video_editor.domain.script import split_sentences
+
+    placed = at.spread_sentences(at.script_sentences(ARC_SCRIPT, split_sentences), 24.0)
+    assert placed[0]["start"] == 0 and placed[-1]["end"] == 24.0
+    assert secs[2]["start"] == pytest.approx(placed[2]["start"], abs=0.01)
+    # without --seconds: the time it takes to say it
+    assert 8 < _compose_cli(tmp_path, monkeypatch, "--script", str(script))["audio"]["duration"] < 30
+
+
+def test_music_follows_sections(tmp_path, monkeypatch):
+    path = tmp_path / "s.json"
+    path.write_text('[{"kind": "intro", "start": 0, "end": 4}, {"kind": "chorus", "start": 6, "end": 11}]', encoding="utf-8")
+    proof = _compose_cli(tmp_path, monkeypatch, "--sections", str(path))
+    assert proof["audio"]["duration"] == 11.0
+    assert [s["kind"] for s in proof["sections"]] == ["intro", "silence", "chorus"]
+    import soundfile as sf
+
+    x, sr = sf.read(str(next((tmp_path / "music" / "composed").glob("*.flac"))))
+    level = lambda a, b: float(np.sqrt(np.mean(x[int(a * sr):int(b * sr)] ** 2)))
+    assert level(4.6, 5.9) < 0.05 * level(7, 10)                       # the gap between them is silent
+    _compose_cli(tmp_path, monkeypatch, "--sections", str(path), "--accents", "8")
+    assert len(list((tmp_path / "music" / "composed").glob("*.flac"))) == 2     # another arc, another file
+
+
+def test_music_arc_mistakes(tmp_path, monkeypatch):
+    from social_video_editor import cli
+
+    script, secs = tmp_path / "s.md", tmp_path / "s.json"
+    script.write_text(ARC_SCRIPT, encoding="utf-8")
+    secs.write_text('[{"kind": "intro", "start": 0, "end": 4}]', encoding="utf-8")
+    monkeypatch.setenv("SVE_WORKSPACE", str(tmp_path))
+    for args, message in ((["--compose", "--script", str(script), "--sections", str(secs)], "pass only one"),
+                          (["--compose", "--accents", "99", "--seconds", "10"], "outside the track"),
+                          (["--compose", "--script", str(tmp_path / "no.md")], "does not exist"),
+                          (["--compose", "--project", "p", "--script", str(script)], "without a project"),
+                          (["--compose", "--seconds", "0"], "--seconds 0 is out of range"),
+                          (["a song", "--script", str(script)], "only go with --compose")):
+        with pytest.raises(UserError, match=message):
+            cli.main(["music", *args])
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 5, 9])
+def test_sections_are_in_order_and_cover_the_track(n):
+    from itertools import product
+
+    from social_video_editor.domain import audio_track as at
+
+    kinds = ["Scene", "Conflict", "Question", "Twist", "Solution"]
+    texts = ["Go.", "What if it came in two minutes, every single day of the whole week?", "It never comes back again."]
+    marks_sets = [{}] + [{i: k for i, k in enumerate(p)} for p in product(["", *kinds], repeat=min(n, 3))]
+    for heads in marks_sets:
+        script = "\n".join((f"# {heads[i]}\n" if heads.get(i) else "") + texts[i % 3] for i in range(n))
+        written = at.script_sentences(script, split_sentences)
+        marks = dc.arc_marks(script, split_sentences)
+        for total in (2.0, 2.5, 3.3, 4.9, 6.0, 9.7, 24.0, 90.0, round(max(at.reading_seconds(written), 2.0), 1)):
+            secs = dc.arc_sections(total, at.spread_sentences(written, total), [], marks, [])
+            where = (script, total, [(s["kind"], s["start"], s["end"]) for s in secs])
+            assert secs and secs[0]["start"] == 0 and secs[-1]["end"] == pytest.approx(total, abs=1e-3), where
+            assert all(a["end"] == b["start"] for a, b in zip(secs, secs[1:])), where
+            assert all(s["end"] > s["start"] for s in secs), where
+
+
+def test_short_script_tracks_compose():
+    from social_video_editor.domain import audio_track as at
+
+    _, preset = dc.resolve_preset("upbeat")
+    for script in (ARC_SCRIPT, "Go now.\nWhy not?\n"):
+        written = at.script_sentences(script, split_sentences)
+        for total in (2.0, 3.0, 4.9, max(2.0, at.reading_seconds(written))):
+            secs = dc.arc_sections(total, at.spread_sentences(written, total), [], dc.arc_marks(script, split_sentences), [])
+            assert dc.compose(preset, 1, secs, total)["events"]
+
+
+@pytest.mark.parametrize("preset", ["trap", "upbeat"])
+def test_suspense_in_the_place_of_the_silences_never_stops(preset):
+    sents = _sentences(["It loads slowly.", "You restart it.", "Why does it happen?", "Antennas share.", "Everyone at once.",
+                        "Seven to nine.", "It is not your phone.", "Use the wifi.", "Try it tonight.", "Bye."])
+    total, graphic = sents[-1]["end"] + 0.5, [(sents[4]["start"], sents[5]["end"])]
+    cut = dc.arc_sections(total, sents, fullscreen=graphic)
+    secs = dc.arc_sections(total, sents, fullscreen=graphic, silences="suspense")
+    assert [s["kind"] for s in secs] == ["intro", "suspense", "chorus", "suspense", "outro"]
+    assert [(s["start"], s["end"]) for s in secs] == [(s["start"], s["end"]) for s in cut]
+    assert all("cut dead" not in s["why"] for s in secs)
+    score = dc.compose(dc.PRESETS[preset], 7, secs, total)
+    assert len(score["gates"]) == 1 and score["gates"][0][:2] == [0.0, round(total, 4)]
+    for s, asked in zip(score["sections"], secs):                     # what follows still lands on its word
+        assert s["start"] == asked["start"]
+        if s["kind"] == "suspense":
+            inside = [e for e in score["events"] if s["start"] <= e["t"] < s["end"]]
+            assert {"dark", "round", "kick", "rim", "pluck", "riser"} <= {e["i"] for e in inside}
+            assert not any(e["i"] == "crash" for e in inside) and s["chords"]
+    chorus = score["sections"][2]
+    assert chorus["hit"] and any(e["i"] == "crash" and e["t"] == chorus["start"] for e in score["events"])
+
+
+def test_the_silences_setting_says_what_it_takes():
+    assert [dc.silence_mode(v) for v in (None, True, False, "suspense", "Suspense")] == [True, True, False, "suspense", "suspense"]
+    with pytest.raises(ValueError, match="true, false or suspense"):
+        dc.silence_mode("loud")

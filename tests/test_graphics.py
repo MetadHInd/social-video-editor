@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from social_video_editor.adapters.files.atlas import PackagedAtlas
 from social_video_editor.adapters.files import legacy_es
 from social_video_editor.application.graphic import SAMPLES, plan_graphic
 from social_video_editor.domain.graphics import (ELEMENTS, TEMPLATES, RecordingCanvas, Stage, build_theme, kit, make_scene,
@@ -22,8 +23,11 @@ PRINTED = {"stroke": {"outline": 6, "halo": 3, "thread": 6, "thread_halo": 3.5},
            "inks": {"green": "#00A95C", "blue": "#0078BF"}, "registration": {"green": [-4, -2]}, "accent_ink": "green"}
 
 
+FLAT = {"decor": {"style": "flat"}}          # the drawings without a place or volume
+
+
 def stage(size=VERTICAL, theme=None, language="es") -> Stage:
-    return Stage(*size, build_theme(theme), language=language)
+    return Stage(*size, build_theme(theme), language=language, atlas=PackagedAtlas().load)
 
 
 def samples(language="es"):
@@ -153,7 +157,7 @@ def test_every_template_lays_out_inside_the_safe_zone_and_draws(size, theme, lan
             assert first.count("fill") + first.count("stroke") > 5                     # scenery from the first frame
         for line in scene.lines():                                                       # everything it says ends up drawn
             assert all(word in " ".join(last.texts()) for word in line.split()[:1]), (scene.name, line)
-        assert last.count("save") == last.count("restore")
+        assert last.count("save") + last.count("push_blur") + last.count("push_alpha") == last.count("restore")
         for t in (0.1, scene.settle * 0.5, scene.settle, scene.dur):
             drawn(scene, t)
     assert seen == set(TEMPLATES)
@@ -169,12 +173,13 @@ def test_first_frame_is_never_empty():
 
 
 def test_a_graphic_grows_until_it_fills_the_safe_zone():
-    st = stage(VERTICAL)
+    st = stage(VERTICAL, {"decor": {"style": "flat"}})
     few = make_scene({"template": "list", "items": "one; two"}, st)
     many = make_scene({"template": "list", "items": "one; two; three; four; five; six", "title": "A long list of things"}, st)
     assert few.k > many.k >= 0.8
-    assert make_scene({"template": "bars", "data": "A:1, B:2"}, st).k > 1.5         # vertical frames are filled
-    assert make_scene({"template": "bars", "data": "A:1, B:2"}, stage(LANDSCAPE)).k <= DEFAULT_THEME["scale"]["max"]
+    flat = {"decor": {"style": "flat"}}                             # (the solid ones are composed for the frame)
+    assert make_scene({"template": "bars", "data": "A:1, B:2"}, stage(VERTICAL, flat)).k > 1.5         # vertical frames are filled
+    assert make_scene({"template": "bars", "data": "A:1, B:2"}, stage(LANDSCAPE, flat)).k <= DEFAULT_THEME["scale"]["max"]
 
 
 def test_settled_graphic_is_a_short_loop_of_states():
@@ -209,7 +214,7 @@ def test_values_count_up_and_are_formatted_for_the_language():
     half = [t for t in drawn(es, 0.3).texts() if t.replace(".", "").isdigit()]
     assert half and all(int(t.replace(".", "")) < 14900 for t in half)                 # still counting
     text = make_scene({"template": "number", "value": "2 × 2 TB"}, stage())
-    assert "2 × 2 TB" in drawn(text, 0.1).texts()                                       # not a number: shown as is
+    assert "2 × 2 TB" in " ".join(drawn(text, 0.1).texts())                                       # not a number: shown as is
 
 
 def test_caption_is_drawn_with_the_graphic():
@@ -242,11 +247,11 @@ def test_headline_marks_the_phrase_wherever_it_wraps():
     ({"template": "bars", "data": "A:1", "color": "purple"}, "unknown color 'purple'"),
     ({"template": "list", "items": "1;2;3;4;5;6;7"}, "1 to 6 items"),
     ({"template": "headline", "text": "Some news", "highlight": "missing words"}, "is not in the text"),
-    ({"template": "diagram", "nodes": "A"}, "2 to 5 nodes"),
+    ({"template": "diagram", "nodes": "A"}, "2 to 8 nodes"),
     ({"template": "diagram", "nodes": "A, B", "edges": "A>C"}, "edge 'A>C'"),
     ({"template": "diagram", "nodes": "A, B", "icons": "phone"}, "one entry per node"),
     ({"template": "diagram", "nodes": "A, B", "icons": "phone, unicorn"}, "no illustration called 'unicorn'"),
-    ({"template": "diagram", "nodes": "A, B, C", "edges": "A>B; B>C; C>A; A>B; B>C; C>A", "dur": 2}, "do not fit"),
+    ({"template": "diagram", "nodes": "A, B, C", "edges": "; ".join(["A>B; B>C; C>A"] * 6), "dur": 2}, "do not fit"),
     ({"template": "number", "value": 3, "icon": "unicorn"}, "no illustration called 'unicorn'"),
     ({"template": "number", "value": 3, "dur": "long"}, "number of seconds"),
 ])
@@ -293,10 +298,10 @@ def test_diagram_draws_illustrations_for_known_names_and_cards_for_the_rest():
 
 def test_vertical_diagram_zigzags_and_landscape_is_a_row():
     spec = {"template": "diagram", "nodes": "Phone, Router, Internet", "edges": "Phone>Router:asks; Router>Internet; Internet>Router:answers"}
-    v = make_scene(spec, stage(VERTICAL))
+    v = make_scene(spec, stage(VERTICAL, FLAT))
     xs, ys = [c[0] for c in v.centers], [c[1] for c in v.centers]
     assert xs[0] == xs[2] < xs[1] and ys == sorted(ys)
-    h = make_scene(spec, stage(LANDSCAPE))
+    h = make_scene(spec, stage(LANDSCAPE, FLAT))
     assert len({c[1] for c in h.centers}) == 1 and [c[0] for c in h.centers] == sorted(c[0] for c in h.centers)
     for scene in (v, h):
         st = scene.st
@@ -307,15 +312,15 @@ def test_vertical_diagram_zigzags_and_landscape_is_a_row():
 
 def test_vertical_diagram_counts_its_steps_in_the_corner_the_zigzag_leaves_empty():
     spec = {"template": "diagram", "nodes": "Phone, Router, Internet", "edges": "Phone>Router; Router>Internet"}
-    v = make_scene(spec, stage(VERTICAL))
+    v = make_scene(spec, stage(VERTICAL, FLAT))
     x0, y0, x1, y1 = v.st.safe
     assert len(v.steps["xs"]) == 2 and all(x0 <= x - v.steps["r"] and x + v.steps["r"] <= x1 for x in v.steps["xs"])
     last, before = v.centers[-1], v.centers[-2]
     assert abs(sum(v.steps["xs"]) / 2 - before[0]) < 1 and last[1] < v.steps["y"] <= y1      # beside the last thing
     assert {"1", "2"} <= set(drawn(v, v.dur).texts())
     # an arrow that leaves the last thing passes through that corner: no counter; landscape has no empty corner
-    back = make_scene({**spec, "edges": "Phone>Router; Router>Internet; Internet>Router"}, stage(VERTICAL))
-    assert back.steps is None and make_scene(spec, stage(LANDSCAPE)).steps is None
+    back = make_scene({**spec, "edges": "Phone>Router; Router>Internet; Internet>Router"}, stage(VERTICAL, FLAT))
+    assert back.steps is None and make_scene(spec, stage(LANDSCAPE, FLAT)).steps is None
 
 
 def test_the_marker_is_an_element_a_pack_can_replace():
@@ -325,6 +330,7 @@ def test_the_marker_is_an_element_a_pack_can_replace():
     try:
         ELEMENTS["marker"] = lambda cv, st, x, y, t=0.0, **options: calls.append((round(x), round(y)))
         scene = make_scene({"template": "bars", "data": "A:1, B:2"}, st)
+        calls.clear()                                               # the layout measured it to leave it room
         drawn(scene, scene.dur)
     finally:
         ELEMENTS["marker"] = original

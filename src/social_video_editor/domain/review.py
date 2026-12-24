@@ -74,7 +74,7 @@ SHORTEN_CONFIDENCE = 0.6    # how sure the rules are that cutting the last words
 SHORTEN_PROMPT = {"es": "¿Cuál de estos textos más cortos se entiende mejor y dice lo mismo?",
                   "en": "Which of these shorter texts reads best and still says the same thing?"}
 _CLAUSE = re.compile(r"[,;:]\s+")
-CARD_CONTENT = ("text", "items", "value", "data", "nodes", "rows", "lines", "image")   # a drawing shows something (application/broll.py)
+CARD_CONTENT = ("text", "items", "value", "data", "nodes", "rows", "lines", "image", "to", "places", "highlight")   # a drawing shows something (application/broll.py)
 FOOTAGE = "footage/"        # fetched clips live there (domain/footage.FOLDER): another one can be fetched
 CARD_KEEP = ("at_sentence", "until_sentence", "from_word", "seconds", "note", "_decided")   # a drawing keeps where it was
 FACE_SLACK = 0.1            # share of the face's height that may be cut before it counts

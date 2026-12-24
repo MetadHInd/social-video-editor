@@ -83,6 +83,8 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `mejorar` | `enhance` |
 | `grafico` | `graphic` |
 | `tomas` | `broll` |
+| `transcribir` | `transcribe` |
+| `audio` | `audio` |
 | `davinci` | `(removed)` |
 | `--borrador` | `--draft` |
 | `--perfil` | `--profile` |
@@ -97,10 +99,40 @@ This file is the human-readable copy of the tables in that module (a test checks
 | `--salida` | `--out` |
 | `--simular` | `--dry-run` |
 | `--sin-usar` | `--unused` |
+| `--limpiar` | `--clean` |
+| `--consulta` | `--query` |
+| `--cuantas` | `--count` |
+| `--elegir` | `--pick` |
+| `--horizontal` | `--landscape` |
 | `--si` | `--yes` |
 | `--completo` | `--full` |
 | `--corto` | `--short` |
 | `--cortos` | `--shorts` |
+| `--modelo` | `--model` |
+| `--idioma` | `--language` |
+| `--voz` | `--voice` |
+| `--desfase` | `--offset` |
+| `--musica` | `--music` |
+| `--estilo` | `--preset` |
+| `--semilla` | `--seed` |
+| `--guion` | `--script` |
+| `--secciones` | `--sections` |
+| `--acentos` | `--accents` |
+| `--efectos` | `--sfx` |
+| `--voz-presencia` | `--voice-presence` |
+| `--volumen` | `--loudness` |
+| `--musica-bajo-voz` | `--music-under-voice-db` |
+| `--musica-bajo-pausa` | `--music-under-pause-db` |
+| `--musica-intro` | `--music-intro-db` |
+| `--resumen` | `--summary` |
+| `--textos` | `--texts` |
+| `--partitura` | `--score` |
+| `--pistas` | `--stems` |
+| `--plataforma` | `--platform` |
+| `--contexto` | `--context` |
+| `--reemplazar` | `--replace` |
+| `--margen-voz-ms` | `--vad-pad-ms` |
+| `--en` | `--at` |
 
 ## Recipes and project settings
 
@@ -148,6 +180,7 @@ Removed (dropped on load) in `config`: `cierre`
 |---|---|
 | `ancho` | `width` |
 | `alto` | `height` |
+| `plataforma` | `platform` |
 
 Removed (dropped on load) in `config.output`: `perfiles`
 
@@ -201,9 +234,13 @@ Removed (dropped on load) in `config.output`: `perfiles`
 | `codigo_auto` | `auto_code` |
 | `capturas_auto` | `auto_screen` |
 | `diagramas_auto` | `auto_diagram` |
+| `mapas_auto` | `auto_map` |
 | `cifras_en_contexto` | `figure_context` |
 | `escenas_ajustadas` | `scene_fit` |
 | `barras_con_verbos` | `verb_bars` |
+| `graficos_con_la_voz` | `anchor_graphics` |
+| `transiciones_auto` | `auto_transitions` |
+| `plantillas_auto` | `auto_templates` |
 
 ### Values of `config.script.take`
 
@@ -243,6 +280,7 @@ Removed (dropped on load) in `config.output`: `perfiles`
 |---|---|
 | `objetivo` | `target` |
 | `maximo` | `max` |
+| `estricta` | `strict` |
 
 Removed (dropped on load) in `config.duration`: `minimo`
 
@@ -285,6 +323,12 @@ Removed (dropped on load) in `config.duration`: `minimo`
 | `difuminar` | `blur` |
 | `cortina` | `curtain` |
 | `disolvencia` | `dissolve` |
+| `circulo_abre` | `wipe_circle` |
+| `cristal` | `crystal` |
+| `atravesar` | `through` |
+| `salir_de` | `out_of` |
+| `seguir` | `follow` |
+| `deslizar` | `glide` |
 
 ### Keys of `config.selection`
 
@@ -324,6 +368,8 @@ Removed (dropped on load) in `config.duration`: `minimo`
 | `contexto` | `context` |
 | `prob_min` | `min_probability` |
 | `motor` | `engine` |
+| `reemplazar` | `replace` |
+| `margen_voz_ms` | `vad_pad_ms` |
 
 ### Keys of `config.color`
 
@@ -403,6 +449,7 @@ Removed (dropped on load) in `config.transitions`: `sonido`
 | `dibujadas_db` | `drawn_shot_db` |
 | `respiraciones` | `breaths` |
 | `nivelador_voz` | `voice_leveler` |
+| `voz_presencia` | `voice_presence` |
 
 ### Keys of `config.music`
 
@@ -438,6 +485,12 @@ Removed (dropped on load) in `config.transitions`: `sonido`
 | `silencios` | `silences` |
 | `acentos` | `accents` |
 | `volumen_lufs` | `lufs` |
+
+### Values of `config.music.compose.silences`
+
+| Spanish | English |
+|---|---|
+| `suspenso` | `suspense` |
 
 ### Values of `config.music.file`
 
@@ -494,6 +547,7 @@ Removed (dropped on load) in `config.transitions`: `sonido`
 |---|---|
 | `caja` | `caption` |
 | `recuadro` | `caption` |
+| `cinetico` | `kinetic` |
 | `normal` | `pillow` |
 
 ### Keys of `config.texts`
@@ -559,8 +613,12 @@ Values of `config.texts.styles.<name>.animation`: same as `config.subtitles.anim
 |---|---|
 | `paquete` | `pack` |
 | `tema` | `theme` |
+| `fondo` | `backdrop` |
 
-The keys inside `theme` (colors, fonts, strokes…) are English only: see [GRAPHICS.md](GRAPHICS.md).
+`backdrop` here takes the same values as in a graphic (`tomas` = `footage`, `ninguno` = `none`).
+
+The keys inside `theme` (colors, fonts, strokes…) are English only: see [GRAPHICS.md](GRAPHICS.md). The values of
+`decor.style` are also read in Spanish: `solido` = `solid`, `plano` = `flat`.
 
 ### Keys of `config.decider` (local models for what the rules are unsure of)
 
@@ -805,6 +863,7 @@ The other source names (`pexels`, `pixabay`, `wikimedia`) are the same in both l
 | `_golpes` | `_beats` |
 | `duracion` | `duration` |
 | `movimiento` | `motion` |
+| `transicion_en` | `transition_at` |
 | `cantidad_movimiento` | `motion_amount` |
 | `tono_auto` | `auto_tone` |
 | `omitir_duplicadas` | `skip_duplicates` |
@@ -856,12 +915,66 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `filas` | `rows` |
 | `lineas` | `lines` |
 | `salida` | `output` |
+| `resultado` | `result` |
 | `lenguaje` | `lang` |
 | `indicador` | `prompt` |
 | `aumento` | `zoom` |
 | `marco` | `frame` |
 | `direccion` | `url` |
 | `disposicion` | `layout` |
+| `camara` | `camera` |
+| `cantidad_camara` | `camera_amount` |
+| `dispositivo` | `device` |
+| `inicio_clip` | `clip_start` |
+| `imagen2` | `image2` |
+| `dispositivo2` | `device2` |
+| `inicio_clip2` | `clip_start2` |
+| `área` | `area` |
+| `area_en` | `area_at` |
+| `toques` | `taps` |
+| `centro` | `hub` |
+| `icono_centro` | `hub_icon` |
+| `aspecto` | `look` |
+| `segundo` | `at` |
+| `fuente` | `source` |
+| `hasta` | `to` |
+| `paso` | `step` |
+| `fondo` | `backdrop` |
+| `consulta_fondo` | `backdrop_query` |
+| `lugares` | `places` |
+| `ruta` | `route` |
+| `distancia` | `distance` |
+
+Values of `backdrop` (any other text is a file):
+
+| Spanish | English |
+|---|---|
+| `tomas` | `footage` |
+| `metraje` | `footage` |
+| `ninguno` | `none` |
+| `ninguna` | `none` |
+
+Keys of `backdrop` written as a group:
+
+| Spanish | English |
+|---|---|
+| `archivo` | `footage` |
+| `consulta` | `broll` |
+| `desde` | `start` |
+| `enfoque_x` | `focus_x` |
+| `enfoque_y` | `focus_y` |
+
+Values of `camera` (any full-frame graphic), with or without accents and capitals (`Órbita`):
+
+| Spanish | English |
+|---|---|
+| `acercar` | `push` |
+| `alejar` | `pull` |
+| `paneo` | `pan` |
+| `inclinar` | `tilt` |
+| `orbita` | `orbit` |
+| `revelar` | `reveal` |
+| `ninguna` / `ninguno` | `none` |
 
 Values of `layout` (diagram):
 
@@ -878,6 +991,34 @@ Values of `frame` (screen):
 | `celular` | `phone` |
 | `ventana` | `window` |
 | `ninguno` | `none` |
+
+Values of `result` (code):
+
+| Spanish | English |
+|---|---|
+| `bien` | `ok` |
+| `mal` | `error` |
+| `fallo` | `error` |
+| `ninguno` | `none` |
+
+Values of `device` and `device2` (device):
+
+| Spanish | English |
+|---|---|
+| `celular` | `phone` |
+| `telefono` | `phone` |
+| `tableta` | `tablet` |
+| `portatil` | `laptop` |
+| `computadora` | `laptop` |
+
+Values of `look` (pile):
+
+| Spanish | English |
+|---|---|
+| `recibo` | `receipt` |
+| `tarjeta` | `card` |
+
+The names of templates and of the keys above are found with accents and capitals too (`Título`, `Cámara`).
 
 ### Values of `plan.shots.type`
 
@@ -905,6 +1046,13 @@ Values of `frame` (screen):
 | `frente_a_frente` | `versus` |
 | `codigo` | `code` |
 | `pantalla` | `screen` |
+| `dispositivo` | `device` |
+| `sellos` | `stamps` |
+| `contador` | `flip_counter` |
+| `opciones` | `options` |
+| `monton` | `pile` |
+| `mapa` | `map` |
+| `titulo_cinetico` | `kinetic_title` |
 
 ### Values of `plan.shots.role`
 
@@ -989,7 +1137,11 @@ A cutaway or a cue also takes every graphic key of `plan.shots` (`plantilla`, `t
 | `consulta_local` | `query_local` |
 | `idioma_consulta` | `query_lang` |
 | `reserva` | `fallback` |
+| `transicion` | `transition` |
+| `transicion_salida` | `transition_out` |
+| `transicion_en` | `transition_at` |
 
+`transicion` and `transicion_salida` take the values of `config.hook.transition`.
 `origen` takes a source name (`oficial` → `official`; `pexels`, `pixabay`, `wikimedia` as they are) and
 `encuadre` the values of `config.framing.mode`.
 

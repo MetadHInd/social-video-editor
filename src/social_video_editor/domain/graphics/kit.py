@@ -8,11 +8,14 @@ ghosts). Sizes are given for a 1080 frame and scaled by the stage.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from contextlib import contextmanager
 
 from . import motion
 from .canvas import Canvas, saved
+from .links import wordless
 from .paths import Path, Point, circle, cut, dashes, oval, poly, rect, round_rect, smooth_points
+from .probe import ProbeCanvas, union
 from .scene import ELEMENTS, Stage, element
 from .theme import ink as resolve_ink
 
@@ -214,10 +217,10 @@ def poster(cv: Canvas, st: Stage, lines: list[str], cx: float, cy: float, size: 
 
 
 def source_line(cv: Canvas, st: Stage, txt: str, x: float, y: float, anchor: str = "left", p: float | None = None,
-                size: float | None = None) -> None:
-    """Where a figure comes from: small and quiet. `size` in pixels."""
+                size: float | None = None, color: str | None = None) -> None:
+    """Where a figure comes from: small and quiet. `size` in pixels; `color` when what is behind asks for another."""
     if txt:
-        text(cv, st, txt, x, y, "label", size or st.px(27), st.theme["colors"]["muted"], anchor, p=p)
+        text(cv, st, txt, x, y, "label", size or st.px(27), color or st.theme["colors"]["muted"], anchor, p=p)
 
 
 # ── connectors ───────────────────────────────────────────────────────────────
@@ -265,6 +268,55 @@ def marker(cv: Canvas, st: Stage, x: float, y: float, t: float = 0.0, color: str
     r = st.px(15) * scale
     cv.fill(circle(x, y, r + st.px(5)), c["bg"])
     cv.fill(circle(x, y, r), color or c["paper"])
+
+
+_REACH: dict = {}
+
+
+def element_box(name: str, st: Stage, **options) -> tuple[float, float, float, float]:
+    """How far an element's drawing goes from its point: (left, up, right, down) in pixels, whatever a pack
+    draws in its place. For templates that have to leave room for it."""
+    key = (ELEMENTS[name], st.W, st.H, repr(sorted(options.items())), repr(st.theme["colors"]))
+    if key not in _REACH:
+        cv = ProbeCanvas(st.W, st.H, st.measure)
+        ELEMENTS[name](cv, st, 0.0, 0.0, 0.0, **options)
+        x0, y0, x1, y1 = union([b for _, b in cv.shapes + cv.text_boxes]) or (0.0, 0.0, 0.0, 0.0)
+        if len(_REACH) > 200:
+            _REACH.clear()
+        _REACH[key] = (max(-x0, 0.0), max(-y0, 0.0), max(x1, 0.0), max(y1, 0.0))
+    return _REACH[key]
+
+
+TRAIL_COPIES = ((1.05, 0.12), (0.7, 0.2), (0.35, 0.32))      # (sizes behind, opacity), the oldest first
+TRAIL_SECONDS = 0.1                                          # the oldest one is where it was this long ago, at most
+
+
+def trail(cv: Canvas, st: Stage, name: str, at: Callable[[float], Point], t: float, **options) -> None:
+    """What the element `name` leaves behind while it moves fast: `at(t)` is where it is at `t`. Draw it
+    before the element itself. The theme's motion.trail says how: "copies" (fading ones), "blur" (the same,
+    out of focus) or "none". Nothing is drawn while it is slow or still."""
+    look = str(st.theme["motion"].get("trail") or "none")
+    if look == "none":
+        return
+    x, y = at(t)
+    left, up, right, down = element_box(name, st, **options)
+    size = max(left + right, up + down)
+    ox, oy = at(t - TRAIL_SECONDS / 3)
+    speed = 3 * math.hypot(x - ox, y - oy) / TRAIL_SECONDS
+    if speed * TRAIL_SECONDS < 0.6 * size:
+        return
+    for behind, alpha in TRAIL_COPIES:                 # they overlap, however fast it goes: one streak, not a row of them
+        bx, by = at(t - min(behind * size / speed, TRAIL_SECONDS * behind / TRAIL_COPIES[0][0]))
+        soft = 0.16 * size if look == "blur" else 0.0
+        with saved(cv):
+            m = 3 * soft + 2                           # a small clip: the layer is only as large as the copy
+            cv.clip(rect(bx - left - m, by - up - m, left + right + 2 * m, up + down + 2 * m))
+            if soft:
+                cv.push_blur(soft, alpha)
+            else:
+                cv.push_alpha(alpha)
+            ELEMENTS[name](cv, st, bx, by, t, **options)
+            cv.restore()
 
 
 @element("check")
@@ -350,21 +402,32 @@ def _traces(st: Stage, seed: int) -> dict:
     return _SCENERY[key]
 
 
-def scenery(cv: Canvas, st: Stage, t: float = 0.0, seed: int = 0) -> None:
+def scenery(cv: Canvas, st: Stage, t: float = 0.0, seed: int = 0, part: str | None = None) -> None:
     """The stage with its scenery: background, grid, circuit traces with travelling pulses, chips
-    with a blinking light and twinkling bits."""
-    backdrop(cv, st)
+    with a blinking light and twinkling bits.
+
+    part: "base" draws only what never changes, "life" only what moves over it (the renderer keeps the
+    base as a picture). As "life" is drawn anew for every frame, there the pulses do not repeat each
+    ambient loop: every loop other traces carry them."""
+    still, moving = part != "life", part != "base"
+    if still:
+        backdrop(cv, st)
     c = st.theme["colors"]
     lay = _traces(st, seed)
     alive = st.theme["motion"].get("ambient", True)
     accent, _ = resolve_ink(st.theme, None)
     w = st.px(4)
     for i, pts in enumerate(lay["traces"]):
-        cv.stroke(poly(pts, closed=False), c["trace"], w)
-        ex, ey = pts[-1]
-        cv.fill(circle(ex, ey, st.px(9)), c["trace"])
-        cv.fill(circle(ex, ey, st.px(4)), c["bg"])
-        if alive and i % 2 == 0:                    # a pulse of data runs along every other trace
+        if still:
+            cv.stroke(poly(pts, closed=False), c["trace"], w)
+            ex, ey = pts[-1]
+            cv.fill(circle(ex, ey, st.px(9)), c["trace"])
+            cv.fill(circle(ex, ey, st.px(4)), c["bg"])
+        carries = i % 2 == 0                        # a pulse of data runs along every other trace
+        if part == "life":                          # …others each time around
+            lap = math.floor(motion.ticks(t) / motion.LOOP_TICKS + i * 0.37)
+            carries = motion.noise(seed + i * 4.3 + lap * 9.7) < 0.55
+        if alive and moving and carries:
             p = motion.loop(t, i * 0.37)
             for k, alpha in ((0, 0.55), (1, 0.28), (2, 0.14)):       # copies instead of blur
                 q = p - k * 0.035
@@ -373,16 +436,19 @@ def scenery(cv: Canvas, st: Stage, t: float = 0.0, seed: int = 0) -> None:
                     cv.fill(circle(px, py, st.px(5.5 - k)), accent, alpha)
     for (cx, cy), from_left in lay["chips"]:
         s = st.px(34)
-        body = round_rect(cx - s, cy - s * 0.7, 2 * s, 1.4 * s, st.px(6))
-        for k in range(4):                           # pins
-            px = cx - s * 0.66 + k * s * 0.44
-            cv.stroke(poly([(px, cy - s * 0.7), (px, cy - s * 0.95)], closed=False), c["trace"], st.px(4), cap="butt")
-            cv.stroke(poly([(px, cy + s * 0.7), (px, cy + s * 0.95)], closed=False), c["trace"], st.px(4), cap="butt")
-        cv.fill(body, c["trace"])
-        cv.fill(round_rect(cx - s * 0.6, cy - s * 0.36, s * 1.2, s * 0.72, st.px(4)), c["bg"])
+        if still:
+            body = round_rect(cx - s, cy - s * 0.7, 2 * s, 1.4 * s, st.px(6))
+            for k in range(4):                       # pins
+                px = cx - s * 0.66 + k * s * 0.44
+                cv.stroke(poly([(px, cy - s * 0.7), (px, cy - s * 0.95)], closed=False), c["trace"], st.px(4), cap="butt")
+                cv.stroke(poly([(px, cy + s * 0.7), (px, cy + s * 0.95)], closed=False), c["trace"], st.px(4), cap="butt")
+            cv.fill(body, c["trace"])
+            cv.fill(round_rect(cx - s * 0.6, cy - s * 0.36, s * 1.2, s * 0.72, st.px(4)), c["bg"])
+        if not moving:
+            continue
         on = not alive or motion.loop(t, 0.2 if from_left else 0.7) < 0.5
         cv.fill(circle(cx + s * 0.66, cy - s * 0.42, st.px(4)), accent, 0.7 if on else 0.15)
-    for bx, by, r in lay["bits"]:
+    for bx, by, r in lay["bits"] if moving else ():
         tw = motion.wave(t, r, 2) if alive else 0.5
         s = st.px(5 + 5 * r)
         cv.fill(rect(bx - s / 2, by - s / 2, s, s), c["paper"] if r > 0.6 else accent, 0.07 + 0.2 * tw)
@@ -422,17 +488,34 @@ def sparkle(cv: Canvas, st: Stage, x: float, y: float, r: float, t: float = 0.0,
 
 def sparkles(cv: Canvas, st: Stage, box: tuple[float, float, float, float], t: float = 0.0, seed: int = 0,
              size: float | None = None, appear: float = 1.0) -> None:
-    """A few sparkles around a box (x, y, w, h): just outside its corners and sides."""
+    """A few sparkles around a box (x, y, w, h): just outside its corners and sides. When the stage is
+    `varied` each one goes out and lights up again in another spot, so a long shot is not a visible loop."""
     n = int(st.theme["decor"].get("sparkles", 0))
     if n <= 0 or appear <= 0:
         return
+    varied = st.varied and bool(st.theme["motion"].get("ambient", True))
+    if varied:
+        cv.later(lambda c, at: _sparkles(c, st, box, at, seed, size or st.px(26), appear, n, True), t)
+    else:
+        _sparkles(cv, st, box, t, seed, size or st.px(26), appear, n, False)
+
+
+def _sparkles(cv: Canvas, st: Stage, box: tuple[float, float, float, float], t: float, seed: int, size: float, appear: float,
+              n: int, varied: bool) -> None:
     x, y, w, h = box
-    size = size or st.px(26)
     spots = [(-0.07, 0.1), (1.07, 0.02), (1.05, 0.9), (-0.08, 0.84), (1.1, 0.45), (-0.11, 0.48)]
     for i, (fx, fy) in enumerate(spots[:n]):
         r = size * (0.55 + 0.75 * motion.noise(seed + i * 4.7)) * motion.clamp01(appear * 1.4 - i * 0.1)
+        dx = (motion.noise(seed + i) - 0.5) * size
+        dy = 0.0
+        if varied:
+            lap = math.floor(motion.ticks(t) / motion.LOOP_TICKS + i * 0.29) % motion.LAPS
+            a, b, c = (motion.noise(seed + i * 2.9 + lap * k) for k in (5.3, 8.9, 3.1))
+            r *= (0.7 + 0.5 * c) * min(1.0, 1.6 * math.sin(math.pi * motion.loop(t, i * 0.29)))
+            dx += math.copysign(a * 1.7 * size, fx - 0.5)                  # outwards: away from what they are around
+            dy = (b - 0.5) * min(3.0 * size, 0.24 * h)
         if r > 1:
-            sparkle(cv, st, x + fx * w + (motion.noise(seed + i) - 0.5) * size, y + fy * h, r, t, seed=i * 0.23)
+            sparkle(cv, st, x + fx * w + dx, y + fy * h + dy, r, t, seed=i * 0.23)
 
 
 def tag(cv: Canvas, st: Stage, txt: str, x: float, y: float, size: float, anchor: str = "left", tilt: float | None = None,
@@ -444,7 +527,7 @@ def tag(cv: Canvas, st: Stage, txt: str, x: float, y: float, size: float, anchor
     w, h = st.measure(txt, "label", size) + 2 * pad_x, size + 2 * pad_y
     x0 = x - (w if anchor == "right" else w / 2 if anchor == "center" else 0)
     grow = 1.0 if p is None else motion.ease_out(motion.clamp01(p * 1.6))
-    if grow <= 0:
+    if grow <= 0 or wordless(cv):                       # (its words are going: the label goes with them)
         return w, h
     with tilted(cv, box_tilt(st, index) if tilt is None else tilt, x0 + w / 2, y, 0.7 + 0.3 * grow):
         box(cv, st, x0, y - h / 2, w, h, fill=fill)
@@ -490,7 +573,8 @@ def squiggle(x0: float, x1: float, y: float, amp: float, waves: int = 3) -> list
 
 def burst(cv: Canvas, st: Stage, cx: float, cy: float, rx: float, ry: float, length: float, color: str,
           appear: float = 1.0, t: float = 0.0, spread: float = 46.0, rays: int = 5) -> None:
-    """Short rays to the left and right of a subject (an impact): they pop out and keep pulsing."""
+    """Short rays to the left and right of a subject (an impact): they pop out and keep pulsing. rx, ry: half its
+    size; unless it is round (rx = ry) all of them start beside it, never over its ends."""
     if appear <= 0:
         return
     alive = st.theme["motion"].get("ambient", True)
@@ -503,6 +587,9 @@ def burst(cv: Canvas, st: Stage, cx: float, cy: float, rx: float, ry: float, len
             ln = length * (0.6 + 0.4 * (i % 2)) * motion.clamp01(appear) * pulse
             ax, ay = cx + rx * math.cos(a), cy + ry * math.sin(a)
             bx, by = cx + (rx + ln) * math.cos(a), cy + (ry + ln * 0.8) * math.sin(a)
+            if rx != ry:
+                out = math.copysign(rx, math.cos(a)) - rx * math.cos(a)
+                ax, bx = ax + out, bx + out
             ray = poly([(ax, ay), (bx, by)], closed=False)
             if line > 0:
                 cv.stroke(ray, st.theme["colors"]["ink"], w + line * 1.2)
@@ -533,6 +620,16 @@ def split_lines(st: Stage, text: str, font: str, size: float, n: int) -> list[st
     if len(words) <= 14:
         split(0, n, [])
     return best
+
+
+def caption_box(st: Stage, txt: str) -> tuple[float, float, float, float]:
+    """(x, y, w, h) of the narration box at its usual place: a template that goes down to it asks here."""
+    size = st.px(58 if st.vertical else 46)
+    pad = size * 0.62
+    rows = wrap(st, txt, "label", size, st.W * (0.76 if st.vertical else 0.6) - 2 * pad)[:2]
+    w = max(st.measure(r, "label", size) for r in rows) + 2 * pad
+    h = len(rows) * size * 1.24 + 2 * pad - size * 0.28
+    return (st.px(72), st.H * 0.792, w, h) if st.vertical else ((st.W - w) / 2, st.H * 0.975 - h, w, h)
 
 
 def caption(cv: Canvas, st: Stage, txt: str, t: float = 0.0, index: int = 0, *, highlight: str | int | None = None,
