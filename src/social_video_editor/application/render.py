@@ -323,18 +323,13 @@ class ShotRenderer:
         if self._graphics is None:
             self._graphics = graphic_specs(self.svc, self.cfg, self.tl, [], self.W, self.H, self.infos, self.analyses,
                                            self._theme, self.base)[0]
-        spec = self._graphics[shot.index]
+        spec, scene = self._graphics[shot.index], self._scene(shot.index)
         start = self.tl[shot.index].out_start
-        beats = beats_within(self.beat_grid, start, start + d["dur"])
-        try:
-            scene = build_scene(self.svc, self.cfg, spec, self.W, self.H, self._theme, beats)
-        except PlanError as e:
-            raise PlanError(f"Shot {shot.index} (graphic {shot.template}): {e}") from None
         if scene.footage is not None and self.base is not None:
             records = footage_records(self.svc, self.base)
             self.backdrops.append(shown(self.svc, self.base, records, scene, f"shot {shot.index + 1}", start, start + d["dur"], self.credits))
         self.scenes[shot.index] = scene
-        words = shot_words(scene, self.tl, shot.index, self.H >= self.W)
+        words = shot_words(scene, self.tl, shot.index, self.W, self.H, self._scene)
         shot.data["_sounds"] = [[name, round(at, 3)] for name, at in scene.sounds()]
         log(f"{self._header(shot)} graphic {shot.template} ({d['dur']:.2f} s) [{d.get('transition')}]")
         files = files_signature(self.svc, spec)
@@ -351,6 +346,17 @@ class ShotRenderer:
                                                   self.fps, path, draft=self.draft)
         except PlanError as e:                  # (the footage behind it cannot be read any further)
             raise PlanError(f"Shot {shot.index} (graphic {shot.template}): {e}") from None
+
+    def _scene(self, index: int) -> Scene | None:
+        """The graphic of a shot, built; None when it is not one. (The shots are drawn at once: another one is built anew.)"""
+        clip = self.tl[index]
+        if clip.piece.kind != "graphic":
+            return None
+        beats = beats_within(self.beat_grid, clip.out_start, clip.out_start + clip.dur)
+        try:
+            return build_scene(self.svc, self.cfg, self._graphics[index], self.W, self.H, self._theme, beats)
+        except PlanError as e:
+            raise PlanError(f"Shot {index} (graphic {clip.piece.template}): {e}") from None
 
     # ── still photos ─────────────────────────────────────────────────────────
     def visit_photo(self, shot: PhotoShot) -> Path:

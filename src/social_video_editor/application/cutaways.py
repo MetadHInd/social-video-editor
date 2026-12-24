@@ -28,7 +28,7 @@ from ..log import log
 from .backdrops import CHOSEN, find_file, footage_records, named, refused_in, share, shown
 from .graphic import asks_neighbours, build_scene, graphics_theme, look_signature, takes_footage, with_neighbours
 from .services import Services
-from .transitions import Joiner, busy, last_words, sounds_of, words_of
+from .transitions import Joiner, busy, last_words, sounds_of, words_of, words_since
 from .voice import follow_voice
 
 CUTAWAY_VERSION = 2
@@ -264,6 +264,8 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
     records = None                                         # footage/credits.json, read for the first clip
     paths: dict[int, Path] = {}
     leaving = {d.before: d.n for d in found.drawn if None not in (d.before, d.after)}     # seen on, while the next one comes in
+    by = {c.index: c for c in placed}
+    lasted = {d.after: d.first / fps - by[d.before].start for d in found.drawn if None not in (d.before, d.after)}
     for c in placed:
         n, tail = _frames(c, fps), leaving.get(c.index, 0)
         dur = n / fps
@@ -277,7 +279,7 @@ def render_cutaways(svc: Services, project: Project, cfg: dict, plan: dict, tl: 
             if c.kind == "graphic":
                 shaped = theme if not window else {**theme, "safe": {"vertical": window["safe"], "landscape": window["safe"]}}
                 path = _graphic(svc, project, cfg, c, arranged.specs[c.index], n, W, H, fps, shaped, draft, out, sound_on,
-                                base, beat_grid, found.tails.get(c.index, 0), found)
+                                base, beat_grid, found.tails.get(c.index, 0), found, lasted.get(c.index, 0.0))
             elif c.kind == "photo":
                 path = _photo(svc, project, cfg, c, dur + tail / fps, W, H, fps, draft)
             else:
@@ -375,18 +377,30 @@ def _path(svc: Services, project: Project, signature: dict, suffix: str = ".mkv"
     return svc.cache.file(project.cache, f"segments/cut_{hashlib.sha1(key.encode()).hexdigest()[:14]}{suffix}")
 
 
+def _covered(found: changes.Changes, c: Cutaway, seconds: float, fps: int) -> float:
+    """The second of a cutaway at which what follows starts to come over it."""
+    leaving = next((d for d in found.drawn if d.before == c.index), None)
+    if leaving is not None:
+        return min(leaving.first / fps - c.start, seconds)
+    return seconds - float((found.soft.get(c.index) or {}).get("out") or 0)
+
+
 def _graphic(svc: Services, project: Project, cfg: dict, c: Cutaway, spec: dict, n: int, W: int, H: int, fps: int,
              theme: dict, draft: bool, out: RenderedCutaways, sound_on: bool, base: float,
-             beat_grid: dict | None = None, tail: int = 0, found: changes.Changes | None = None) -> Path:
+             beat_grid: dict | None = None, tail: int = 0, found: changes.Changes | None = None, before: float = 0.0) -> Path:
     """spec: what is drawn (graphic_specs), not the plan's own c.spec. tail: frames drawn after its end, seen while the
-    next one comes in; found: the changes of the plan, which say when its words go and come."""
+    next one comes in; found: the changes of the plan, which say when its words go and come; before: how long the cutaway
+    it takes over from has been on screen."""
     scene = build_scene(svc, cfg, spec, W, H, theme, beats_within(beat_grid, c.start, c.end))
     if scene.footage is not None:
         out.backdrops.append(shown(svc, project.dir, footage_records(svc, project.dir), scene, f"cutaway {c.index}", c.start, c.end, out.credits))
     out.scenes[c.index] = scene
     hushed = found.hushed.get(c.index) if found else None
+    wait, change = None, next((d for d in found.drawn if d.after == c.index), None) if found else None
+    if change is not None:                                  # (the one before it is drawn by now)
+        wait = words_since(change.name, change.n / fps, change.at, (out.scenes.get(change.before), before), scene, W, H)
     words = words_of(scene, None if hushed is None else n / fps + hushed, last_words(n, tail, hushed) / fps, c.index in found.beside,
-                     found.waits.get(c.index), H >= W) if found else {}
+                     wait, _covered(found, c, n / fps, fps)) if found else {}
     if sound_on:
         out.sounds += [(name, c.start + at, base - 2) for name, at in scene.sounds() if at < n / fps]
     path = _path(svc, project, {"spec": spec, "theme": theme, **look_signature(scene), "W": W, "H": H, "fps": fps, "overlay": c.overlay,

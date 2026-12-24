@@ -13,6 +13,8 @@ import numpy as np
 from .canvas import RecordingCanvas, check_quad
 
 Box = tuple[float, float, float, float]          # x0, y0, x1, y1
+Quad = tuple[tuple[float, float], ...]           # its corners from the top left one on, as they turn
+Pane = tuple[Quad, bool]                         # …and whether they are square
 ASCENT, DESCENT = 0.76, 0.2                      # of a line of text, in letter sizes
 VISIBLE = 0.05                                   # alpha under which something does not count
 
@@ -34,18 +36,33 @@ def union(boxes: list[Box]) -> Box | None:
     return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
+def holds(quad: Quad, other: Quad, slack: float = 1.0) -> bool:
+    """Whether the corners of `other` are inside the convex `quad` (or `slack` pixels out of it at most)."""
+    turn = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(quad, quad[1:] + quad[:1]))
+    for (ax, ay), (bx, by) in zip(quad, quad[1:] + quad[:1]):
+        long = float(np.hypot(bx - ax, by - ay))
+        for x, y in other:
+            if ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) * (1 if turn > 0 else -1) < -slack * long:
+                return False
+    return True
+
+
 class ProbeCanvas(RecordingCanvas):
-    """Records like RecordingCanvas and also keeps text_boxes [(text, box)] and shapes [(call, box)]."""
+    """Records like RecordingCanvas and also keeps text_boxes [(text, box)], shapes [(call, box)] and pictures [(box,
+    the four corners of what is seen of it from its top left one on, or None when its clip is not that simple, whether
+    they are square and not round)]."""
 
     def __init__(self, W: int, H: int, measure: Callable[[str, str, float], float] | None = None):
         super().__init__(W, H)
         self._measure = measure
         self._m = np.eye(3)
-        self._stack: list[tuple[np.ndarray, float, Box | None]] = []
+        self._stack: list[tuple[np.ndarray, float, Box | None, Pane | None]] = []
         self._alpha = 1.0
         self._clip: Box | None = None                  # what is outside is not drawn
         self.text_boxes: list[tuple[str, Box]] = []
         self.shapes: list[tuple[str, Box]] = []
+        self.pictures: list[tuple[Box, Quad | None, bool]] = []
+        self._pane: Pane | None = None                 # the corners of the clip; None with a clip: not four of them
 
     def _concat(self, m) -> None:
         self._m = self._m @ np.array(m, float)
@@ -54,6 +71,24 @@ class ProbeCanvas(RecordingCanvas):
         p = self._m @ np.array([[x0, x1, x1, x0], [y0, y0, y1, y1], [1, 1, 1, 1]], float)
         xs, ys = p[0] / p[2], p[1] / p[2]
         return float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())
+
+    def _quad(self, x0: float, y0: float, x1: float, y1: float) -> Quad:
+        p = self._m @ np.array([[x0, x1, x1, x0], [y0, y0, y1, y1], [1, 1, 1, 1]], float)
+        return tuple((float(x / w), float(y / w)) for x, y, w in p.T)
+
+    def _through_pane(self, quad: Quad, square: bool = True) -> Pane | None:
+        """The corners of what is seen of `quad` when it covers the clip or is whole inside it."""
+        if self._clip is None:
+            return quad, square
+        pane = self._pane
+        return None if pane is None else pane if holds(quad, pane[0]) else (quad, square) if holds(pane[0], quad) else None
+
+    def _picture(self, box: tuple[float, float, float, float], alpha: float = 1.0) -> None:
+        n = len(self.shapes)
+        self._shape("image", box, alpha=alpha)
+        if len(self.shapes) > n:
+            corners, square = self._through_pane(self._quad(*box)) or (None, True)
+            self.pictures.append((self.shapes[-1][1], corners, square))
 
     def _seen(self, box: Box) -> Box | None:
         """The part of a box inside the clip."""
@@ -77,28 +112,30 @@ class ProbeCanvas(RecordingCanvas):
     # ── state ────────────────────────────────────────────────────────────────
     def save(self):
         super().save()
-        self._stack.append((self._m.copy(), self._alpha, self._clip))
+        self._stack.append((self._m.copy(), self._alpha, self._clip, self._pane))
 
     def restore(self):
         super().restore()
         if self._stack:
-            self._m, self._alpha, self._clip = self._stack.pop()
+            self._m, self._alpha, self._clip, self._pane = self._stack.pop()
 
     def clip(self, path):
         super().clip(path)
         box = path and path.bounds()
         if box:
+            quad = self._quad(*box)
+            self._pane = self._through_pane(quad, not any(c[0] == "C" for c in path.cmds))
             box = self._box(*box)
             self._clip = self._seen(box) or (box[0], box[1], box[0], box[1])       # (nothing left: an empty one)
 
     def push_alpha(self, alpha):
         super().push_alpha(alpha)
-        self._stack.append((self._m.copy(), self._alpha, self._clip))
+        self._stack.append((self._m.copy(), self._alpha, self._clip, self._pane))
         self._alpha *= alpha
 
     def push_blur(self, sigma, alpha=1.0):
         super().push_blur(sigma, alpha)
-        self._stack.append((self._m.copy(), self._alpha, self._clip))
+        self._stack.append((self._m.copy(), self._alpha, self._clip, self._pane))
         self._alpha *= alpha
 
     def translate(self, dx, dy):
@@ -145,11 +182,11 @@ class ProbeCanvas(RecordingCanvas):
 
     def image(self, file, x, y, w, h, alpha=1.0):
         super().image(file, x, y, w, h, alpha)
-        self._shape("image", (x, y, x + w, y + h), alpha=alpha)
+        self._picture((x, y, x + w, y + h), alpha)
 
     def sticker(self, file, x, y, w, h, border, border_color, outline, outline_color):
         super().sticker(file, x, y, w, h, border, border_color, outline, outline_color)
-        self._shape("image", (x, y, x + w, y + h))
+        self._picture((x, y, x + w, y + h))
 
     def _text(self, text, x, y, font, size, alpha=1.0) -> None:
         if str(text).strip() and alpha * self._alpha > VISIBLE:

@@ -189,6 +189,12 @@ class Scene(ABC):
         (`out_of`) at `t`, where the template draws it. By default the largest picture it shows; None: none."""
         return links.largest_picture(self, t)
 
+    def portal_corners(self, t: float) -> tuple[tuple[float, float], ...] | None:
+        """The four corners of that screen as it is drawn, from its top left one on, when it may be turned: the camera goes
+        so close to one whose shape is not the frame's (a phone in a wide frame) that an upright box would not match its
+        edges. By default those of the picture that is in the portal; None: the portal is upright."""
+        return links.picture_corners(self, t)
+
     def traveler(self, t: float) -> tuple[float, float] | None:
         """Where the dot that takes the eye to the next graphic (`follow`) leaves from at `t`, or lands when this
         one comes in: a marker, the end of a line. By default the point the graphic is about."""

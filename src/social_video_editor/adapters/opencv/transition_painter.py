@@ -54,10 +54,11 @@ class Painter:
 
         self.cv2, self.W, self.H, self.marks, self.n = cv2, W, H, marks, max(n, 2)
         self.name = tm.drawable(name, marks, W, H)
+        self.point = tm.opens_from(name, marks) if self.name == "wipe_circle" else marks.point
         self._room: dict = {}
         self._screen: tuple | None = None                       # through: the tone of the screen it goes into
         if self.name == "wipe_circle":
-            (cx, cy), _, _ = tm.circle(0, W, H, marks.point)
+            (cx, cy), _, _ = tm.circle(0, W, H, self.point)
             self._far = [np.sqrt((np.arange(w, dtype=np.float32) * k + (k - 1) / 2 + 0.5 - cx)[None, :] ** 2
                                  + (np.arange(h, dtype=np.float32) * k + (k - 1) / 2 + 0.5 - cy)[:, None] ** 2)
                          for w, h, k in ((W, H, 1), (W // 2, H // 2, 2))]
@@ -120,7 +121,7 @@ class Painter:
     # ── the transitions ──────────────────────────────────────────────────────
     def _wipe_circle(self, old: Planes, new: Planes, p: float) -> Planes:
         cv2, W, H = self.cv2, self.W, self.H
-        (cx, cy), r, soft = tm.circle(p, W, H, self.marks.point)
+        (cx, cy), r, soft = tm.circle(p, W, H, self.point)
         w = tm.weight(p)
         out = self._place(old, 1 + 0.05 * w, -0.05 * w * cx, -0.05 * w * cy, "out")
         z = 0.07 * (1 - w)
@@ -193,7 +194,9 @@ class Painter:
 
     def _blank(self, out: Planes, old: Planes, area: tm.Box, d: tm.Dive) -> None:
         """The area turns into a plain screen of its own background, so that nothing is read under the next picture."""
-        x0, y0, x1, y1 = (int(v) // 2 for v in area)
+        if d.window:                                            # (where it is by now)
+            area = tuple((v - m) / d.zoom for v, m in zip(d.opening, (d.dx, d.dy, d.dx, d.dy)))
+        x0, y0, x1, y1 = (max(int(v) // 2, 0) for v in area)
         if self._screen is None:                                # its commonest tone, found once
             y = old.y[y0 * 2:y1 * 2, x0 * 2:x1 * 2][::3, ::3]
             tone = int(np.bincount(y.ravel() >> 3).argmax()) * 8 + 4
@@ -209,12 +212,17 @@ class Painter:
             part = np.ascontiguousarray(a[spot])
             flat = np.empty_like(part)
             flat[:] = value
+            if d.window:                                        # so close, the round corners of the screen are seen: they stay
+                h, w = part.shape[:2]
+                self._mix(part, flat, self._opening(d, s, ox, oy, w, h, d.empty))
+                a[spot] = part
+                continue
             a[spot] = self.cv2.addWeighted(flat, d.empty, part, 1 - d.empty, 0)
 
     def _through(self, old: Planes, new: Planes, p: float, leaving: bool = False) -> Planes:
         cv2, W, H = self.cv2, self.W, self.H
         area = tm.usable_area(self.marks.area, W, H)
-        d = tm.dive(p, W, H, area, leaving and W > H)
+        d = tm.dive(p, W, H, area, leaving and W > H, tm.corners_at(self.marks, 1 - p if leaving else p), self.marks.square)
         out = self._place(old, d.zoom, d.dx, d.dy, "out")
         if d.empty > 0 and d.level < 1:                          # (under a whole sheet nobody sees it)
             self._blank(out, old, area, d)
@@ -223,7 +231,7 @@ class Painter:
         x1, y1 = (min(int(math.ceil(v / 2)) * 2, m) for v, m in zip(d.opening[2:], (W, H)))
         if x1 - x0 < 2 or y1 - y0 < 2 or d.level <= 0:
             return out
-        raised = leaving and H >= W                             # a sheet as narrow as the frame needs an edge to be seen as one
+        raised = leaving and H >= W and d.window is None            # a sheet as narrow as the frame needs an edge to be seen as one
         if raised:
             self._edge(out.y, d, lambda far, m: -np.float32(SHADOW * d.level) * (1 - np.clip(far / m, 0, 1)) ** 2 * (far > 0))
         k = (d.sheet[2] - d.sheet[0]) / W                       # how large the next picture is drawn
@@ -237,12 +245,15 @@ class Painter:
             zx, zy = k * (W / s) / b.shape[1], k * (H / s) / b.shape[0]
             ox, oy, w, h = x0 // s, y0 // s, (x1 - x0) // s, (y1 - y0) // s
             m = np.array([[zx, 0, 0.5 * zx - 0.5 + d.sheet[0] / s - ox], [0, zy, 0.5 * zy - 0.5 + d.sheet[1] / s - oy]], np.float64)
-            moved = cv2.warpAffine(b, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            if d.window and k > 1 - 1e-9:                       # it is in its place: only the window goes on opening
+                moved = b[oy:oy + h, ox:ox + w]
+            else:
+                moved = cv2.warpAffine(b, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
             for top in range(0, h, BAND):
                 rows = min(BAND, h - top)
                 spot = (slice(oy + top, oy + top + rows), slice(ox, ox + w))
                 part = np.ascontiguousarray(a[spot])
-                self._mix(part, moved[top:top + rows], self._opening(d, s, ox, oy + top, w, rows))
+                self._mix(part, np.ascontiguousarray(moved[top:top + rows]), self._opening(d, s, ox, oy + top, w, rows, d.level))
                 a[spot] = part
         if raised:
             thin = max(min(W, H) / 400, 1.0)
@@ -275,12 +286,16 @@ class Painter:
                 share = light(far.astype(np.float32), m)
                 plane[rows, sx0:sx1] = np.clip(part + np.where(share > 0, 235 - part, part - 16) * share, 0, 255).astype(np.uint8)
 
-    def _opening(self, d: tm.Dive, s: int, ox: int, oy: int, w: int, h: int) -> np.ndarray:
+    def _opening(self, d: tm.Dive, s: int, ox: int, oy: int, w: int, h: int, level: float) -> np.ndarray:
         """The rounded window the next picture is seen through, soft at its edge."""
         soft = max(0.006 * min(self.W, self.H) / s, 1.0)
         xs, ys = np.arange(w, dtype=np.float32) + ox + 0.5, np.arange(h, dtype=np.float32) + oy + 0.5
         a, b, c, e = (v / s for v in d.opening)
         r = max(min(d.corner / s, (c - a) / 2, (e - b) / 2), soft / 2)      # (inside it, whole)
+        if d.window:                                            # the area as it is drawn, which may be turned
+            far = [np.float32(q) * xs[None, :] + (np.float32(v) * ys + np.float32(m / s + r))[:, None] for q, v, m in tm.sides(d.window)]
+            far = self.cv2.magnitude(np.maximum(np.maximum(far[1], far[3]), 0), np.maximum(np.maximum(far[0], far[2]), 0))
+            return np.clip((r + soft / 2 - far) / soft, 0, 1) * np.float32(level)
 
         def out(v, lo, hi, end):                                # how far beyond the straight part (an edge past the frame: none)
             low = np.maximum(lo + r - v, 0) if lo > 0.5 else np.zeros_like(v)
@@ -289,7 +304,7 @@ class Painter:
 
         dx, dy = out(xs, a, c, self.W / s), out(ys, b, e, self.H / s)
         far = self.cv2.sqrt(self.cv2.add(np.repeat((dx * dx)[None, :], h, 0), np.repeat((dy * dy)[:, None], w, 1)))
-        return np.clip((r + soft / 2 - far) / soft, 0, 1).astype(np.float32) * np.float32(d.level)
+        return np.clip((r + soft / 2 - far) / soft, 0, 1).astype(np.float32) * np.float32(level)
 
     def _out_of(self, old: Planes, new: Planes, p: float) -> Planes:
         """`through` backwards. In a wide frame the screen it comes out of is there, whole, from the start; in the others,

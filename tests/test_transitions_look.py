@@ -7,7 +7,7 @@ import pytest
 from test_transitions_drawn import SHAPES, flat, marks
 
 from social_video_editor.adapters.opencv.transition_painter import Painter
-from social_video_editor.application.transitions import words_of
+from social_video_editor.application.transitions import words_of, words_since
 from social_video_editor.domain import changes, director
 from social_video_editor.domain import transition_motion as tm
 from social_video_editor.domain.cutaways import LANDS, READ_SECONDS, TOGETHER, Cutaway, resolve
@@ -72,7 +72,8 @@ def test_a_screenshot_is_entered_by_its_window_in_every_format(size, tmp_path):
 def test_a_sheet_as_narrow_as_the_frame_has_an_edge_and_a_shadow_and_a_wide_one_stays_as_it_was():
     for shape, raised in (("vertical", True), ("square", True), ("landscape", False)):
         W, H = SHAPES[shape]
-        frame = Painter("out_of", W, H, marks(W, H), N).frame(flat(W, H, 120), flat(W, H, 120), 0.45).y.astype(int)
+        shaped = tm.Marks(area=(0.2 * W, 0.3 * H, 0.7 * W, 0.67 * H))               # an area like the frame: the sheet grows out of it
+        frame = Painter("out_of", W, H, shaped, N).frame(flat(W, H, 120), flat(W, H, 120), 0.45).y.astype(int)
         old = frame[:, W // 2]                                                  # the pictures are the same gray: what is seen is the edge
         assert (old.max() - 120 > 15) == raised, shape
         assert (frame.max(axis=1) - 120 > 15).sum() < H * 0.7 or not raised
@@ -81,16 +82,16 @@ def test_a_sheet_as_narrow_as_the_frame_has_an_edge_and_a_shadow_and_a_wide_one_
 
 def test_the_words_of_what_was_behind_come_in_late():
     placed = [Cutaway(k, "graphic", {"template": "title"}, 2.0 + 3 * k, 5.0 + 3 * k, False) for k in range(2)]
-    found = changes.find(placed, [{}, {"transition": "out_of"}], CFG, 30, 12.0)
-    n = found.drawn[0].n
-    assert found.waits == {1: pytest.approx(tm.WORDS_COME * n / 30)} and tm.WORDS_COME >= 0.6
+    seconds = changes.find(placed, [{}, {"transition": "out_of"}], CFG, 30, 12.0).drawn[0].n / 30
     _, st = stage()
     scene = make_scene({"template": "title", "text": "Behind", "dur": 3.0}, st)
-    scene.portal = lambda t: (10.0, 10.0, 200.0, 200.0)
-    words_of(scene, None, 3.0, since=found.waits[1], upright=False)
-    assert scene.words_from is None                                             # a wide frame stays as it was
-    words_of(scene, None, 3.0, since=found.waits[1])
-    assert scene.words_level(found.waits[1]) == 0 and scene.words_level(found.waits[1] + WORDS_FADE) == 1
+    scene.portal = lambda t: (10.0, 10.0, 200.0, 300.0)
+    since, least = wait = words_since("out_of", seconds, None, (None, 0.0), scene, 360, 640)
+    assert since == least == pytest.approx(tm.WORDS_COME * seconds) and tm.WORDS_COME >= 0.6
+    assert words_of(scene, None, 3.0) == {} and words_of(scene, None, 3.0, wait=wait)
+    assert scene.words_level(since) == 0 and scene.words_level(since + WORDS_FADE) == 1
+    scene.portal = lambda t: (120.0, 60.0, 440.0, 260.0)
+    assert words_since("out_of", seconds, None, (None, 0.0), scene, 640, 360) is None       # shaped like a wide frame: as it was
 
 
 # ── follow, glide ────────────────────────────────────────────────────────────

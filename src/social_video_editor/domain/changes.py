@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from .cutaways import Cutaway
 from .models import PlanError
-from .transition_motion import BESIDE, LEAST_SECONDS, WORDS_COME, WORDS_GONE
+from .transition_motion import BESIDE, LEAST_SECONDS, WORDS_GONE
 from .transitions import CUTAWAY_NAMES, DISSOLVES, get_transition, transition_duration
 
 KEYS = ("transition", "transition_out", "transition_at")
@@ -45,7 +45,6 @@ class Changes:
     tails: dict[int, int] = field(default_factory=dict)       # cutaway → frames it goes on living after its end
     hushed: dict[int, float] = field(default_factory=dict)    # cutaway → seconds after its end its words are gone
     beside: set[int] = field(default_factory=set)             # …and the next one comes in next to it, not over it
-    waits: dict[int, float] = field(default_factory=dict)     # cutaway → second its own words start to come in
     warnings: list[str] = field(default_factory=list)
 
 
@@ -123,8 +122,6 @@ def find(placed: list[Cutaway], entries: list[dict], cfg: dict, fps: int, total:
                     out.hushed[before.index] = WORDS_GONE * n / fps
                     if n and name in BESIDE:
                         out.beside.add(before.index)
-            if n and name == "out_of" and c.kind == "graphic":
-                out.waits[c.index] = WORDS_COME * n / fps
         if leaving and after is None and c.end < total - 0.5 / fps:
             d = min(seconds(leaving), length * SHARE)
             n = _drawn(out, leaving, d, c, fps, c.pip, crossed(round((c.end - d) * fps), round(c.end * fps)))

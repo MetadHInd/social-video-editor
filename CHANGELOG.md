@@ -183,6 +183,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- `through` and `out_of` with a screen of another shape than the frame (a phone in a wide video, a laptop in a vertical one): the
+  next picture stays inside the screen, along its real corners and following it while it moves, until its edges leave the frame;
+  the words of the graphic that comes in wait until then, or less when it is short, so that they can be read. A screen too narrow
+  to go into opens a circle instead, and the log says so. Templates give the corners of a turned screen with
+  `portal_corners(t)`.
 - `sve broll --clean` reads plans written in Spanish, and deletes nothing if one of them cannot be read.
 - The words of a graphic that never rests fade before a drawn change too: what counts is when its last item was said, not
   the end of its movement.

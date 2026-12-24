@@ -163,10 +163,14 @@ full-frame pictures (graphic, clip, photo, presenter) in any shape of frame:
 - `through`: the camera goes into a screen or window of the outgoing graphic and the next picture is what was in it: the screen goes blank first, so two texts are never read on it.
   `out_of` is its reverse: the picture shrinks into the screen of the graphic that comes in. A graphic says where its
   screen is ([GRAPHICS.md](GRAPHICS.md#links-with-the-next-picture)); by default, the largest photo or capture it shows.
+  When that screen and the frame have clearly different shapes (a phone in a wide frame, a laptop in a vertical one), the
+  next picture stays inside the screen until its edges have left the frame, and the words of the graphic that comes in
+  wait until they almost have (less in a graphic too short to read them after). A screen narrower than 1/13 of the frame is too small to go into: a `wipe_circle` opens from
+  it instead, and the log says so.
 - `follow`: a dot leaves the graphic, the camera goes after it over the edge, and it lands on what the next one is about.
   It goes to the right unless it starts at another edge.
-- `glide`: the camera slides to what is next to it, with weight and a soft edge. The others become this one when they
-  have nothing to go into or after.
+- `glide`: the camera slides to what is next to it, with weight and a soft edge. `through`, `out_of` and
+  `follow` become this one when they have nothing to go into or after.
 
 `transition_at` on the shot or cutaway that comes in says the place instead: `"0.5, 0.3"` (a point) or
 `"0.2, 0.1, 0.6, 0.4"` (x, y, width, height of an area), in shares of the frame. None of them darkens or lights up the

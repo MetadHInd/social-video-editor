@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from . import camera as cameras
 from . import lands
 from .motion import ease_in_out
-from .probe import ProbeCanvas
+from .probe import ProbeCanvas, Quad
 
 READ = 0.8                  # seconds the last thing that lands is read before the words go
 WORDS_FADE = 0.25           # seconds the words take to go
@@ -66,14 +66,46 @@ def words_fading_from(until: float | None) -> float | None:
     return None if until is None else until - WORDS_FADE
 
 
+def _pictures(scene, t: float) -> list[tuple[Box, Quad | None, bool]]:
+    """The pictures it shows at `t` that are places to go into: their box, their corners and whether these are square. The
+    last answer is kept: a box and its corners are asked for one after the other."""
+    kept = getattr(scene, "_pictures_at", None)
+    if kept is None or kept[0] != t:
+        st = scene.st
+        cv = ProbeCanvas(st.W, st.H, st.measure)
+        scene.draw(cv, t)
+        kept = scene._pictures_at = (t, [p for p in cv.pictures if AREA_LEAST < min((p[0][2] - p[0][0]) / st.W,
+                                                                                  (p[0][3] - p[0][1]) / st.H) < AREA_MOST])
+    return kept[1]
+
+
 def largest_picture(scene, t: float) -> Box | None:
     """The box of the largest photo or screenshot the graphic shows at `t`, if it is a place to go into."""
-    st = scene.st
-    cv = ProbeCanvas(st.W, st.H, st.measure)
-    scene.draw(cv, t)
-    boxes = [box for name, box in cv.shapes if name == "image"]
-    fits = [b for b in boxes if AREA_LEAST < min((b[2] - b[0]) / st.W, (b[3] - b[1]) / st.H) < AREA_MOST]
-    return max(fits, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+    return max((p[0] for p in _pictures(scene, t)), key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
+
+
+def _in_portal(scene, t: float) -> tuple[Box, Quad | None, bool] | None:
+    """The picture that is in the portal of the scene (a template may give the upright box that fits in it)."""
+    area = scene.portal(t)
+    if area is None:
+        return None
+
+    def off(p) -> float:
+        return max(abs(a - b) for a, b in zip(area, p[0])) / max(p[0][2] - p[0][0], p[0][3] - p[0][1])
+    found = min(_pictures(scene, t), key=off, default=None)
+    return found if found is not None and off(found) <= 0.12 else None
+
+
+def picture_corners(scene, t: float) -> Quad | None:
+    """The corners of that picture, which may be seen from one side (a phone that has turned a little)."""
+    found = _in_portal(scene, t)
+    return found and found[1]
+
+
+def square_corners(scene, t: float) -> bool:
+    """Whether what is in the portal is known to have square corners: a photo, a window; not the glass of a phone."""
+    found = _in_portal(scene, t)
+    return found is not None and found[1] is not None and found[2]
 
 
 class OnFrame:
@@ -94,6 +126,9 @@ class OnFrame:
         corners = [self.point((x, y), t) for x in (b[0], b[2]) for y in (b[1], b[3])]
         xs, ys = [c[0] for c in corners], [c[1] for c in corners]
         return min(xs), min(ys), max(xs), max(ys)
+
+    def corners(self, quad: Quad | None, t: float) -> Quad | None:
+        return None if quad is None else tuple(self.point(c, t) for c in quad)
 
 
 def color_of(scene) -> str:

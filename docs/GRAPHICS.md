@@ -591,12 +591,14 @@ A pack may also draw places and decide how a card is dressed:
 
 ## Links with the next picture
 
-The [drawn transitions](PLAN_FORMAT.md#transitions) ask a graphic three things. Each has a default, so a template only
+The [drawn transitions](PLAN_FORMAT.md#transitions) ask a graphic a few things. Each has a default, so a template only
 writes the ones it can answer better:
 
 ```python
     def portal(self, t): return x0, y0, x1, y1     # the screen or window to go into (`through`) or come out of (`out_of`);
                                                    # default: the largest photo or capture it shows; None: there is none
+    def portal_corners(self, t): return a, b, c, d # its four corners (x, y) from the top left one on, if it is drawn turned;
+                                                   # default: those of that photo or capture; None: the portal is upright
     def traveler(self, t): return x, y             # where the dot of `follow` leaves from, or lands; default: focus()
     def words_level(self, t): return 0.0           # how visible its words are, 0-1 (after words_from, before words_until)
 ```
@@ -605,7 +607,16 @@ Places are where the template draws them: what the camera does to them is added 
 followed by another one fade in the last 0.25 s before the pictures move (`words_until`): everything drawn with `text` or as
 an outline of letters goes, the rest stays. A template whose words are made of something else (solid letters) applies
 `self.words_level(t)` to them itself. When its items wait for the voice, the words stay until the last one has been on screen
-0.8 s. A graphic that something comes `out_of` in a vertical or square frame shows its words late (`words_from`).
+0.8 s. A graphic that something comes `out_of` in a vertical or square frame shows its words late (`words_from`), and so does one that is seen
+through a screen of another shape than the frame, with `through` too. In a graphic too short for that they come earlier, so
+that they are still whole for 0.8 s.
+
+The camera goes very close to a screen of another shape than the frame (a phone in a wide one fills it at 5 to 13 times its
+size), and the next picture is cut along its edges: there the corners matter. They are asked for at several moments of
+the change, because the graphic goes on moving under it. A template with its own turned screen writes `portal_corners`: four
+points (x, y), in any order; anything else counts as no corners. Without them the window is the upright box of `portal`, which
+does not match a turned screen: the box that fits in the screen leaves a strip of it beside the next picture, and the box
+around it lets the next picture cover part of the device.
 
 While the words are going the engine draws the graphic without them, and `links.wordless(cv)` is true: **leave out the plates
 that are only there to carry a word** (a label, a stamp, a total, the ring around a detail), or they stay blank. What is
