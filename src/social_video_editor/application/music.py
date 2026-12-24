@@ -229,7 +229,7 @@ def compose_for_video(svc: Services, project: Project, plan: dict, cfg: dict, tl
     total = float(tl.total)
     moments = video_moments(svc, project, plan, cfg, tl)
     sections = dc.arc_sections(total, moments["sentences"], moments["fullscreen"], moments["marks"],
-                               moments["cuts"], silences=bool(c.get("silences", True)))
+                               moments["cuts"], silences=silence_setting(c))
     accents = [a for a, _ in moments["fullscreen"]] if c.get("accents", True) else []
     try:
         score = dc.compose(preset, seed, sections, total, c.get("bpm"), name, accents)
@@ -345,7 +345,14 @@ def _sentences(cfg: dict, words: list[dict] | None, script: str | None, total: f
     return found, marks, "script"
 
 
-def arc_for(arc: dict, total: float, silences: bool, words: list[dict] | None, cfg: dict,
+def silence_setting(compose_cfg: dict) -> bool | str:
+    try:
+        return dc.silence_mode(compose_cfg.get("silences", True))
+    except ValueError as e:
+        raise UserError(str(e)) from e
+
+
+def arc_for(arc: dict, total: float, silences: bool | str, words: list[dict] | None, cfg: dict,
             offset: float = 0.0) -> tuple[list[dict], dict]:
     """The music sections of an arc (arc_inputs) → (sections, context for the proof of origin). `words`: the
     voice's transcription, whose second 0 is at `offset`; None without a voice."""
@@ -402,7 +409,7 @@ def compose_track(svc: Services, out: Path, seconds: float, preset_name: str | N
     seed = dc.seed_of(seed if seed is not None else c.get("seed"), f"{name}:{seconds:g}")
     tempo = float(bpm or c.get("bpm") or preset["bpm"])
     if arc and (arc["sections"] is not None or arc["script"] is not None):
-        sections, context = arc_for(arc, seconds, bool(c.get("silences", True)), None, cfg)
+        sections, context = arc_for(arc, seconds, silence_setting(c), None, cfg)
     else:
         sections, context = dc.template_sections(seconds, tempo), None
     out = Path(out)

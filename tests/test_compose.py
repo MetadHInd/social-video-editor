@@ -407,3 +407,31 @@ def test_short_script_tracks_compose():
         for total in (2.0, 3.0, 4.9, max(2.0, at.reading_seconds(written))):
             secs = dc.arc_sections(total, at.spread_sentences(written, total), [], dc.arc_marks(script, split_sentences), [])
             assert dc.compose(preset, 1, secs, total)["events"]
+
+
+@pytest.mark.parametrize("preset", ["trap", "upbeat"])
+def test_suspense_in_the_place_of_the_silences_never_stops(preset):
+    sents = _sentences(["It loads slowly.", "You restart it.", "Why does it happen?", "Antennas share.", "Everyone at once.",
+                        "Seven to nine.", "It is not your phone.", "Use the wifi.", "Try it tonight.", "Bye."])
+    total, graphic = sents[-1]["end"] + 0.5, [(sents[4]["start"], sents[5]["end"])]
+    cut = dc.arc_sections(total, sents, fullscreen=graphic)
+    secs = dc.arc_sections(total, sents, fullscreen=graphic, silences="suspense")
+    assert [s["kind"] for s in secs] == ["intro", "suspense", "chorus", "suspense", "outro"]
+    assert [(s["start"], s["end"]) for s in secs] == [(s["start"], s["end"]) for s in cut]
+    assert all("cut dead" not in s["why"] for s in secs)
+    score = dc.compose(dc.PRESETS[preset], 7, secs, total)
+    assert len(score["gates"]) == 1 and score["gates"][0][:2] == [0.0, round(total, 4)]
+    for s, asked in zip(score["sections"], secs):                     # what follows still lands on its word
+        assert s["start"] == asked["start"]
+        if s["kind"] == "suspense":
+            inside = [e for e in score["events"] if s["start"] <= e["t"] < s["end"]]
+            assert {"dark", "round", "kick", "rim", "pluck", "riser"} <= {e["i"] for e in inside}
+            assert not any(e["i"] == "crash" for e in inside) and s["chords"]
+    chorus = score["sections"][2]
+    assert chorus["hit"] and any(e["i"] == "crash" and e["t"] == chorus["start"] for e in score["events"])
+
+
+def test_the_silences_setting_says_what_it_takes():
+    assert [dc.silence_mode(v) for v in (None, True, False, "suspense", "Suspense")] == [True, True, False, "suspense", "suspense"]
+    with pytest.raises(ValueError, match="true, false or suspense"):
+        dc.silence_mode("loud")

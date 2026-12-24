@@ -146,6 +146,7 @@ FRAMING_MODES = {"recortar": "crop", "desenfoque": "blur"}   # unchanged: auto
 FOOTAGE_KINDS = {"oficial": "official", "banco": "stock"}     # b-roll: a brand's own channel / a free library
 MUSIC_ALIGN = {"exacto": "exact"}
 MUSIC_FILE = {"ninguna": "none", "no": "none", "componer": "compose"}   # none = no music; compose = the engine's
+MUSIC_SILENCES = {"suspenso": "suspense"}
 MUSIC_ARG = {k: v for k, v in MUSIC_FILE.items() if k != "no"}   # sve audio --music: a file named "no" stays a file
 SFX_NAMES = {"tecla": "keystroke", "obturador": "shutter"}   # unchanged: whoosh, pop, flash
 RECIPE_NAMES = {"resena": "review", "antes_despues": "before_after"}
@@ -272,7 +273,8 @@ CONFIG = Ctx(
                            "componer": "compose"},
                      values={"file": MUSIC_FILE, "align": MUSIC_ALIGN},
                      children={"compose": Ctx(keys={"estilo": "preset", "semilla": "seed", "silencios": "silences",
-                                                    "acentos": "accents", "volumen_lufs": "lufs"})}),
+                                                    "acentos": "accents", "volumen_lufs": "lufs"},
+                                              values={"silences": MUSIC_SILENCES})}),
         "sfx": Ctx(keys={"activado": "enabled", "volumen_db": "volume_db", "pop_en_textos": "pop_on_texts",
                          "tecleo": "typing", "tecleo_db": "typing_db", "tecleo_max_por_seg": "typing_max_per_sec",
                          "whoosh_en_transiciones": "whoosh_on_transitions"}),

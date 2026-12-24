@@ -216,7 +216,7 @@ music:
     preset: null            # upbeat | calm | tense | warm | trap, or a pack's (graphics.pack → pack.yaml music:)
     seed: null              # null = from the project name (the same video always gets the same track)
     bpm: null               # null = the preset's tempo
-    silences: true          # cut dead at the conflict and the twist (false = the music never stops)
+    silences: true          # cut dead at the conflict and the twist; suspense = a tense part there instead; false = the same music goes on
     accents: true           # a soft cymbal + low thump when a full-screen graphic comes in
     lufs: -16.0             # loudness of the composed file (the mix then sets it against the voice)
 

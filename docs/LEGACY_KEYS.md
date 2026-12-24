@@ -486,6 +486,12 @@ Removed (dropped on load) in `config.transitions`: `sonido`
 | `acentos` | `accents` |
 | `volumen_lufs` | `lufs` |
 
+### Values of `config.music.compose.silences`
+
+| Spanish | English |
+|---|---|
+| `suspenso` | `suspense` |
+
 ### Values of `config.music.file`
 
 | Spanish | English |

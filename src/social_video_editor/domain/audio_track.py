@@ -31,7 +31,7 @@ def _number(value) -> float | None:
 def parse_sections(data, total: float, where: str = "the sections file",
                    of: str = "the video") -> list[dict]:
     """[{"kind", "start", "end"}] → music sections covering [0, total] in time order. Kinds:
-    domain.compose.KINDS (intro, verse, chorus, break, outro, silence). Gaps between sections (and before
+    domain.compose.KINDS (intro, verse, chorus, break, suspense, outro, silence). Gaps between sections (and before
     the first / after the last) become silence; sections past the end of the video are dropped and the
     last one is cut at `total`. Anything malformed → UserError saying what to fix."""
     total = float(total)

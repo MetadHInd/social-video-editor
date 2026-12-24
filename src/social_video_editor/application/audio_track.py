@@ -28,7 +28,7 @@ from ..domain import compose as dc
 from ..domain import voice_levels as vl
 from ..domain.models import UserError
 from ..log import log
-from .music import BPM_RANGE, ORIGIN_SUFFIX, arc_for, arc_inputs, in_range, load_json, preset_for, write_track
+from .music import BPM_RANGE, ORIGIN_SUFFIX, arc_for, arc_inputs, in_range, load_json, preset_for, silence_setting, write_track
 from .services import Services
 from .transcribe import hear, media_info, transcription_settings
 
@@ -136,7 +136,7 @@ def _compose(svc: Services, cfg: dict, p: dict, words: list[dict], offset: float
     name, preset = p["preset"]
     c = dc.settings(cfg["music"])
     seed = dc.seed_of(seed_value if seed_value is not None else c.get("seed"), fallback_seed)
-    secs, context = arc_for(p["arc"], total, bool(c.get("silences", True)), words, cfg, offset)
+    secs, context = arc_for(p["arc"], total, silence_setting(c), words, cfg, offset)
     track = out.with_name(out.stem + MUSIC_TRACK)
     score, _ = write_track(svc, cfg, name, preset, seed, secs, total, p["arc"]["accents"],
                            p["bpm"] or c.get("bpm"), track, context)

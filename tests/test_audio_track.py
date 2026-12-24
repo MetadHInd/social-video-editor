@@ -51,7 +51,7 @@ def test_sections_from_json_cover_the_video_and_gaps_are_silent():
     ({"kind": "intro"}, "must be a list"),
     ([], "must be a list"),
     (["intro"], "not an object"),
-    ([{"kind": "drop", "start": 0, "end": 4}], "intro, verse, chorus, break, outro, silence"),
+    ([{"kind": "drop", "start": 0, "end": 4}], "intro, verse, chorus, break, suspense, outro, silence"),
     ([{"kind": "intro", "start": "0", "end": 4}], "numbers"),
     ([{"kind": "intro", "start": 5, "end": 4}], "end after it starts"),
     ([{"kind": "intro", "start": 0, "end": 6}, {"kind": "chorus", "start": 5, "end": 9}], "overlap"),

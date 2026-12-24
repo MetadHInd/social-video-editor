@@ -342,7 +342,7 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `audio.asmr` | false | Without speech: brighter EQ + strong compression so every crackle is heard. |
 | `audio.loudness` / `true_peak` | −14 / −1.0 | Mastering target (integrated LUFS / dBTP). |
 | `music.file` | `null` | Track path (relative to the project or the workspace); `null` = first track in `music.folder` (default `music/`); `none` = no music; `compose` = the engine composes an original track for the video ([Composed music](#composed-music)). |
-| `music.compose` | see `base.yaml` | With `file: compose`: `preset` (`upbeat`, `calm`, `tense`, `warm`, `trap`, or a pack's `music.presets`), `seed` (default from the project name), `bpm`, `silences` (cut dead at the conflict and the twist), `accents` (cymbal + thump when a full-screen graphic comes in), `lufs`. |
+| `music.compose` | see `base.yaml` | With `file: compose`: `preset` (`upbeat`, `calm`, `tense`, `warm`, `trap`, or a pack's `music.presets`), `seed` (default from the project name), `bpm`, `silences` (`true` = cut dead at the conflict and the twist, `suspense` = a tense part there instead, `false` = the same music goes on), `accents` (cymbal + thump when a full-screen graphic comes in), `lufs`. |
 | `music.folder` | — | Workspace-relative folder to take the first track from. |
 | `music.volume_with_voice_db` / `volume_without_voice_db` | −20 / −11 | Music level. |
 | `music.ducking` / `ducking_asmr` / `ducking_ratio` | true / false / 4 | Lower the music under the voice (and optionally under the video's own sounds). |
@@ -1287,8 +1287,9 @@ key, sections, SHA-256 of the samples and of the score). It follows the video: a
 the first word of the question; a silence (at most 8 s, cut dead in 60 ms) at the conflict and another at
 the twist; an emotive outro with a 1 s fade. These moments come from the script's `#` arc headings, else from
 the first question, the full-screen graphics (the twist is the first sentence after the last one, at 55–90 %)
-or the 72 % point; without sentences, from the cuts at 30 % / 72 %. The beat grid is exact and continuous
-inside a run of music, and an entry after a silence lands exactly on it (`sve check` reviews the cuts against
+or the 72 % point; without sentences, from the cuts at 30 % / 72 %. With `silences: suspense` the music never stops: in the place of each
+silence there is a tense part (a low chord that rubs, a heartbeat, a clock and a rise). The beat grid is exact and continuous
+inside a run of music, and an entry after a silence or a tense part lands exactly on it (`sve check` reviews the cuts against
 that grid). Pack presets: `music: {preset: name, presets: {name: {base: trap, bpm: …, key: …, mode: …,
 progressions: …}}}`. The render writes `summary.music_composed` (file, origin, preset, seed, bpm, key,
 sections) and copies the proof to `vN/music_origin.json` (`summary.music_origin`); `sve report` shows the

@@ -15,8 +15,8 @@ Score:
            n MIDI note (pitched sounds), v velocity 0–1, p pan −1…1
 
 Sections ("kind"): intro (energetic, a hit on its first frame), verse (lighter), chorus (the best
-part: full drums and the melody), break (drums out), silence (nothing: the music is cut dead
-before it), outro (emotive and lower, a 1 s fade at the very end). How a video's moments become
+part: full drums and the melody), break (drums out), suspense (a held low chord, a heartbeat, a
+clock and a rise into what comes next), silence (nothing: the music is cut dead before it), outro (emotive and lower, a 1 s fade at the very end). How a video's moments become
 sections is `arc_sections()` (documented there); a track with no video uses `template_sections()`.
 """
 from __future__ import annotations
@@ -29,10 +29,11 @@ import unicodedata
 import zlib
 
 COMPOSER_VERSION = 1
-MUSIC_KINDS = ("intro", "verse", "chorus", "break", "outro")
+MUSIC_KINDS = ("intro", "verse", "chorus", "break", "suspense", "outro")
 KINDS = (*MUSIC_KINDS, "silence")
-ENERGY = {"intro": 0.9, "verse": 0.62, "chorus": 1.0, "break": 0.4, "outro": 0.55, "silence": 0.0}
+ENERGY = {"intro": 0.9, "verse": 0.62, "chorus": 1.0, "break": 0.4, "suspense": 0.7, "outro": 0.55, "silence": 0.0}
 ENTRY_FADE = 0.02           # a section that starts after a silence comes in on a hit (20 ms)
+OWN_GRID = ("silence", "suspense")     # what comes after one of these starts exactly on its time, with a hit
 DEAD_CUT = 0.06             # the music is cut dead before a silence (60 ms)
 FINAL_FADE = 1.0            # the last second fades out
 MIN_INTRO = 2.0             # the intro lasts at least this long before the music may stop
@@ -162,6 +163,15 @@ def settings(music_cfg: dict | None) -> dict:
     """music.compose with its defaults (a missing or empty section = all defaults)."""
     own = (music_cfg or {}).get("compose")
     return {**SETTINGS, **(own if isinstance(own, dict) else {})}
+
+
+def silence_mode(value) -> bool | str:
+    """music.compose.silences: True (cut dead), False (the same music goes on) or "suspense" (a tense part instead)."""
+    if value is None or isinstance(value, bool):
+        return value is None or value
+    if str(value).strip().lower() == "suspense":
+        return "suspense"
+    raise ValueError(f"music.compose.silences: {value!r} is not known (use true, false or suspense)")
 
 
 def is_compose(music_cfg: dict | None) -> bool:
@@ -342,7 +352,7 @@ def is_question(text: str) -> bool:
 
 def arc_sections(total: float, sentences: list[dict], fullscreen: list[tuple[float, float]] | None = None,
                  marks: dict[int, str] | None = None, cuts: list[float] | None = None,
-                 silences: bool = True) -> list[dict]:
+                 silences: bool | str = True) -> list[dict]:
     """The video's moments → music sections (the emotional arc of an explainer).
 
     sentences: [{"n", "start", "end", "text"}] in seconds of the final video ("start" = the first
@@ -363,7 +373,8 @@ def arc_sections(total: float, sentences: list[dict], fullscreen: list[tuple[flo
       5. Without sentences: chorus from the cut nearest 30 %, outro from the cut nearest 72 %.
       6. A music section shorter than MIN_SECTION joins the one before it; the last one fades out
          over the final second.
-    `silences: False` keeps the music going through conflict and twist (no dead cuts).
+    `silences: False` keeps the music going through conflict and twist (no dead cuts); "suspense" puts a
+    tense part in the place of each silence, with the same moments: the music never stops.
     """
     total = float(total)
     marks = marks or {}
@@ -407,7 +418,12 @@ def arc_sections(total: float, sentences: list[dict], fullscreen: list[tuple[flo
     for a, b in zip(out, out[1:]):
         a["end"] = b["start"]
     out[-1]["end"] = round(total, 4)
-    return _tidy(out, starts)
+    out = _tidy(out, starts)
+    if silences == "suspense":
+        for s in out:
+            if s["kind"] == "silence":
+                s["kind"], s["why"] = "suspense", s["why"].replace("cut dead", "suspense")
+    return out
 
 
 def _default_why(kind: str, first: bool) -> str:
@@ -548,6 +564,8 @@ def compose(preset: dict, seed: int, sections: list[dict], duration: float, bpm:
         if kind == "silence":
             continue
         nxt = secs[i + 1] if i + 1 < len(secs) else None
+        if kind == "suspense":
+            s["hit"] = False
         fade_out = FINAL_FADE if nxt is None else (DEAD_CUT if nxt["kind"] == "silence" else 0.0)
         fade_in = ENTRY_FADE if (i and secs[i - 1]["kind"] == "silence") else 0.0
         if gates and abs(gates[-1][1] - s["start"]) < 1e-6 and not fade_in:
@@ -556,6 +574,9 @@ def compose(preset: dict, seed: int, sections: list[dict], duration: float, bpm:
             gates.append([s["start"], s["end"], fade_in, fade_out])
         k = occurrence.get(kind, 0)
         occurrence[kind] = k + 1
+        if kind == "suspense":
+            _suspense_events(events, s, root, T, beats, downbeats)
+            continue
         _section_events(events, s, nxt, preset, seed, i, k, root, mode, T, step, motif, beats, downbeats)
     _accent_events(events, accents or [], secs)
     events = [e for e in events if e["t"] < duration]
@@ -584,7 +605,7 @@ def _snap(sections: list[dict], T: float, duration: float) -> list[dict]:
         if s["kind"] == "silence":
             anchor = None
             continue
-        if anchor is None or i == 0 or out[i - 1]["kind"] == "silence":
+        if anchor is None or i == 0 or s["kind"] in OWN_GRID or out[i - 1]["kind"] in OWN_GRID:
             anchor = float(s["start"])
         else:
             snapped = anchor + round((float(s["start"]) - anchor) / T) * T
@@ -593,7 +614,7 @@ def _snap(sections: list[dict], T: float, duration: float) -> list[dict]:
             if snapped < s["end"] - T:
                 out[i - 1]["end"] = s["start"] = round(snapped, 4)
     for i, s in enumerate(out):
-        s.setdefault("hit", i == 0 or out[i - 1]["kind"] == "silence" or s["kind"] in ("chorus", "outro"))
+        s.setdefault("hit", i == 0 or out[i - 1]["kind"] in OWN_GRID or s["kind"] in ("chorus", "outro"))
     out[-1]["end"] = round(duration, 4)
     return out
 
@@ -672,7 +693,7 @@ def _section_events(events, s, nxt, preset, seed, index, occurrence, root, mode,
             return t0 + k * step + (swing * step if swing_on and k % 2 else 0.0) + r.uniform(-0.003, 0.003)
 
         # fill on the last (part of a) bar before a music section that continues the grid
-        fill = last_bar and nxt is not None and nxt["kind"] != "silence" and kind != "break"
+        fill = last_bar and nxt is not None and nxt["kind"] not in OWN_GRID and kind != "break"
         kicks = []
         for inst, pats in drums.items():
             if inst in ("swing", "rolls"):
@@ -775,12 +796,49 @@ def _section_events(events, s, nxt, preset, seed, index, occurrence, root, mode,
         _ev(events, start, 1.0, "impact", "fx", 0.9 if kind != "outro" else 0.6)
 
 
+def _suspense_events(events, s, root, T, beats, downbeats):
+    """A tense part, the same for every style, in the key of the track: a low chord that rubs (its fifth goes up half a
+    tone and back), a heartbeat, a clock that doubles in the second half, two high notes that insist, and a rise into the
+    next section. No melody: the voice carries it."""
+    start, end = float(s["start"]), float(s["end"])
+    span, bar, low = end - start, 4 * T, root + 36
+    half = start + span / 2
+    b = 0
+    while start + b * bar < end - 1e-3:
+        t0 = start + b * bar
+        long = min(bar, end - t0)
+        fifth = 7 + b % 2
+        s["chords"].append("i" if fifth == 7 else "i(b6)")
+        downbeats.append(t0)
+        _ev(events, t0, long + (0.25 if t0 + long < end - 1e-3 else 0.0), "dark", "pad", 1.0, low + 12)
+        events[-1]["c"] = [low + 12, low + 12 + fifth, low + 24]
+        for k in range(8):                                     # eighth notes
+            t = t0 + k * T / 2
+            if t >= end - 1e-3:
+                break
+            grown = (t - start) / span                         # 0 → 1 along the part
+            if k % 2 == 0:
+                beats.append(t)
+            if k % 4 == 0:
+                _ev(events, t, min(1.8 * T, end - t), "round", "bass", 0.9, low)
+            if k % 4 in (0, 1):                                # lub-dub
+                _ev(events, t, T / 2, "kick", "drums", (0.62 if k % 4 == 0 else 0.4) + 0.15 * grown)
+            if k % 2 == 0 or t >= half:
+                _ev(events, t, T / 4, "rim", "drums", (0.4 if k % 2 == 0 else 0.26) + 0.2 * grown, pan=0.3 if k % 4 < 2 else -0.3)
+            if k % 2 == 0 or t >= half:
+                _ev(events, t, T / 2, "pluck", "arp", 0.45 + 0.4 * grown, low + 36 + (0 if k % 4 < 2 else fifth - 12), 0.35 if k % 2 else -0.35)
+        b += 1
+    _ev(events, start, 1.0, "impact", "fx", 0.6)
+    rise = min(2.5, span * 0.6)
+    _ev(events, end - rise, rise, "riser", "fx", 0.8)
+
+
 def _accent_events(events, accents, secs):
     last = -1e9
     hits = [float(s["start"]) for s in secs if s.get("hit")]
     for t in sorted(accents):
         sec = next((s for s in secs if s["start"] <= t < s["end"]), None)
-        if sec is None or sec["kind"] == "silence" or t - last < ACCENT_GAP:
+        if sec is None or sec["kind"] in OWN_GRID or t - last < ACCENT_GAP:
             continue
         if any(abs(t - h) < 1.0 for h in hits):
             continue
