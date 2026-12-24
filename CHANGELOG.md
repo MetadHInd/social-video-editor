@@ -201,6 +201,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- A Chrome that opens and says nothing is closed and opened again, once, before giving the scene up.
 - `becomes_at: "2,5"` is two and a half seconds, not two.
 - A picture seen through a shape with other corners is no longer taken for a whole one when a transition goes into it.
 - A program that ends while a scene of `renderer/` is halfway (an error, one picture of it) ends at once, instead of waiting forever.
