@@ -45,7 +45,7 @@ def test_join_cuts_an_input_at_its_end():
     segs = [{"dur": 0.5, "overlap": 0.0, "transition": "cut"},
             {"dur": 0.4, "overlap": 0.1, "transition": "fade", "end": 0.4}]
     joined, _, _ = filters.join(segs, 30)
-    assert "[1:v]setpts=PTS-STARTPTS,fps=30,trim=end_frame=12,settb=AVTB[sv1]" in joined
+    assert f"[1:v]setpts=PTS-STARTPTS,fps=30,trim=end_frame=12,{filters.SAME_COLORS},settb=AVTB[sv1]" in joined
     assert "[1:a]asetpts=PTS-STARTPTS,atrim=end_sample=19200[sa1]" in joined
 
 

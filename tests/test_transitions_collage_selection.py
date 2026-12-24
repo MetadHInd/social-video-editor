@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from social_video_editor.adapters.ffmpeg.filters import XFADE, join, xfade_name
+from social_video_editor.adapters.ffmpeg.filters import SAME_COLORS, XFADE, join, xfade_name
 from social_video_editor.domain.pieces import appearance_times
 from social_video_editor.domain.selection import best_window, resolve_ranges
 from social_video_editor.domain.transitions import TRANSITIONS, get_transition, transition_duration
@@ -23,7 +23,7 @@ def test_join_counts_xfade_and_concat():
     assert "xfade=transition=fade:duration=0.3500:offset=2.6500" in flt
     assert "xfade=transition=zoomin:duration=0.2000:offset=3.9500" in flt
     for i in range(5):
-        assert f"[{i}:v]setpts=PTS-STARTPTS,fps=30,settb=AVTB" in flt
+        assert f"[{i}:v]setpts=PTS-STARTPTS,fps=30,{SAME_COLORS},settb=AVTB" in flt
 
 
 def test_join_single_segment():
