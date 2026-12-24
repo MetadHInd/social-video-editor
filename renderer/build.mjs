@@ -7,11 +7,11 @@ import {fileURLToPath} from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = fileURLToPath(new URL('../src/social_video_editor/data/renderer/page.js', import.meta.url));
-const NOTICED = ['culori'];                          // packages inside the page: each one has its notice in THIRD_PARTY_NOTICES.md
+const NOTICED = ['culori', 'parse-svg-path'];        // packages inside the page: each one has its notice in THIRD_PARTY_NOTICES.md
 const made = await esbuild.build({
   absWorkingDir: here, entryPoints: ['src/page.tsx'], bundle: true, write: false, minify: true, format: 'iife', target: 'chrome120', charset: 'ascii',
   tsconfig: 'tsconfig.json', legalComments: 'none', metafile: true, logLevel: 'warning',
-  banner: {js: '/* social-video-editor: built by renderer/build.mjs. Contains Revideo and culori (MIT): THIRD_PARTY_NOTICES.md */'},
+  banner: {js: '/* social-video-editor: built by renderer/build.mjs. Contains Revideo, culori and parse-svg-path (MIT): THIRD_PARTY_NOTICES.md */'},
 });
 const page = made.outputFiles[0].text;
 const inside = Object.entries(Object.values(made.metafile.outputs)[0].inputs).filter(([file, {bytesInOutput}]) => bytesInOutput && file.includes('node_modules/'))

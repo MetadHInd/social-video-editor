@@ -1053,6 +1053,8 @@ The names of templates and of the keys above are found with accents and capitals
 | `contador` | `flip_counter` |
 | `opciones` | `options` |
 | `monton` | `pile` |
+| `transformar` | `morph` |
+| `trazo` | `sketch` |
 | `mapa` | `map` |
 | `titulo_cinetico` | `kinetic_title` |
 

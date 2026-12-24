@@ -30,6 +30,7 @@ KEYS = {
     "stamps": "items marks icons times title kicker source",
     "flip_counter": "to from step prefix unit label times icon title kicker source",
     "options": "items highlight at icons title kicker source", "pile": "items total label look icons times title kicker source",
+    "morph": "items icons times title kicker source", "sketch": "subject icon items icons times title kicker source",
     "radar": "items hub hub_icon icons times title kicker source", "kinetic_title": "text highlight times kicker source",
 }
 

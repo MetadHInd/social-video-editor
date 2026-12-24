@@ -233,3 +233,11 @@ def test_several_at_once_give_the_same():
 def test_it_is_fast_enough():
     start, big = time.monotonic(), job(width=1080, height=1920, frames=range(60))
     assert sum(1 for _ in bridge.draw(big)) == 60 and time.monotonic() - start < 30
+
+
+@requires_chrome
+@pytest.mark.parametrize("ending", ["", "raise SystemError('an error')"])
+def test_a_program_that_ends_with_a_scene_halfway_ends(ending):
+    code = ("from social_video_editor.adapters.revideo import bridge\n"
+            "f = bridge.draw(bridge.Job('code', 320, 180, 30, range(5000), data={'steps': ['a', 'b']}))\nnext(f)\n" + ending)
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=30).returncode == bool(ending)

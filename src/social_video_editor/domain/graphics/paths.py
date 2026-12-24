@@ -22,6 +22,12 @@ class Path:
     def moved(self, dx: float, dy: float) -> Path:
         return replace(self, dx=self.dx + dx, dy=self.dy + dy)
 
+    def placed_cmds(self) -> tuple:
+        """Its commands where it is, `dx` and `dy` already in them (none for adapter-made paths)."""
+        if not self.dx and not self.dy:
+            return self.cmds
+        return tuple((c[0], *(v + (self.dy if k % 2 else self.dx) for k, v in enumerate(c[1:]))) for c in self.cmds)
+
     def bounds(self) -> tuple[float, float, float, float] | None:
         """(x0, y0, x1, y1) of the control points; None for adapter-made paths."""
         xs, ys = [], []

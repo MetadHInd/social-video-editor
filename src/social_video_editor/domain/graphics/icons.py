@@ -327,17 +327,19 @@ class _Cast:
 
     def _nothing(self, *args, **options) -> None: ...
 
+    def placed(self, path: Path) -> Path:
+        """The path in the units of the illustration, wherever the canvas was moved to."""
+        A, B, C, D, E, F = self.at
+        return Path(tuple((c[0], *(v for x, y in zip(c[1::2], c[2::2]) for v in (
+            A * (x + path.dx) + C * (y + path.dy) + E, B * (x + path.dx) + D * (y + path.dy) + F))) for c in path.cmds))
+
     def cast(self, paths: tuple[Path, ...], width: float, filled: bool = True, alpha: float = 1.0) -> None:
         """Adds parts drawn together, unless the largest is a loose detail (a sparkle, a mark of a scale)."""
         alpha *= self.alpha
         if self.clipped or alpha <= 0.004:
             return
-        A, B, C, D, E, F = self.at
-        placed = []
-        for p in paths:
-            if p.cmds:
-                placed.append(Path(tuple((c[0], *(v for x, y in zip(c[1::2], c[2::2]) for v in (
-                    A * (x + p.dx) + C * (y + p.dy) + E, B * (x + p.dx) + D * (y + p.dy) + F))) for c in p.cmds)))
+        A, B, C, D, _, _ = self.at
+        placed = [self.placed(p) for p in paths if p.cmds]
         boxes = [p.bounds() for p in placed]
         if not any(b and max(b[2] - b[0], b[3] - b[1]) >= LOOSE for b in boxes):
             return

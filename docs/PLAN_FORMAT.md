@@ -608,7 +608,7 @@ graphics bring their sound effects; the text layer (subtitles) is drawn over the
 
 In the `explainer` recipe the data of a graphic appears **when the voice says it**. While a graphic is on screen, its items
 (the bars, the points of a line, the points of a list, the rows of a `versus`, the stops of a `diagram`, the figure of a
-`number`; also the items of `stamps`, `pile`, `radar`, `callouts` and `bullets`) are looked for in the words of the script,
+`number`; also the items of `stamps`, `pile`, `radar`, `morph`, `sketch`, `callouts` and `bullets`) are looked for in the words of the script,
 or in the transcription where there is none, and each one gets the second it is said as its
 [`times`](GRAPHICS.md#when-each-item-appears).
 
@@ -706,6 +706,8 @@ them. In doubt there is no graphic; a cue asks for one by hand.
 | `flip_counter` | A change that was asserted, "it went **from $800 to $1,200**", or what is left of something, "**12 days left**" / "quedan 12 días". Never an opening time, a wait, or years that only say when. It lands when the last figure is said. |
 | `pile` | Amounts with a name each **and the total they add up to**, said by the voice ("rent is $800, food $300 and transport $100: $1,200 in all"). Not "more than $300", nor alternatives, nor a total that is not their sum. |
 | `radar` | One thing that **sends** something to three or more others, each with its name: "the router sends the signal to the phone, the TV and the laptop". |
+| `morph` | One thing that **turns into** another, when there is an illustration of both: "your phone turns into a camera (and then into a flashlight)" / "se convierte en". Never "it becomes slow". |
+| `sketch` | A thing and the two to six parts it is **made of** or has **inside**: "a router is made of an antenna, a chip and a cable" / "está hecho de", "tiene dentro". The thing and at least half of its parts need an illustration. |
 | `stamps` | Two or more statements in a row, each one declared true or false: "Closing apps saves battery: a myth. Heat hurts it: true.", "Is heat bad for it? True." |
 | `options` | "iPhone or Android?". Two nouns or names. One is lit only when the next sentence says it: "the answer is Android" / "la respuesta es Android". |
 | `device` | A step in an app or a page ("open…", "tap…", "entra en…") and a capture of the project that the sentence names, or a video named `screen recording …` / `grabacion de pantalla …`. |
@@ -790,7 +792,7 @@ saturation or sharpening; exposure only nudged) and measures it once for the who
 | `script.auto_line_chart` / `auto_versus` / `auto_code` / `auto_screen` / `auto_diagram` / `auto_map` | `true` | The graphics the director chooses by itself (above): `line_chart`, `versus`, `code`, `screen`, `diagram`, `map`. |
 | `script.figure_context` | `true` | A figure whose unit is left unsaid takes the one said before it (two sentences can make one `bars`). |
 | `script.scene_fit` | `true` | No "open an app" scene for a sentence that opens something else. |
-| `script.auto_templates` | `true` | The director also proposes `device`, `stamps`, `flip_counter`, `options`, `pile`, `radar` and `kinetic_title`, and keeps away from the kind of graphic the cue next to it has. |
+| `script.auto_templates` | `true` | The director also proposes `device`, `stamps`, `flip_counter`, `options`, `pile`, `radar`, `morph`, `sketch` and `kinetic_title`, and keeps away from the kind of graphic the cue next to it has. |
 | `script.auto_transitions` | `true` | The director chooses how some cutaways come in and go by what is said, and shots and cutaways take turns at the camera moves. |
 | `script.verb_bars` | `false` | A bar with no noun to name it is named by its verb. |
 | `script.transition` | `dissolve` | How two camera shots are joined (`cut` = a plain jump cut). |

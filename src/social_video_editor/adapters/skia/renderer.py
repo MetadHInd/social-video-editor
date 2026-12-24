@@ -106,6 +106,17 @@ class FontBook:
             face = self._instance(face, axes) or face
         return face
 
+    def file(self, role: str) -> str | None:
+        """The font file a role is written with (None: a font of the system, which has no file to give)."""
+        for entry in self.candidates(role):
+            name = str((entry.get("file") if isinstance(entry, dict) else entry) or "").strip()
+            if name and self._open(entry) is not None:
+                direct = FilePath(name).expanduser()
+                path = direct if direct.is_file() else font_file_exact(name)
+                return str(path) if path else None
+        path, _ = find_font_file("")
+        return str(path) if path else None
+
     def face(self, role: str):
         if role not in self._faces:
             face = None
@@ -624,7 +635,7 @@ class SkiaGraphicRenderer:
         book = self._book(theme)
         return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size,
                      gray=self._images.gray, clip=self._images.clips.about, photo=photo_size, read=_text_of, atlas=self._atlas.load,
-                     films=films.version())
+                     films=films.version(), font_file=book.file)
 
     def footage_problem(self, file: str) -> str | None:
         return self._looks.problem(file)

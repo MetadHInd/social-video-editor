@@ -8,12 +8,14 @@ computer can see, only works once: whoever uses it first gets the secret.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import queue
 import secrets
 import tempfile
 import threading
 import time
+import weakref
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -167,8 +169,28 @@ def ready() -> str | None:
     return None if chrome.find_chrome() else chrome.MISSING
 
 
+_drawing: weakref.WeakSet = weakref.WeakSet()         # the ones that have not been closed
+
+
+@atexit.register
+def _close_all() -> None:
+    """The ones left halfway when the program ends (an error, a picture taken from a film): any later the thread that serves
+    the page is stopped, and closing them would wait for it forever."""
+    for frames in list(_drawing):
+        try:
+            frames.close()
+        except ValueError:                             # (another thread is waiting for its next frame: its keeper closes that Chrome)
+            pass
+
+
 def draw(job: Job) -> Iterator[bytes]:
     """The frames of a job as raw RGB (rgb24; RGBA without a background), in the order they were asked for."""
+    frames = _draw(job)
+    _drawing.add(frames)
+    return frames
+
+
+def _draw(job: Job) -> Iterator[bytes]:
     program = chrome.find_chrome()
     if program is None:
         raise UserError(chrome.MISSING)

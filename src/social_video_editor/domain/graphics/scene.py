@@ -42,6 +42,7 @@ class Stage:
     photo: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # the size of any photo (a phone's too); None: unreadable
     read: Callable[[str], str | None] = lambda file: None      # a text file (a route), or None when it is not there
     atlas: Callable[[], object] | None = None                  # the countries and cities (domain/atlas.Atlas), read when asked
+    font_file: Callable[[str], str | None] = lambda role: None      # the file of a font of the theme ("display", "mono"…), for a film
     films: str = ""            # what draws the scenes of films.py here (it changes with them); "": nothing does
     varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)

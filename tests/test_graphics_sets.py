@@ -7,7 +7,7 @@ import pytest
 from social_video_editor.adapters.files import legacy_es
 from social_video_editor.domain.graphics import Stage, build_theme, make_scene, parse_cue
 from social_video_editor.domain.graphics import colors, sets
-from social_video_editor.domain.graphics.paths import rect
+from social_video_editor.domain.graphics.paths import rect, round_rect
 from social_video_editor.domain.graphics.probe import ProbeCanvas
 from social_video_editor.domain.models import PlanError
 
@@ -570,3 +570,73 @@ def test_the_tiles_in_the_air_do_not_repeat_a_drawing():
         sets.floaters(cv, s.st, [(100.0 * k + 60, 300, 80) for k in range(n)], 5.0)
         counts.append(len(cv.calls))
     assert counts[0] == counts[1]
+
+
+# ── morph and sketch ─────────────────────────────────────────────────────────
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_what_a_thing_turns_into_is_read_and_not_told_before(size, n):
+    names = ["Phone", "Camera", "Flashlight", "Wallet"][:n]
+    for extra in ({}, {"title": LONG, "kicker": "New", "source": "Source: sample"}):
+        s = scene("morph", size, items="; ".join(names), dur=6.0, **extra)
+        readable(s, [0.0, 0.5, s.dur - 0.05])
+        assert covered(s, 1.0) > 0.35
+        assert names[0] in words(s, 0.0) and not set(names[1:]) & set(words(s, 0.3))
+        assert names[-1] in words(s, s.dur - 0.05) and s.start[-1] + s.long < s.dur
+
+
+def test_a_morph_starts_just_before_the_thing_is_said_and_one_change_waits_for_the_other():
+    s = scene("morph", items="Phone; Camera; Flashlight", times="0, 2, 4", dur=6.0)
+    assert s.start[1:] == pytest.approx([1.7, 3.7]) and [x for x in s.sounds() if x[0] == "pop"]
+    close = scene("morph", items="Phone; Camera; Flashlight", times="0, 2, 2.2", dur=6.0)
+    assert close.start[2] >= close.start[1] + close.long
+    short = scene("morph", items="Phone; Camera; Flashlight; Wallet", dur=2.0)
+    assert short.start == sorted(short.start) and short.start[-1] + short.long < 2.0
+
+
+@pytest.mark.parametrize("size", SIZES)
+@pytest.mark.parametrize("n", range(1, 7))
+def test_the_parts_of_a_sketch_are_read_and_no_line_crosses_a_name(size, n):
+    names = ["Antenna", LONG_NAME, "Lights", "Cable", "Battery", "Camera"][:n]
+    for extra in ({}, {"title": LONG, "kicker": "New", "source": "Source: sample"}):
+        s = scene("sketch", size, subject="Router", items="; ".join(names), dur=7.0, **extra)
+        readable(s, [0.0, 1.0, s.dur - 0.05])
+        assert set(" ".join(names).split()) <= set(" ".join(words(s, s.dur - 0.05)).split())
+        for i, wire in enumerate(s.wires):
+            for k, (cx, cy) in enumerate(s.cells):
+                inside = [p for p in wire if abs(p[0] - cx) < s.cw / 2 - 1 and abs(p[1] - cy) < s.ch / 2 - 1]
+                assert not inside, (n, i, k)
+
+
+def test_a_part_of_a_sketch_is_not_shown_before_it_is_said():
+    s = scene("sketch", subject="Router", items="Antenna; Cable", times="2, 3.5", dur=6.0)
+    assert "Router" in words(s, 0.0) and "Antenna" not in words(s, 1.7) and "Antenna" in words(s, 2.4) and "Cable" not in words(s, 3.2)
+    assert s.first <= 2.0 and [x for x in s.sounds() if x[0] == "pop"] == [("pop", 2.0), ("pop", 3.5)]
+
+
+def test_mistakes_of_morph_and_sketch_and_their_spanish_keys():
+    with pytest.raises(PlanError, match="there is no illustration for 'Zzyzx'"):
+        scene("morph", items="Phone; Zzyzx")
+    with pytest.raises(PlanError):
+        scene("morph", items="Phone")
+    with pytest.raises(PlanError, match="needs 'subject'"):
+        scene("sketch", items="Antenna")
+    with pytest.raises(PlanError, match="there is no illustration for 'Zzyzx'"):
+        scene("sketch", subject="Zzyzx", items="Antenna")
+    assert legacy_es.graphic(parse_cue('Transformar elementos="Celular; Mapa"')) == {"template": "morph", "items": "Celular; Mapa"}
+    assert legacy_es.graphic(parse_cue('Trazo sujeto="Router" elementos="Chip"')) == {"template": "sketch", "subject": "Router", "items": "Chip"}
+
+
+def test_the_pieces_of_two_drawings_are_matched_in_the_order_they_are_painted():
+    from social_video_editor.domain.graphics import outlines
+    from social_video_editor.domain.graphics.icons import icon_ink
+    st = Stage(*VERTICAL, build_theme(None))
+    a, b = (outlines.parts(st, name, 400, icon_ink(st, name, None)[0], active=0.0) for name in ("phone", "camera"))
+    pairs = outlines.pairs(a, b)
+    assert [x for x, _ in pairs if x] == a and [y for _, y in pairs if y] == b
+    both = [(x, y) for x, y in pairs if x and y]
+    assert both and all(bool(x.width) == bool(y.width) for x, y in both)      # a filled piece never becomes a line
+    assert all(outlines.svg(x.path, 4).startswith("M") for x in a)
+    flat_sides = outlines.svg(rect(0, 0, 10, 10)), outlines.svg(round_rect(0, 0, 10, 40, 5), 2)
+    assert flat_sides[1].count("L") == 2 and flat_sides[0].count("L") >= 3      # (sides of no length are not sent)
+    assert outlines.contours(a) and all(len(line) >= 2 for line in outlines.contours(a))

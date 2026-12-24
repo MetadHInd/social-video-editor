@@ -1,12 +1,15 @@
 """Scenes of renderer/ shown inside a graphic (domain/graphics/films, adapters/revideo/films)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from social_video_editor.adapters.revideo import bridge, films
 from social_video_editor.adapters.skia.renderer import SkiaGraphicRenderer
 from social_video_editor.application.graphic import look_signature
+from social_video_editor.domain.graphics import make_scene
 from social_video_editor.domain.graphics.films import Film
 from social_video_editor.domain.graphics.scene import Scene
 from social_video_editor.domain.graphics.theme import build_theme
@@ -110,3 +113,40 @@ def test_the_stage_says_whether_there_are_films_and_the_cached_clip_knows(render
     assert len(scene.st.films) == 12 and look_signature(scene)["film"] == scene.st.films
     scene.film = None
     assert "film" not in look_signature(scene)
+
+
+MORPH = {"template": "morph", "items": "Phone; Camera", "times": "0, 0.9", "dur": 2.4}
+
+
+@pytest.fixture
+def small(renderer):
+    return renderer.stage(360, 640, build_theme({"motion": {"ambient": False, "camera": "none"}}))
+
+
+@requires_chrome
+def test_a_thing_that_turns_into_another_goes_through_shapes_that_are_neither(renderer, small, opened):
+    scene = make_scene(MORPH, small)
+    middle = renderer.still(scene, scene.start[1] + scene.long / 2)
+    assert [j.scene for j in opened] == ["morph"] and scene.film is scene.films[0]
+    assert np.array_equal(middle, renderer.still(scene, scene.start[1] + scene.long / 2))
+
+
+def test_without_chrome_a_morph_is_drawn_at_the_same_seconds(renderer, small, opened, monkeypatch):
+    before = make_scene(MORPH, small).start
+    monkeypatch.setattr(films.bridge, "ready", lambda: "no Chrome")
+    st = renderer.stage(360, 640, small.theme)
+    scene = make_scene(MORPH, st)
+    assert st.films == "" and scene.films == [] and scene.start == before
+    a, b, c = (renderer.still(scene, t).astype(int) for t in (0.5, scene.start[1] + scene.long * 0.4, 2.2))
+    assert np.abs(a - b).max() > 100 and np.abs(b - c).max() > 100 and opened == []
+
+
+def test_a_scene_can_be_written_with_the_letters_of_the_theme(renderer, tmp_path):
+    st = renderer.stage(400, 260, build_theme({}))
+    path = st.font_file("display")
+    assert path is None or Path(path).is_file()
+    if path:
+        own = tmp_path / "own.ttf"
+        own.write_bytes(Path(path).read_bytes())
+        assert renderer.stage(400, 260, build_theme({"fonts": {"display": str(own)}})).font_file("display") == str(own)
+        assert Film("code", 320, 180, 1.0, DATA, {"Own": str(own)}).at(0) != Film("code", 320, 180, 1.0, DATA).at(0)

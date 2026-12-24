@@ -632,6 +632,76 @@ def stamp(pen: Pen) -> None:
                 _line(pen, side * 34, 22, side * (34 + dx), 22 + dy, pen.paper, 2.8)
 
 
+@icon("remote", words=("control remoto", "controles remotos", "mando a distancia", "remote control", "remote controls"), named=False)
+def remote(pen: Pen) -> None:
+    with saved(pen.cv):
+        pen.cv.translate(-3, 8)
+        pen.cv.scale(0.86, 0.86)
+        with saved(pen.cv):
+            pen.cv.rotate(16)
+            body = round_rect(-17, -44, 34, 90, 13)
+            pen.outline(body)
+            pen.fill(body, pen.dark)
+            _side(pen, round_rect(8, -40, 9, 82, 5), 0.3)
+            _shine(pen, (-12.5, -32), (-12.5, 14), width=2.2, alpha=0.5)
+            pen.led(0, -37, 2.2, 0.1, pen.alert)
+            pen.part(circle(0, -19, 11), pen.metal)
+            pen.part(circle(0, -19, 4.6), pen.color)
+            for x, y in ((0, -27), (0, -11), (-8, -19), (8, -19)):
+                pen.fill(circle(x, y, 1.4), pen.ink)
+            lit = int(pen.phase() * 6) if pen.alive else 0                       # the key that is being pressed
+            for i in range(6):
+                key = round_rect(-10.5 + 12 * (i % 2), 0 + 9.5 * (i // 2), 9, 6.4, 2.6)
+                pen.part(key, pen.color if i == lit else pen.paper)
+            pen.part(round_rect(-10.5, 31, 21, 7, 3.5), pen.alert)
+            pen.flash(body)
+        for k in range(3):                                                       # what it sends
+            a = 1.0 if not pen.alive else 0.25 + 0.75 * (1 - abs(((pen.phase() * 3) % 1.0) - k / 3))
+            pen.stroke(_arc(13, -44, 9 + 7 * k, 262, 322), pen.color, 3.4, min(a, 1.0))
+
+
+@icon("flashlight", words=("linterna", "linternas", "flashlights", "torch light"))
+def flashlight(pen: Pen) -> None:
+    with saved(pen.cv):
+        pen.cv.translate(-8, 7)
+        pen.cv.rotate(-28)
+        pen.cv.scale(0.86, 0.86)
+        beam = poly([(14, -13), (54, -26), (54, 26), (14, 13)])
+        pen.fill(beam, "#FFE27A", 0.42 + 0.14 * math.sin(TAU * pen.phase()) * pen.alive)
+        pen.fill(poly([(14, -7), (54, -13), (54, 13), (14, 7)]), "#FFF6CF", 0.6)
+        grip, neck, head = round_rect(-46, -9.5, 42, 19, 5), poly([(-6, -9.5), (6, -16), (6, 16), (-6, 9.5)]), round_rect(5, -17, 11, 34, 4)
+        pen.outline(grip, neck, head)
+        pen.fill(grip, pen.color)
+        pen.part(neck, pen.metal)
+        pen.part(head, pen.dark)
+        _side(pen, round_rect(-46, 3, 42, 6.5, 3), 0.28)
+        for k in range(5):
+            _line(pen, -40 + 5 * k, -5.5, -40 + 5 * k, 5.5, pen.ink, 1.5, 0.6)
+        pen.part(round_rect(-15, -12.5, 9, 5, 2), pen.alert)
+        _shine(pen, (-42, -6.5), (-20, -6.5), width=1.8)
+        pen.fill(oval(15.5, 0, 2.6, 13), "#FFF6CF")
+        pen.flash(grip)
+
+
+@icon("wallet", words=("billetera", "billeteras", "monedero", "monederos", "wallets"), labels=("cartera", "carteras", "purse"))
+def wallet(pen: Pen) -> None:
+    for k, (tone, dy) in enumerate(((pen.alert, -31), (pen.metal, -24))):    # cards that look out of it
+        up = _swing(pen, 1.6, offset=0.3 * k)
+        card = round_rect(-30 + 6 * k, dy + up, 50, 30, 4)
+        pen.outline(card)
+        pen.fill(card, tone)
+        _line(pen, -30 + 6 * k, dy + 7 + up, 20 + 6 * k, dy + 7 + up, pen.ink, 3, 0.45)
+    body, flap = round_rect(-42, -14, 82, 52, 8), round_rect(14, 2, 32, 20, 6)
+    pen.outline(body, flap)
+    pen.fill(body, pen.color)
+    _side(pen, round_rect(-42, 24, 82, 14, 7), 0.22)
+    pen.stroke(round_rect(-37, -9, 72, 42, 5), pen.paper, 1.5, 0.55)
+    _shine(pen, (-34, -4), (-6, -4), width=2.4, alpha=0.6)
+    pen.part(flap, pen.dark)
+    pen.part(circle(25, 12, 4.2), pen.metal)
+    pen.flash(body)
+
+
 @icon("deadline", words=("deadlines", "fecha limite", "fechas limite", "due date", "due dates", "vencimiento", "vencimientos",
                          "appointment", "appointments"), labels=("cita", "plazo", "plazos", "turno"))
 def deadline(pen: Pen) -> None:
@@ -1324,6 +1394,9 @@ def magnet(pen: Pen) -> None:
 
 
 DESCRIPTIONS.update({
+    "remote": ("un control remoto", "a remote control"),
+    "flashlight": ("una linterna", "a flashlight"),
+    "wallet": ("una billetera", "a wallet"),
     "truck": ("un camión", "a truck"),
     "fleet": ("una flota de camiones", "a fleet of trucks"),
     "car": ("un carro", "a car"),
