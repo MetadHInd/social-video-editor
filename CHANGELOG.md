@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `renderer/`: a trimmed copy of Revideo (MIT) and a bridge that draws its scenes in Chrome, frame by frame and always the same, without Node,
+  telemetry or another FFmpeg. It is the foundation: no template uses it yet (`docs/RENDERER.md`). `sve doctor` says whether there is a Chrome.
 - `code` can turn into another piece of code (`becomes`, `becomes_at`): the words that stay travel to their new place, what is gone
   fades and what is new shines. Spanish: `cambia_a`, `cambia_en`.
 - Composed music that never stops: `music.compose.silences: suspense` puts a tense part (a low chord, a heartbeat, a clock and a

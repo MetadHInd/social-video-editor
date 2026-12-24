@@ -65,6 +65,26 @@ jobs:
       - name: Tests (unit + integration)
         run: python -m pytest -q -rs
 
+  renderer:
+    name: scenes in Chrome
+    runs-on: ubuntu-latest          # has a Chrome
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Types, notices and whether page.js is up to date
+        working-directory: renderer
+        run: npm ci --ignore-scripts && npm run check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Draw them
+        run: python -m pytest -q -rs tests/test_revideo_bridge.py
+
   windows:
     name: pytest (Windows, Python 3.12, FFmpeg 7+)
     runs-on: windows-latest
