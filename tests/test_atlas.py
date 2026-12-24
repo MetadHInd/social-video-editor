@@ -105,6 +105,19 @@ def test_a_country_is_whole_wherever_the_map_is_centered(atlas, name, km2, cente
     assert max(np.linalg.norm(np.diff(r, axis=0), axis=1).max() for r in rings) < 2500          # no line crosses the map
 
 
+def test_crimea_is_part_of_ukraine(atlas):
+    """The region, its cities and what is drawn when a country is lit (docs/ATLAS.md)."""
+    ukraine, russia = (atlas.find(n, "en", "x", (COUNTRY,)) for n in ("Ukraine", "Russia"))
+    for name in ("Crimea", "Sevastopol"):
+        assert atlas.region_country[atlas.find(f"{name}, Ukraine", "en", "x", (REGION,)).index] == ukraine.index
+        with pytest.raises(PlanError):
+            atlas.find(f"{name}, Russia", "en", "x", (REGION,))
+    simferopol = atlas.find("Simferopol, Ukraine", "en", "x")
+    flat, box = geo.Lambert(simferopol.at), (-150, -150, 150, 150)
+    near = [min((np.linalg.norm(r, axis=1).min() for r in atlas.lines(flat, 1.0, box, only=p).country(p.index) if len(r)), default=9e9) for p in (ukraine, russia)]
+    assert near[0] < 60 < 150 < near[1]                          # the coast of Crimea is a border of Ukraine; Russia starts beyond the strait
+
+
 def test_a_country_around_the_opposite_point_is_what_is_outside_its_line(atlas):
     p = atlas.find("Russia", "en", "x", (COUNTRY,))
     flat = geo.Lambert((-80, -60))                                                    # its opposite point is in Siberia

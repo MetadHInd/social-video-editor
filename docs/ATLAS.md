@@ -8,8 +8,10 @@ the package and is read the first time a map is asked for; a render never uses t
 [nvkelso/natural-earth-vector](https://github.com/nvkelso/natural-earth-vector) (commit `ca96624a56bd078437bca8184e78163e5039ad19`).
 It is in the [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
 
-**Borders are Natural Earth's, as they come.** Some are disputed: Natural Earth draws, in general, who controls a place in
-fact, and this project neither changes them nor has an opinion on them.
+**Borders are Natural Earth's, but for Crimea.** Some are disputed: Natural Earth draws, in general, who controls a place in
+fact, and that is what is drawn here too. The one exception is Crimea, with Sevastopol: both and their cities are part of Ukraine,
+as [resolution 68/262](https://undocs.org/A/RES/68/262) of the United Nations General Assembly says. It is the table `BELONG` of
+`scripts/build_atlas.py`: a region of the source and the country it is put in.
 
 **Names are Natural Earth's, with its mistakes corrected.** Some translations of the source are of another place (Hail was "Saudi
 Arabia" in English, Mazatlán "Juarez", Cuttack "Pochinki"), and a few cities are not where it puts them. The corrections are three tables at the top of
