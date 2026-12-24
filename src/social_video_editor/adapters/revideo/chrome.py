@@ -11,10 +11,11 @@ NAMES = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser"
 MAC = ("Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
 WINDOWS = (r"Google\Chrome\Application\chrome.exe", r"Chromium\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe")
 MISSING = "Chrome was not found: install Google Chrome, Chromium or Microsoft Edge, or say where it is in $SVE_CHROME"
-# nothing of the person's browser is touched (a profile of its own), nothing is asked to the network, colors are plain sRGB
+# nothing of the person's browser is touched (a profile of its own), colors are plain sRGB
 SWITCHES = ("--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update",
             "--disable-sync", "--disable-extensions", "--disable-default-apps", "--mute-audio", "--hide-scrollbars", "--force-color-profile=srgb",
-            "--force-device-scale-factor=1", "--disable-background-timer-throttling", "--disable-renderer-backgrounding")
+            "--force-device-scale-factor=1", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+            "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1")        # it can reach nothing but the engine
 
 
 def find_chrome(environ=None, platform: str | None = None) -> str | None:
@@ -32,7 +33,9 @@ def find_chrome(environ=None, platform: str | None = None) -> str | None:
 
 
 def open_page(chrome: str, url: str, profile: Path) -> subprocess.Popen:
-    """Chrome without a window on a page, with a profile of its own (an empty folder)."""
+    """Chrome without a window on a page, with a profile of its own (an empty folder). It closes, and the folder goes, when the
+    standard input of this process is closed, even because the engine was killed (keeper.py)."""
     root = getattr(os, "geteuid", lambda: 1)() == 0                    # Chrome refuses to start as root (a container) with its sandbox
-    return subprocess.Popen([chrome, *SWITCHES, *(["--no-sandbox", "--disable-dev-shm-usage"] if root else []), f"--user-data-dir={profile}", url],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return subprocess.Popen([sys.executable, "-I", "-S", str(Path(__file__).with_name("keeper.py")), str(profile), chrome, *SWITCHES,
+                             *(["--no-sandbox", "--disable-dev-shm-usage"] if root else []), f"--user-data-dir={profile}", url],
+                            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

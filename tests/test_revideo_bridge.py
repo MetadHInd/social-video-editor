@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import http.client
+import io
+import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -50,18 +54,15 @@ def test_nothing_is_left_when_it_is_dropped_halfway(monkeypatch, tmp_path):
     frames = bridge.draw(job(frames=range(500)))
     next(frames)
     frames.close()
-    assert opened[0].poll() is not None and (sys.platform == "win32" or not made.exists())
+    assert opened[0].poll() is not None and not made.exists()
 
 
 class Mute:
     """A browser that never opens the page."""
-    returncode = None
+    returncode, stdin = None, io.BytesIO()
 
     def poll(self):
         return self.returncode
-
-    def terminate(self):
-        self.returncode = -15
 
     def wait(self, _):
         return self.returncode
@@ -78,6 +79,59 @@ def test_a_chrome_that_says_nothing_or_dies_does_not_hang_the_render(monkeypatch
     monkeypatch.setattr(chrome, "open_page", lambda *a: dead)
     with pytest.raises(UserError, match="closed before"):
         list(bridge.draw(job()))
+
+
+@pytest.mark.parametrize("bad", [{"frames": [3, 1]}, {"frames": [-1, 0]}, {"frames": [0.5]}, {"width": 0}, {"fps": 0}, {"fps": 29.97},
+                                 {"fonts": {"Gone": "/no/font.ttf"}}])
+def test_a_job_that_cannot_be_drawn_is_told_before_opening_chrome(bad):
+    with pytest.raises(UserError, match="Scene 'code'"):
+        job(**bad)
+
+
+@pytest.mark.parametrize("data", [{"x": float("nan")}, {"x": {1, 2}}])
+def test_data_that_cannot_be_sent_is_told(monkeypatch, data):
+    monkeypatch.setattr(chrome, "find_chrome", lambda: "chrome")
+    with pytest.raises(UserError, match="its data cannot be sent"):
+        list(bridge.draw(job(data=data)))
+
+
+@requires_chrome
+def test_a_font_is_used_whatever_its_name_and_a_broken_one_is_told(tmp_path):
+    from social_video_editor.adapters.system.fonts import find_font_file
+    file, broken = find_font_file("")[0], tmp_path / "broken.ttf"
+    broken.write_bytes(b"not a font")
+    plain = list(bridge.draw(job(frames=[0])))
+    drawn = [list(bridge.draw(job(frames=[0], fonts={name: file}, data={**STEPS, "font": name}))) for name in ("Plain", "Exo 2", "1x", "a'b, c")]
+    assert drawn[0] != plain and all(d == drawn[0] for d in drawn)
+    with pytest.raises(UserError, match="the font 'Bad' cannot be read"):
+        list(bridge.draw(job(fonts={"Bad": broken})))
+
+
+def chromes(profile) -> int:
+    """How many processes there are with that profile."""
+    return sum(str(profile) in line for line in subprocess.run(["ps", "-axww", "-o", "command"], capture_output=True, text=True).stdout.splitlines())
+
+
+def gone(profile) -> bool:
+    for _ in range(100):
+        if not chromes(profile) and not profile.exists():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+@requires_chrome
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("ps"), reason="needs ps")
+def test_chrome_closes_when_the_engine_is_killed(tmp_path):
+    profile = tmp_path / "profile"
+    code = ("import os, time\nfrom social_video_editor.adapters.revideo import bridge\n"
+            f"bridge.tempfile.mkdtemp = lambda prefix: os.mkdir({str(profile)!r}) or {str(profile)!r}\n"
+            "f = bridge.draw(bridge.Job('code', 320, 180, 30, range(5000), data={'steps': ['a', 'b']}))\nnext(f); print('go', flush=True); time.sleep(60)")
+    engine = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    assert engine.stdout.readline().strip() == "go" and chromes(profile) > 1
+    engine.kill()
+    engine.wait()
+    assert gone(profile)
 
 
 def test_without_chrome_it_is_told(monkeypatch):
@@ -100,11 +154,14 @@ def test_nobody_else_can_ask_or_send(tmp_path):
         return answer.status, answer.read()
     try:
         assert server.server_address[0] == "127.0.0.1"
-        for path in ("/", "/job", "/page.js", "/font/0", "/?key=bad", "/job?key="):
+        for path in ("/", "/job", "/page.js", "/font/0", "/?key=bad", f"/job?key={server.key}"):
             assert ask("GET", path) == (403, b"")
         assert ask("POST", "/frame", body=b"x")[0] == 403 and ask("GET", "/job", "sve=bad")[0] == 403
-        mine = f"sve={server.key}"
-        assert ask("GET", f"/?key={server.key}")[1] == bridge.SHELL and b'"scene": "code"' in ask("GET", "/job", mine)[1]
+        assert ask("GET", "/job", f"sve={server.key}")[0] == 403           # the address, which others can see, is not the secret…
+        assert ask("GET", f"/?key={server.key}")[1] == bridge.SHELL
+        assert ask("GET", f"/?key={server.key}")[0] == 403                 # …and works once
+        mine = f"sve={server.secret}"
+        assert b'"scene": "code"' in ask("GET", "/job", mine)[1]
         assert ask("GET", "/font/0", mine) == (200, b"font")
         assert [ask("GET", p, mine)[0] for p in ("/font/1", "/font/../job", "/etc/passwd")] == [404, 404, 404]
         assert ask("POST", "/frame", mine, b"x" * 10)[0] == 200 and server.told.get(timeout=2) == ("frame", b"x" * 10)
@@ -135,6 +192,28 @@ def test_the_page_goes_with_the_engine_and_calls_nobody():
     text = bridge.page().decode("ascii")
     assert text.startswith("/* social-video-editor") and "/frame" in text
     assert not [word for word in ("posthog", "telemetry", "revideo-ffmpeg", "googleapis") if word in text]
+
+
+@requires_chrome
+def test_chrome_reaches_nothing_but_the_engine(monkeypatch, tmp_path):
+    log = tmp_path / "net.json"
+    monkeypatch.setattr(chrome, "SWITCHES", (*chrome.SWITCHES, f"--log-net-log={log}"))
+    assert sum(1 for _ in bridge.draw(job(frames=range(60)))) == 60
+    reached = set(re.findall(r'"address":"([^"]+)"', log.read_text(errors="replace"))) | set(
+        re.findall(r'"remote_address":"([^"]+)"', log.read_text(errors="replace")))
+    probe = {"[2001:4860:4860::8888]:443"}                # how Chrome learns whether there is IPv6: a socket that sends nothing
+    assert reached - probe and all(a.startswith("127.0.0.1:") for a in reached - probe)
+
+
+@requires_chrome
+def test_several_at_once_give_the_same():
+    one, got = list(bridge.draw(job())), []
+    threads = [threading.Thread(target=lambda: got.append(list(bridge.draw(job())))) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert got == [one] * 3
 
 
 @requires_chrome

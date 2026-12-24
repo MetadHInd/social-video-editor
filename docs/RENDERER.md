@@ -11,7 +11,7 @@ go with the engine already built, in `src/social_video_editor/data/renderer/page
 
 ## How a scene is drawn
 
-`adapters/revideo/bridge.py` serves the page on this computer only (`127.0.0.1`, a port of its own, a key per scene), opens Chrome without
+`adapters/revideo/bridge.py` serves the page on this computer only (`127.0.0.1`, a port of its own, a key per scene that works once), opens Chrome without
 a window and with an empty profile, and takes the frames one by one:
 
 ```python
@@ -25,13 +25,14 @@ for rgb in draw(Job("code", 1080, 1920, 30, range(90), data={"steps": ["a = 1", 
 |---|---|
 | `scene` | a name of `renderer/src/scenes/index.ts` |
 | `width`, `height`, `fps` | of the video |
-| `frames` | the numbers of the frames wanted, in order; after the end of the scene, its last frame stays |
+| `frames` | the numbers of the frames wanted, in order, from 0 on; after the end of the scene, its last frame stays |
 | `data` | what the scene shows: each scene says its own |
 | `background` | a color |
 | `fonts` | family → font file |
 
 The same job gives the same bytes on the same computer. A scene that fails, a Chrome that closes and one that gives no frame in 30 s (60 s for the
-first) stop the render and say why; nothing is left open or on the disk. Sound is never part of a scene: the engine lays it.
+first) stop the render and say why; nothing is left open or on the disk,
+not even when the engine itself is killed (`keeper.py` closes Chrome then). Sound is never part of a scene: the engine lays it.
 
 ## Writing scenes
 
