@@ -12,7 +12,7 @@ footage, photo or song is used:
     are then timed evenly over the recording, so the result is the same on every machine and does not
     depend on what a speech model hears.
 
-Three projects are built in a throw-away workspace and rendered with the regular CLI
+Four projects are built in a throw-away workspace and rendered with the regular CLI
 (`python -m social_video_editor …`):
 
   1. `vertical_demo` — a short 9:16 edit from a hand-written plan.json: hook card, zoom punch,
@@ -21,7 +21,9 @@ Three projects are built in a throw-away workspace and rendered with the regular
      photo changes fitted to the beats of the mix (landscape 16:9);
   3. `explainer_demo` — the `explainer` recipe on a voice memo and a script (`script.md`): each cue of
      the script becomes an animated graphic over the sentence that follows it (title, illustrated
-     scene, bars, list, versus, number), with word-by-word subtitles (9:16).
+     scene, bars, list, versus, number), with word-by-word subtitles (9:16);
+  4. `drawings_demo` — two graphics of a plan.json, each one GIF: a thing that turns into others (with Chrome,
+     the scene of `renderer/`) and a drawing that traces itself (9:16).
 
 Short excerpts of the renders are converted to small optimized GIFs (palettegen / paletteuse)
 in docs/media/. GIFs are the only media committed to the repository.
@@ -63,6 +65,9 @@ A fast charger fills it sooner, but a slow charger keeps it cool.
 So stop charging at 80 percent and your battery will last much longer.
 """
 
+# The drawings demo: seconds of each of its two graphics.
+DRAWING_SECONDS = 7.0
+
 
 # ── projects ─────────────────────────────────────────────────────────────────
 
@@ -100,6 +105,16 @@ def slideshow_project(workspace: Path) -> Path:
     synth_track(workspace / "music" / "demo_set" / "02_track_b.wav", bpm=124, bars=18, root_hz=233.1, seed=3)
     settings = {"language": "en", "music": {"playlist": ["demo_set"], "automix": {"enabled": True}}}
     return write_project(workspace, "slideshow_demo", "slideshow", [str(album)], settings)
+
+
+def drawings_project(workspace: Path) -> Path:
+    clip = make_clips(workspace / "sources" / "clips")[0]                 # (a project needs a source, even if no shot uses it)
+    plan = {"shots": [
+        {"type": "graphic", "template": "morph", "title": "All in one", "items": "Phone; Camera; Flashlight", "duration": DRAWING_SECONDS},
+        {"type": "graphic", "template": "sketch", "subject": "Router", "title": "What is inside", "items": "Antenna; Chip; Cable",
+         "duration": DRAWING_SECONDS, "transition": "cut"}]}
+    settings = {"language": "en", "subtitles": {"auto": False}, "output": {"fade_out": 0}}
+    return write_project(workspace, "drawings_demo", "base", [str(clip)], settings, plan)
 
 
 def explainer_sentences() -> list[str]:
@@ -182,13 +197,19 @@ def main(argv=None) -> None:
             sve(workspace, "render", "slideshow_demo", "--draft")
             print("── explainer demo (9:16, from a script) ──")
             render_explainer(workspace)
+            print("── drawings demo (9:16) ──")
+            drawings_project(workspace)
+            sve(workspace, "render", "drawings_demo", "--draft")
         vertical = latest_video(workspace / "projects" / "vertical_demo")
         slides = latest_video(workspace / "projects" / "slideshow_demo")
         explainer = latest_video(workspace / "projects" / "explainer_demo")
+        drawings = latest_video(workspace / "projects" / "drawings_demo")
         print("── GIFs ──")
         to_gif(vertical, a.out / "demo_vertical.gif", start=0, dur=12.5, width=270, fps=12)
         to_gif(slides, a.out / "demo_slideshow.gif", start=0, dur=12, width=480, fps=12, speed=2.0)
         to_gif(explainer, a.out / "demo_explainer.gif", start=0, dur=EXPLAINER_SECONDS, width=270, fps=12)
+        for k, name in enumerate(("morph", "sketch")):
+            to_gif(drawings, a.out / f"demo_{name}.gif", start=k * DRAWING_SECONDS, dur=DRAWING_SECONDS - 0.1, width=270, fps=12)
     finally:
         if tmp is not None:
             tmp.cleanup()
