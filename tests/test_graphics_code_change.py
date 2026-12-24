@@ -79,6 +79,10 @@ def test_it_changes_when_it_is_said_and_the_output_and_the_mark_belong_to_the_ne
     assert BEFORE.split("\n")[1] in scene.lines() and AFTER.split("\n")[1] in scene.lines()
 
 
+def test_a_decimal_comma_is_a_decimal():
+    assert make_scene({**SPEC, "becomes_at": "2,5"}, stage()).change_at == 2.5
+
+
 def test_a_code_that_does_not_change_is_as_it_was():
     scene = make_scene({k: v for k, v in SPEC.items() if k != "becomes"}, stage())
     assert not scene.becomes and scene.first is scene.last and len(scene.line_t) == len(scene.code) == 5

@@ -123,8 +123,9 @@ class ProbeCanvas(RecordingCanvas):
         super().clip(path)
         box = path and path.bounds()
         if box:
-            quad = self._quad(*box)
-            self._pane = self._through_pane(quad, not any(c[0] == "C" for c in path.cmds))
+            # (what is seen through a triangle or a star has no four corners to tell)
+            curved = any(c[0] == "C" for c in path.cmds)
+            self._pane = self._through_pane(self._quad(*box), not curved) if curved or _is_box(path, box) else None
             box = self._box(*box)
             self._clip = self._seen(box) or (box[0], box[1], box[0], box[1])       # (nothing left: an empty one)
 
@@ -202,3 +203,10 @@ class ProbeCanvas(RecordingCanvas):
     def text_path(self, text, x, y, font, size):
         self._text(text, x, y, font, size)
         return super().text_path(text, x, y, font, size)
+
+
+def _is_box(path, box: Box) -> bool:
+    """Whether a path of straight lines is its own bounding box."""
+    x0, y0, x1, y1 = box
+    corners = {(round(x, 3), round(y, 3)) for c in path.placed_cmds() if c[0] != "Z" for x, y in [c[1:]]}
+    return corners == {(round(x, 3), round(y, 3)) for x in (x0, x1) for y in (y0, y1)}

@@ -144,7 +144,8 @@ class Code(Scene):
 
     def _read_change(self) -> None:
         sp = self.spec
-        self.change_at = number(sp.get("becomes_at"))
+        at = sp.get("becomes_at")
+        self.change_at = number(re.sub(r"(?<=\d),(?=\d)", ".", at) if isinstance(at, str) else at)      # ("2,5" is two and a half)
         if sp.get("becomes_at") not in (None, "") and (self.change_at is None or math.isnan(self.change_at) or self.change_at < 0):
             raise PlanError(f"Graphic 'code': 'becomes_at' must be a second of the graphic, not {sp['becomes_at']!r}")
         after = code_lines(sp.get("becomes"))
