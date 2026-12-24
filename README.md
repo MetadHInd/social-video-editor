@@ -133,9 +133,9 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   have no seams, and the breaths and mouth noise between sentences are lowered without touching words
   (`audio.clean_voice`, `audio.breaths`; on in `explainer`).
 - **Music that follows the voice — or composed for the video** — `music.relative_to_voice` keeps the
-  music a fixed distance under the measured voice (10 dB while it speaks, 4 dB in pauses) instead of
+  music a fixed distance under the measured voice (7 dB while it speaks, 2 dB in pauses) instead of
   a fixed level. With `music.file: compose` the engine writes and synthesizes an **original
-  instrumental track** for the video (no samples): a hit on the first frame, silence at the conflict,
+  instrumental track** for the video (no samples): a hit on the first frame, suspense at the conflict,
   the chorus at the question, a softer close — and a proof of origin (preset, seed, tempo, sections,
   hashes) so the same track can be regenerated. `sve music --compose` makes a standalone one, shaped by
   a script's arc headings (`--script`) or by a list of sections (`--sections`) if given.

@@ -259,7 +259,7 @@ def test_prepare_music_composes_for_the_plan(tmp_path):
     assert proof["seed"] == dc.seed_of(None, "demo") and "generó" in proof["statement"]   # project language: es
     assert proof["audio"]["sha256"] and proof["score_sha256"]
     kinds = [s["kind"] for s in proof["sections"]]
-    assert kinds[:3] == ["intro", "silence", "chorus"]
+    assert kinds[:3] == ["intro", "suspense", "chorus"]
     assert [(s["start"], s["end"]) for s in plan["shots"]] == before          # explainer: cuts are not moved
     assert cfg["music"]["_start"] == 0 and cfg["music"]["fade_in"] <= 0.02
     assert any(s.get("_beats") for s in plan["shots"])
@@ -331,7 +331,7 @@ def test_music_follows_a_script(tmp_path, monkeypatch, capsys):
     script.write_text(ARC_SCRIPT, encoding="utf-8")
     proof = _compose_cli(tmp_path, monkeypatch, "--guion", str(script), "--segundos", "24", "--acentos", "12")
     secs = proof["sections"]
-    assert [s["kind"] for s in secs] == ["intro", "silence", "chorus", "outro"]
+    assert [s["kind"] for s in secs] == ["intro", "suspense", "chorus", "outro"]
     assert proof["audio"]["duration"] == 24.0 and proof["context"]["marks"] == 4
     assert "spread over 24 s" in capsys.readouterr().out
     # the same arc sve audio would take from a voice that says it at those times
@@ -429,6 +429,13 @@ def test_suspense_in_the_place_of_the_silences_never_stops(preset):
             assert not any(e["i"] == "crash" for e in inside) and s["chords"]
     chorus = score["sections"][2]
     assert chorus["hit"] and any(e["i"] == "crash" and e["t"] == chorus["start"] for e in score["events"])
+
+
+def test_music_never_stops_unless_it_is_asked_to(recipes):
+    """What people asked for after hearing it cut dead: the music goes on, tense, and is heard under the voice."""
+    for name in ("base", *recipes.available()):
+        music = recipes.load(name)["music"]
+        assert music["compose"]["silences"] == "suspense" and (music["under_voice_db"], music["under_pause_db"]) == (7, 2), name
 
 
 def test_the_silences_setting_says_what_it_takes():

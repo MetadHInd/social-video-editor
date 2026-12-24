@@ -40,7 +40,7 @@ audio:
 music:
   file: none             # set a track you have the rights to use; it stays under the voice, or
                          # compose: the engine composes an original one that follows the script's arc
-  relative_to_voice: true   # measured: 10 dB under the voice while it speaks, 4 dB in pauses, intro 4 dB louder
+  relative_to_voice: true   # measured: 7 dB under the voice while it speaks, 2 dB in pauses, intro 4 dB louder
   cuts_on_beat: false    # cuts follow the sentences, not the beat
   ducking: false
   volume_with_voice_db: -24

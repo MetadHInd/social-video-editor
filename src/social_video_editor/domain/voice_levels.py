@@ -32,8 +32,8 @@ BREATHS = {                 # audio.breaths (true = these defaults; a dict overr
 }
 
 MUSIC = {                   # music.* keys of the level relative to the voice
-    "under_voice_db": 10.0,     # music this much under the voice (LUFS) while it speaks
-    "under_pause_db": 4.0,      # … and this much in pauses
+    "under_voice_db": 7.0,      # music this much under the voice (LUFS) while it speaks
+    "under_pause_db": 2.0,      # … and this much in pauses
     "intro_db": 4.0,            # before the first word: this much louder than in pauses
     "min_pause": 0.6,           # a pause must last this long for the music to come up
     "attack": 0.25,             # seconds to go down (completed just before the word)

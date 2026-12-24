@@ -347,7 +347,7 @@ def _sentences(cfg: dict, words: list[dict] | None, script: str | None, total: f
 
 def silence_setting(compose_cfg: dict) -> bool | str:
     try:
-        return dc.silence_mode(compose_cfg.get("silences", True))
+        return dc.silence_mode(compose_cfg.get("silences", "suspense"))
     except ValueError as e:
         raise UserError(str(e)) from e
 
