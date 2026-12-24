@@ -287,7 +287,7 @@ def test_composed_music_under_the_voice_mastered_with_the_video_copied(media, sv
     mc = s["music_composed"]
     assert mc["seed"] == 5 and mc["beats"] and mc["downbeats"] and mc["gates"] and mc["bpm"] > 0
     assert [k for k, _, _ in mc["sections"]] == ["intro", "silence", "chorus", "outro"]
-    assert s["music_levels"]["under_voice_db"] == 10 and s["sound_effects"] == 2
+    assert s["music_levels"]["under_voice_db"] == 7 and s["sound_effects"] == 2
     assert s["stems"] == {"original": "clip_audio_stems/original.wav", "music": "clip_audio_stems/music.wav",
                           "sfx": "clip_audio_stems/sfx.wav"}
     stems = {k: tmp_path / v for k, v in s["stems"].items()}
@@ -297,9 +297,9 @@ def test_composed_music_under_the_voice_mastered_with_the_video_copied(media, sv
     origin = json.loads((tmp_path / "clip_audio_music.origin.json").read_text(encoding="utf-8"))
     assert origin["seed"] == 5 and origin["context"] == {"sections": "file"}
     assert list((tmp_path / "work").iterdir()) == []      # temporary files and work folders (Whisper's too) removed
-    # the music sits at least 8 dB under the voice where it speaks (momentary loudness of the stems)
+    # the music sits at least 6 dB under the voice where it speaks (momentary loudness of the stems)
     gaps = _speech_gaps(stems["original"], stems["music"])
-    assert len(gaps) > 30 and float(np.median(gaps)) >= 8.0
+    assert len(gaps) > 30 and float(np.median(gaps)) >= 6.0
     # the silence section leaves the music silent there
     assert _rms_db(stems["music"], 5.15, 6.9) < -70
     assert _rms_db(stems["music"], 8.0, 10.0) > -50
@@ -361,7 +361,7 @@ def test_a_script_shapes_the_composed_music(media, tmp_path):
                                         "workdir": tmp_path / "work"})
     s = json.loads((tmp_path / "clip_audio.summary.json").read_text(encoding="utf-8"))
     secs = s["music_composed"]["sections"]
-    assert [k for k, _, _ in secs] == ["intro", "silence", "chorus"]
+    assert [k for k, _, _ in secs] == ["intro", "suspense", "chorus"]
     assert secs[1][1] == pytest.approx(SPEECH[1][0] + OFFSET, abs=0.01)     # cut dead on the conflict's first word
     assert secs[2][1] == pytest.approx(SPEECH[2][0] + OFFSET, abs=0.01)     # the chorus on the question
     origin = json.loads((tmp_path / "clip_audio_music.origin.json").read_text(encoding="utf-8"))

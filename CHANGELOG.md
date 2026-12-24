@@ -133,6 +133,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- **Composed music never stops by default** (`music.compose.silences: suspense`; `true` brings back the dead cuts), and the music measured
+  against the voice is heard a little more: 7 dB under it while it speaks and 2 dB in pauses (it was 10 and 4).
 - Captions of the `explainer` recipe no longer leave a word alone, nor end on "and", "the", "of", "y", "que"… when the next
   caption has room.
 - Between two graphics the words of the first fade together with their plates, once its last item has been read, before the next

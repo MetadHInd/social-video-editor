@@ -576,7 +576,7 @@ def music_lower(metrics: dict, cfg: dict | None) -> Issue | None:
     m = cfg.get("music") or {}
     down = round(missing + MUSIC_MARGIN, 1)
     if m.get("relative_to_voice"):
-        change = {"under_voice_db": round(float(m.get("under_voice_db", 10)) + down, 1)}
+        change = {"under_voice_db": round(float(m.get("under_voice_db", 7)) + down, 1)}
     else:
         change = {k: round(float(m.get(k, d)) - down, 1) for k, d in (("volume_with_voice_db", -24.0),
                                                                      ("volume_without_voice_db", -12.0))}
