@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `code` can turn into another piece of code (`becomes`, `becomes_at`): the words that stay travel to their new place, what is gone
+  fades and what is new shines. Spanish: `cambia_a`, `cambia_en`.
 - Composed music that never stops: `music.compose.silences: suspense` puts a tense part (a low chord, a heartbeat, a clock and a
   rise) where the track was cut dead before the question and at the twist. Spanish: `silencios: suspenso`.
 - Graphic `map`: one place, a list, a trip, your own route (GeoJSON or GPX) or a country that rises with its figure, on a relief
