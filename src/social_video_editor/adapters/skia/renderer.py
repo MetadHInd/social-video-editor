@@ -24,6 +24,7 @@ from ...domain.graphics.paths import Path
 from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
 from ..files.atlas import PackagedAtlas
+from ..revideo import films
 from ..system import fonts as system_fonts
 from ..system.fonts import find_font_file, split_face
 from .backing import Looks, photo_size
@@ -147,8 +148,16 @@ class ImageStore:
         self._images: dict = {}
         self._stickers: dict = {}                 # finished stickers (SkiaCanvas.sticker, in perspective)
         self.clips = ClipStore(skia)
+        self.films = films.FilmStore(skia)
+
+    def stop(self) -> None:
+        """Nothing goes on being decoded or drawn for a picture nobody has asked for."""
+        self.clips.close()
+        self.films.close()
 
     def get(self, file: str):
+        if films.is_film(file):
+            return self.films.get(file)
         if "#t=" in file:                                # a moment of a video: never kept here
             return self.clips.get(file)
         if file not in self._images:
@@ -614,7 +623,8 @@ class SkiaGraphicRenderer:
     def stage(self, W: int, H: int, theme: dict, language: str = "es") -> Stage:
         book = self._book(theme)
         return Stage(W, H, theme, measure=book.measure, language=language, image_size=self._images.size,
-                     gray=self._images.gray, clip=self._images.clips.about, photo=photo_size, read=_text_of, atlas=self._atlas.load)
+                     gray=self._images.gray, clip=self._images.clips.about, photo=photo_size, read=_text_of, atlas=self._atlas.load,
+                     films=films.version())
 
     def footage_problem(self, file: str) -> str | None:
         return self._looks.problem(file)
@@ -705,12 +715,15 @@ class SkiaGraphicRenderer:
         finally:
             if layers is not None:
                 layers.close()
-            self._images.clips.close()                   # the videos inside it are not decoded any further
+            self._images.stop()
 
     def overlay_frames(self, scene: Scene, fps: int, n: int) -> Iterator[np.ndarray]:
         """n RGBA pictures (H×W×4, straight alpha) of the scene on a transparent background."""
-        for body, _, _ in self._states(scene, fps, n, opaque=False):
-            yield body
+        try:
+            for body, _, _ in self._states(scene, fps, n, opaque=False):
+                yield body
+        finally:
+            self._images.stop()
 
     def still(self, scene: Scene, t: float) -> np.ndarray:
         """The frame at `t` as an RGB array (H×W×3)."""
@@ -732,7 +745,7 @@ class SkiaGraphicRenderer:
                 scene.paint(cv, scene.frame_state(t)[1])
                 body = cv.rgb()
         finally:
-            self._images.clips.close()                   # no decoder is left waiting for the next one
+            self._images.stop()
         grain = self._grain_fields(st)
         return body if grain is None else self._add_grain(body, grain[0])
 

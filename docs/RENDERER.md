@@ -33,6 +33,18 @@ for rgb in draw(Job("code", 1080, 1920, 30, range(90), data={"steps": ["a = 1", 
 The same job gives the same bytes on the same computer. A scene that fails, a Chrome that closes and one that gives no frame in 30 s (60 s for the
 first) stop the render and say why; nothing is left open or on the disk. Sound is never part of a scene: the engine lays it.
 
+## Inside a graphic
+
+A template shows a scene with `domain/graphics/films.Film`, on a transparent background, so it keeps the place, the camera and the light of any other
+graphic:
+
+```python
+self.film = Film("code", 900, 600, self.dur, {"steps": ["a = 1", "a = 2"]})      # in layout()
+cv.image(self.film.at(t), x, y, w, h)                                           # in draw()
+```
+
+`Stage.films` is "" where there is no Chrome: a template always has another way to be drawn. Its cached clip is made again when the scenes change.
+
 ## Writing scenes
 
 With Node 20 or newer, in `renderer/`: `npm ci`, then `npm run check` (types, and whether `page.js` is up to date) and `npm run build` (writes `page.js`,

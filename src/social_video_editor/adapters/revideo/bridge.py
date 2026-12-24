@@ -41,7 +41,7 @@ class Job:
     fps: int
     frames: Sequence[int]                                     # the numbers of the frames wanted, in order
     data: dict = field(default_factory=dict)
-    background: str = "#000000"
+    background: str | None = "#000000"                       # None: transparent, and the frames are RGBA (straight alpha)
     fonts: dict[str, Path] = field(default_factory=dict)      # family → font file
 
 
@@ -136,7 +136,7 @@ def ready() -> str | None:
 
 
 def draw(job: Job) -> Iterator[bytes]:
-    """The frames of a job as raw RGB (rgb24), in the order they were asked for."""
+    """The frames of a job as raw RGB (rgb24; RGBA without a background), in the order they were asked for."""
     program = chrome.find_chrome()
     if program is None:
         raise UserError(chrome.MISSING)
@@ -154,7 +154,7 @@ def draw(job: Job) -> Iterator[bytes]:
             if len(data) != server.size:
                 raise UserError(f"Scene '{job.scene}': a frame came incomplete ({len(data)} of {server.size} bytes)")
             given += 1
-            yield np.frombuffer(data, np.uint8).reshape(-1, 4)[:, :3].tobytes()
+            yield data if job.background is None else np.frombuffer(data, np.uint8).reshape(-1, 4)[:, :3].tobytes()
         if given != len(job.frames):
             raise UserError(f"Scene '{job.scene}': {given} frames came of {len(job.frames)}")
     finally:

@@ -11,7 +11,7 @@ export interface Job {
   height: number;
   fps: number;
   frames: number[];                                  // the numbers of the frames wanted, in order
-  background: string;
+  background: string | null;                         // null: transparent
   fonts: {family: string; url: string}[];
   data: Record<string, unknown>;
 }
@@ -33,7 +33,7 @@ async function draw(job: Job): Promise<void> {
   const description: any = makeScene2D(job.scene, make);
   const scene = new description.klass({...description, ...look, playback: status, logger, sharedWebGLContext: new SharedWebGLContext(logger), experimentalFeatures: false});
   playback.setup([scene]);
-  stage.configure({...look, colorSpace: 'srgb', background: new Color(job.background)});
+  stage.configure({...look, colorSpace: 'srgb', background: job.background === null ? null : new Color(job.background)});
   playback.fps = job.fps;
   playback.state = PlaybackState.Rendering;
   scene.reload(look);
@@ -46,12 +46,13 @@ async function draw(job: Job): Promise<void> {
   const flat = document.createElement('canvas');
   flat.width = job.width;
   flat.height = job.height;
-  const paper = flat.getContext('2d', {willReadFrequently: true, alpha: false})!;
+  const paper = flat.getContext('2d', {willReadFrequently: true, alpha: job.background === null})!;
   let at = 0, sent = Promise.resolve();
   for (const wanted of job.frames) {
     for (; at < wanted && !playback.finished; at++) await playback.progress();       // (after its end, the last frame stays)
     await stage.render(playback.currentScene, playback.previousScene);
     if (wrong) throw new Error(wrong);
+    if (job.background === null) paper.clearRect(0, 0, job.width, job.height);
     paper.drawImage(stage.finalBuffer, 0, 0);
     const pixels = paper.getImageData(0, 0, job.width, job.height).data;
     await sent;

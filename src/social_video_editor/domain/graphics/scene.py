@@ -42,6 +42,7 @@ class Stage:
     photo: Callable[[str], tuple[int, int] | None] = lambda file: (1000, 1000)     # the size of any photo (a phone's too); None: unreadable
     read: Callable[[str], str | None] = lambda file: None      # a text file (a route), or None when it is not there
     atlas: Callable[[], object] | None = None                  # the countries and cities (domain/atlas.Atlas), read when asked
+    films: str = ""            # what draws the scenes of films.py here (it changes with them); "": nothing does
     varied: bool = field(default=False, init=False)      # each ambient loop may differ (the renderer turns it on)
     u: float = field(init=False)
     vertical: bool = field(init=False)
@@ -95,6 +96,7 @@ class Scene(ABC):
     unasked_footage = True     # False: footage goes behind it only when it is written on that graphic, not with graphics.backdrop
     through = 0.0              # how much of its place is seen through footage where it has no floor (a board seen from above)
     no_footage = ""            # why it has none though it asked for some
+    film = None                # the scene drawn in Chrome it shows (films.Film), if it shows one
     footage = None             # the real footage behind it (backing.Footage; make_scene sets it), None: its normal place
 
     scales: tuple[float, ...] | None = None      # sizes tried, largest first (None: from the theme)

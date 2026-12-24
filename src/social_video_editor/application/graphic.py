@@ -210,7 +210,8 @@ def with_neighbours(spec: dict, around: tuple[str | None, str | None] = (None, N
 def look_signature(scene: Scene) -> dict:
     """What changes the pixels of a graphic besides its spec, theme and size: for the key of its cached clip."""
     return {"look": LOOK_VERSION, **({"beats": scene.beats} if scene.beats else {}),
-            **({"footage": FOOTAGE_VERSION} if scene.footage is not None else {})}
+            **({"footage": FOOTAGE_VERSION} if scene.footage is not None else {}),
+            **({"film": scene.st.films} if scene.film is not None else {})}
 
 
 def preview_times(scene: Scene) -> list[float]:
