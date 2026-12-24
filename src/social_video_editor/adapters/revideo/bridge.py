@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import queue
 import secrets
-import shutil
 import tempfile
 import threading
 import time
@@ -196,8 +195,8 @@ def draw(job: Job) -> Iterator[bytes]:
         _close(browser)
         server.shutdown()
         server.server_close()
-        if profile is not None:
-            shutil.rmtree(profile, ignore_errors=True)
+        if browser is None and profile is not None:            # (otherwise its keeper deletes it)
+            profile.rmdir()
 
 
 def _next(server: _Server, browser, patience: float, job: Job) -> tuple[str, bytes]:
@@ -217,7 +216,7 @@ def _close(browser) -> None:
         return
     browser.stdin.close()
     try:
-        browser.wait(15)
+        browser.wait(20)
     except Exception:            # noqa: BLE001  (it does not listen)
         browser.kill()
         browser.wait(5)
