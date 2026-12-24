@@ -7,6 +7,7 @@ import pytest
 from social_video_editor.adapters.files import legacy_es
 from social_video_editor.domain.graphics import Stage, build_theme, make_scene, parse_cue
 from social_video_editor.domain.graphics import colors, sets
+from social_video_editor.domain.graphics.canvas import RecordingCanvas
 from social_video_editor.domain.graphics.paths import rect, round_rect
 from social_video_editor.domain.graphics.probe import ProbeCanvas
 from social_video_editor.domain.models import PlanError
@@ -612,6 +613,19 @@ def test_a_part_of_a_sketch_is_not_shown_before_it_is_said():
     s = scene("sketch", subject="Router", items="Antenna; Cable", times="2, 3.5", dur=6.0)
     assert "Router" in words(s, 0.0) and "Antenna" not in words(s, 1.7) and "Antenna" in words(s, 2.4) and "Cable" not in words(s, 3.2)
     assert s.first <= 2.0 and [x for x in s.sounds() if x[0] == "pop"] == [("pop", 2.0), ("pop", 3.5)]
+
+
+@pytest.mark.parametrize("size", [VERTICAL, LANDSCAPE])
+@pytest.mark.parametrize("name", ["morph", "sketch"])
+def test_every_layer_that_is_opened_is_closed_at_any_time(name, size):
+    """One left open moves all that is drawn after it: the title fell on the board while the pencil faded out."""
+    spec = {"morph": {"items": "Phone; Camera"}, "sketch": {"subject": "Phone", "items": "Battery; Camera; Chip; Cable"}}[name]
+    s = scene(name, size, dur=6.0, **spec)
+    for i in range(61):
+        cv = RecordingCanvas(*size)
+        s.draw(cv, i / 10)
+        calls = [c[0] for c in cv.calls]
+        assert sum(calls.count(k) for k in ("save", "push_alpha", "push_blur")) == calls.count("restore"), i / 10
 
 
 def test_mistakes_of_morph_and_sketch_and_their_spanish_keys():
