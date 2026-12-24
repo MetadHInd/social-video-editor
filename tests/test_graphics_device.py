@@ -177,11 +177,12 @@ def gray(k: int) -> int:
 
 
 def record(path, times, rotate=0):
-    """A video whose frame k is the gray(k), with the times given (the last one lasts 0.1 s)."""
+    """A video whose frame k is the gray(k), with the times given (the last one lasts 0.1 s; without an edit list, where FFmpeg 7 cuts
+    that one away)."""
     raw = b"".join(np.full((H, W, 3), gray(k), np.uint8).tobytes() for k in range(len(times)))
     turns = "+".join(f"eq(N,{k})*{t:.6f}" for k, t in enumerate(times))
     subprocess.run([FFMPEG, "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-vf",
-                    f"settb=1/90000,setpts='({turns})/TB'", "-fps_mode", "passthrough", "-c:v", "libx264", "-qp", "1", "-pix_fmt", "yuv420p", str(path)],
+                    f"settb=1/90000,setpts='({turns})/TB'", "-fps_mode", "passthrough", "-use_editlist", "0", "-c:v", "libx264", "-qp", "1", "-pix_fmt", "yuv420p", str(path)],
                    input=raw, check=True)
     if rotate:
         turned = path.with_name("turned.mp4")
@@ -209,7 +210,7 @@ def clips():
 def test_the_frame_on_screen_is_the_one_of_that_second_whatever_the_rate_and_the_order(clips, tmp_path):
     times = [0.0, 0.03, 0.06, 0.5, 0.52, 0.9, 1.4, 1.45, 2.3, 4.9, 5.0]           # a variable frame rate
     file = str(record(tmp_path / "vfr.mp4", times))
-    assert clips.about(file)[:2] == (W, H) and 5.0 < clips.about(file)[2] < 6.0      # (its last frame has no end of its own)
+    assert clips.about(file)[:2] == (W, H) and 5.0 < clips.about(file)[2] < 8.0      # (its last frame has no end of its own)
     wanted = [(0.0, 0), (0.04, 1), (0.3, 2), (0.49, 2), (0.51, 3), (1.0, 5), (2.0, 7), (4.0, 8), (4.95, 9), (9.0, 10), (0.55, 4), (4.0, 8), (0.0, 0)]
     for t, k in wanted:
         assert abs(level(clips.get(f"{file}#t={t}")) - gray(k)) <= 3, (t, k)

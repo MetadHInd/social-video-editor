@@ -68,14 +68,19 @@ def test_each_frame_is_the_one_at_its_second(tmp_path, monkeypatch, capsys, size
 
 
 def time_in(rgb) -> float:
-    """The second written as brightness in the pictures of `clock`."""
-    return float(np.asarray(rgb)[..., 1].mean()) * 219 / 255 / 30
+    """The second written in the pictures of `clock`. The steps are wide (36 and 8 levels), so that the rounding of each
+    FFmpeg does not turn a frame into its neighbour."""
+    green = np.asarray(rgb)[..., 1].astype(float) * 219 / 255
+    h, w = green.shape
+    left, right = (float(green[h // 2:h * 9 // 10, int(w * a):int(w * b)].mean()) for a, b in ((0.15, 0.35), (0.65, 0.85)))
+    return round(left / 36) + round(right / 8) / 25
 
 
 def clock(path, select, extra=()):
-    """A 6 s clip whose brightness says the time, keeping only the frames of `select`."""
+    """A 6 s clip that says its time (the second on the left half, the frame of that second on the right), keeping only the
+    frames of `select`."""
     subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "nullsrc=s=64x64:r=25:d=6,format=yuv420p,"
-                    f"geq=lum='16+T*30':cb=128:cr=128,select='{select}'", *extra, "-fps_mode", "vfr", "-crf", "4", str(path)],
+                    f"geq=lum='16+if(lt(X,32),floor(N/25)*36,mod(N,25)*8)':cb=128:cr=128,select='{select}'", *extra, "-fps_mode", "vfr", "-crf", "4", str(path)],
                    check=True)
     return path
 
@@ -107,7 +112,7 @@ def test_a_vfr_sheet(tmp_path):
     video = clock(tmp_path / "vfr.mp4", "lt(t,2)+not(mod(n,25))")
     cli.main(["thumbs", "--video", str(video), "--at", "3.4", "--out", str(tmp_path / "o")])
     sheet = np.asarray(Image.open(next((tmp_path / "o").glob("*.jpg"))).convert("RGB"))
-    assert time_in(sheet[200:400, 200:400]) == pytest.approx(3, abs=0.05)
+    assert time_in(sheet) == pytest.approx(3, abs=0.05)
 
 
 @requires_ffmpeg

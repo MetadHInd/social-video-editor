@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -100,7 +101,7 @@ def test_from_the_words_of_a_graphic_to_the_video_with_its_credits(workspace, mo
     (shown,) = summary["backdrops"]
     assert (shown["where"], shown["template"], shown["file"], shown["third_party"], shown["recorded"], shown["source"]) == (
         "shot 1", "bars", "footage/stock_11_phone_on_a_table.mp4", True, True, "stock")
-    assert (after / "credits.txt").read_text() == (
+    assert (after / "credits.txt").read_text(encoding="utf-8") == (
         "Video: Ana / Stock, Stock License — https://stock.example/11 (under the graphics 0:00–0:02)\n")
     capsys.readouterr()
     cli.main(["check", "demo", "--version", after.name])
@@ -170,7 +171,7 @@ def test_nobody_who_talks_goes_behind_a_graphic(workspace, cfg):
     assert set(analyses[0]["voice"]) == {"segments", "ratio"} and "face" not in analyses[0]          # what the engine keeps
 
     def chosen(*known):
-        return [f.rsplit("/", 1)[1] for f, _ in bd.candidates(svc, d, infos, list(known))]
+        return [Path(f).name for f, _ in bd.candidates(svc, d, infos, list(known))]
     assert chosen(*analyses) == ["city.mp4", "mute.mp4", "beach_party.jpg"]
     assert bd.candidates(svc, d, infos, analyses)[2][1] == {"beach", "party"}
     seen = {**analyses[1], "face": {"ratio": 0.9}}                                        # silent, but somebody looks at the camera
@@ -188,7 +189,7 @@ def test_only_stock_with_its_license_is_chosen_without_asking(workspace):
                   record_of(d, "bare.mp4", license=""), record_of(d, "changed.mp4", sha256="0" * 64), record_of(d, "down.mp4", turned_down=True),
                   record_of(d, "notes.txt"))
     found = bd.candidates(svc, d, None, None, refused={"footage/b.mov"})
-    assert [f.rsplit("/", 1)[1] for f, _ in found] == ["a.mp4"] and {"city", "night"} <= found[0][1]
+    assert [Path(f).name for f, _ in found] == ["a.mp4"] and {"city", "night"} <= found[0][1]
 
 
 def test_it_says_so_when_no_clip_may_be_chosen_and_the_recordings_go_instead(workspace, capsys):
@@ -220,7 +221,7 @@ def test_a_clip_turned_down_stays_turned_down_without_its_cue(workspace, monkeyp
     for left in ([], [{**NUMBER, "start": 0.2, "seconds": 1.0}]):            # its cue is gone, or a card took its place
         (d / "plan.json").write_text(json.dumps({**plan, "cutaways": left}))
         fetch_broll(svc, p)
-        assert [f.rsplit("/", 1)[1] for f, _ in bd.candidates(svc, d, None, None)] == ["yes.mp4"]
+        assert [Path(f).name for f, _ in bd.candidates(svc, d, None, None)] == ["yes.mp4"]
         behind = {r["file"]: bool(r.get("behind")) for r in json.loads((d / "footage" / "credits.json").read_text())}
         assert behind == {"footage/no.mp4": False, "footage/yes.mp4": True}
 

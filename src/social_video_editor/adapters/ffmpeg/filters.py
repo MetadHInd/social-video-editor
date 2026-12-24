@@ -342,6 +342,12 @@ def final_mix(voice_in: str, total: float, cfg: dict, music_idx: int | None, sfx
 
 # ── joining and export ───────────────────────────────────────────────────────
 
+# Every picture that is joined is brought to the matrix of the finished video: the shots come tagged BT.709 and the graphics
+# without a tag (BT.601, FFmpeg's default). Joined as they come, FFmpeg gives all of them the tag of the first one and the
+# colors of the others move (15 levels of 255 with FFmpeg 7). A picture that is BT.709 already goes through untouched.
+SAME_COLORS = "scale=out_color_matrix=bt709:out_range=tv"
+
+
 def join(segments: list[dict], fps: int) -> tuple[str, str, str]:
     """Filter joining inputs [i:v]/[i:a] with their transitions.
 
@@ -374,7 +380,7 @@ def join(segments: list[dict], fps: int) -> tuple[str, str, str]:
             pad = f",apad=whole_len={samples},atrim=end_sample={samples}"
         elif end is not None:
             pad = f",atrim=end_sample={max(int(round(float(end) * 48000)), 1)}"
-        parts.append(f"[{i}:v]{vs}fps={fps}{cut},settb=AVTB[sv{i}];"
+        parts.append(f"[{i}:v]{vs}fps={fps}{cut},{SAME_COLORS},settb=AVTB[sv{i}];"
                      f"[{i}:a]{as_}asetpts=PTS-STARTPTS{pad}[sa{i}]")
     v, a = "[sv0]", "[sa0]"
     length = segments[0]["dur"]

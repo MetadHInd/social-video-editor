@@ -185,6 +185,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- The colors of a shot no longer move when a graphic shot comes before it (15 levels of 255 with FFmpeg 7, 8 with FFmpeg 9): every
+  picture is brought to the matrix of the finished video before it is joined.
 - `through` and `out_of` with a screen of another shape than the frame (a phone in a wide video, a laptop in a vertical one): the
   next picture stays inside the screen, along its real corners and following it while it moves, until its edges leave the frame;
   the words of the graphic that comes in wait until then, or less when it is short, so that they can be read. A screen too narrow

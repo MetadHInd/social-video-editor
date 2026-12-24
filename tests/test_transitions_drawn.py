@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import subprocess
 
 import numpy as np
@@ -192,6 +193,13 @@ def test_the_colors_do_not_step_where_a_change_meets_a_shot_and_a_graphic(tmp_pa
         ends = [looks[video if x is joined else x] for x in (a, b)]
         assert np.abs(out[0].reshape(-1, 3).mean(axis=0) - ends[0]).max() < 6
         assert np.abs(out[-1].reshape(-1, 3).mean(axis=0) - ends[1]).max() < 6
+    graph, v, a = filters.join(joined["segments"], 30)                                  # and in the video: each its own color
+    whole = tmp_path / "whole.mkv"
+    subprocess.run([FFMPEG, "-v", "error", "-i", str(graphic), "-i", str(video), "-filter_complex", f"{graph};{v}format=yuv420p[p]",
+                    "-map", "[p]", "-map", a, "-color_primaries", "bt709", "-color_trc", "bt709",
+                    "-colorspace", "bt709", "-c:v", "libx264", "-crf", "8", "-c:a", "pcm_s16le", str(whole)], check=True)
+    for k, source in ((10, graphic), (30, video)):
+        assert np.abs(seen(whole, W, H)[k].reshape(-1, 3).mean(axis=0) - looks[source]).max() < 6, k
     dot = r.render("follow", {"file": video}, {"file": video}, 9, W, H, 30, tm.Marks(leave=(90, 160), land=(90, 160), color="#2E7DF2"),
                    tmp_path / "dot.mkv")
     frame = seen(dot, W, H)[4].reshape(-1, 3)
@@ -224,7 +232,7 @@ def test_a_picture_over_the_video_plays_every_frame_once_whatever_its_start(tmp_
             graph, v, a = filters.join(joins, fps)
             laid, v = filters.cutaways(v, [{"start": first / fps, "end": (first + n) / fps, "fade_in": fade, "fade_out": 0.0}], 2, fps)
             out = subprocess.run([FFMPEG, "-v", "error", *(x for f in (*under, over) for x in ("-i", str(f))), "-filter_complex",
-                                  f"{graph};{laid};{a}anullsink", "-map", v, "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                  f"{graph};{laid}", "-map", v, "-f", "rawvideo", "-pix_fmt", "gray", "-", "-map", a, "-f", "null", os.devnull],
                                  capture_output=True, check=True).stdout
             frames = np.frombuffer(out, np.uint8).reshape(-1, H, W)
             read = [sum(int(f[24, bit * 8 + 4] > 128) << bit for bit in range(8)) for f in frames[first:first + n]]
