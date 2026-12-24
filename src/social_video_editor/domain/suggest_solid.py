@@ -84,6 +84,7 @@ NO_NAME = PRONOUNS | NOT | HEDGES | MODALS | COPULAS | CHANGES | set(
     "es son era eran fue fueron ser estar esta estan estaba hay ha han he had has have having be been being am do does did done get gets "
     "got make makes made go come comes keep keeps let lets when while where how why whose then also too just still now yet already "
     "very so because since until after before during today yesterday tomorrow always sometimes often again here there "
+    "soon even seldom rarely tonight ahora pronto asi fin vez rara repente nunca "
     "cuando donde como porque pues entonces tambien solo ya aun todavia hoy ayer manana siempre veces luego despues antes mientras "
     "tiene tienen tenia hace hacen hizo hago pone ponen sigue siguen muy se te le les me nos lo si and y e o u or pero but "
     "everything everyone everybody something someone anything todo todos toda todas algo alguien cualquiera one ones thing things cosa "
@@ -437,14 +438,24 @@ def _around(words: Words, links: tuple[tuple[str, ...], ...]) -> tuple[Words, Wo
     return None
 
 
+def _straight(words: Words, before: Words, rest: Words) -> bool:
+    """Whether the sentence is just one thing, the link and a list: nothing said first ("it is false: …", "if you pay, …"), quoted,
+    offered as a choice or added after the last of the list ("a chip and a cable, a bargain")."""
+    if len(_clauses(before, (",", ";", ":"))) > 1 or any(c in '"“”«»' for w, _ in words for c in w) or {"o", "u", "or"} & set(_plain(words)):
+        return False
+    pieces = _clauses(rest, (",", ";", ":", "."))
+    joined = [any(x in JOINS for x in _plain(p)) for p in pieces]
+    return not any(w.rstrip().endswith((";", ":")) for w, _ in rest) and (joined[-1] if len(pieces) > 1 else True) and not any(joined[:-1])
+
+
 def morph(words: Words) -> dict | None:
     """"Your phone turns into a camera (and then into a flashlight)": things that can be drawn, each one said to become the next."""
     if not asserted(words) or _amounts(words) or (got := _around(words, BECOMES)) is None:
         return None
     before, rest = got
-    english = any(x in ("into", "becomes", "became") for x in _plain(words))
-    before = _clauses(before, (",", ";", ":"))[-1]
-    if english:
+    if not _straight(words, before, rest) or _plain(before)[-1] == "to":     # ("refuses to turn into")
+        return None
+    if any(x in ("into", "becomes", "became") for x in _plain(words)):
         before, rest = _articled(before), _articled(rest)
     pieces: list[Words] = [[]]
     for w, x in zip(rest, _plain(rest)):
@@ -452,10 +463,10 @@ def morph(words: Words) -> dict | None:
             pieces.append([])
         if x not in JOINS:
             pieces[-1].append(w)
-    then = set("then later into luego despues en".split())
+    then = set("then later into luego despues".split())
     names, times = [_thing(before, 3, words[0][1])], [before[0][1]]
     for k, piece in enumerate(p for p in pieces if p):
-        while k and piece and "".join(tokens(piece[0][0])) in then:
+        while k and piece and (_plain(piece)[0] in then or _plain(piece)[0] == "en" and _plain(piece)[1:2] in (["un"], ["una"])):
             piece = piece[1:]
         names.append(_thing(piece, 3) if piece else None)
         times.append(piece[0][1] if piece else 0.0)
@@ -467,10 +478,11 @@ def morph(words: Words) -> dict | None:
 
 def sketch(words: Words) -> dict | None:
     """"A router is made of an antenna, a chip and a cable": a thing that can be drawn and what it is said to have inside."""
-    if not asserted(words) or _amounts(words) or any(x in ("o", "u", "or") for x in _plain(words)) or (got := _around(words, INSIDE)) is None:
+    if not asserted(words) or _amounts(words) or (got := _around(words, INSIDE)) is None:
         return None
     before, rest = got
-    before = _clauses(before, (",", ";", ":"))[-1]
+    if not _straight(words, before, rest):
+        return None
     if any(x in ("is", "has", "of", "made", "from") for x in _plain(words)):
         before, rest = _articled(before), _articled(rest)
     name = _thing(before, 3, words[0][1])

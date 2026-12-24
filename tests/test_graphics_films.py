@@ -141,6 +141,18 @@ def test_without_chrome_a_morph_is_drawn_at_the_same_seconds(renderer, small, op
     assert np.abs(a - b).max() > 100 and np.abs(b - c).max() > 100 and opened == []
 
 
+@requires_chrome
+def test_a_film_is_drawn_with_the_letters_it_brings(renderer):
+    path = renderer.stage(400, 260, build_theme({})).font_file("mono")
+    if path is None:
+        pytest.skip("no file for these letters here")
+    store = films.FilmStore(pytest.importorskip("skia"))
+    try:
+        assert store.get(Film("code", 320, 180, 0.2, DATA, {"Mono": path}).at(0.0)).width() == 320
+    finally:
+        store.close()
+
+
 def test_a_scene_can_be_written_with_the_letters_of_the_theme(renderer, tmp_path):
     st = renderer.stage(400, 260, build_theme({}))
     path = st.font_file("display")

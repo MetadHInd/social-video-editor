@@ -21,7 +21,7 @@ from ..domain.models import PlanError, UserError
 from ..log import log
 from .services import Services
 
-LOOK_VERSION = 3         # change it when the engine draws the same graphic differently: cached ones are drawn again
+LOOK_VERSION = 4         # change it when the engine draws the same graphic differently: cached ones are drawn again
 FOOTAGE_VERSION = 2      # the same for the ones with footage behind them (backdrop)
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 

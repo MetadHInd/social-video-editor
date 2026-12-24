@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 import queue
 import secrets
 import tempfile
@@ -147,7 +148,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._answer(self.server.job, "application/json")
         number = path.removeprefix("/font/")
         if path != number and number.isdigit() and int(number) < len(self.server.fonts):
-            return self._answer(self.server.fonts[int(number)].read_bytes(), "font/ttf")
+            return self._answer(Path(self.server.fonts[int(number)]).read_bytes(), "font/ttf")
         return self._answer(status=404)
 
     def do_POST(self) -> None:
@@ -169,6 +170,7 @@ def ready() -> str | None:
     return None if chrome.find_chrome() else chrome.MISSING
 
 
+_OWN = os.getpid()
 _drawing: weakref.WeakSet = weakref.WeakSet()         # the ones that have not been closed
 
 
@@ -176,7 +178,7 @@ _drawing: weakref.WeakSet = weakref.WeakSet()         # the ones that have not b
 def _close_all() -> None:
     """The ones left halfway when the program ends (an error, a picture taken from a film): any later the thread that serves
     the page is stopped, and closing them would wait for it forever."""
-    for frames in list(_drawing):
+    for frames in list(_drawing) if os.getpid() == _OWN else ():             # (not in a copy of the process: they are of the first one)
         try:
             frames.close()
         except ValueError:                             # (another thread is waiting for its next frame: its keeper closes that Chrome)

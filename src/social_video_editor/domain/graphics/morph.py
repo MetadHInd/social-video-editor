@@ -53,7 +53,8 @@ class Morph(sets.Placed):
     def _when(self, at: list[float]) -> None:
         """The second each change starts (start[0]: the first thing, there before the graphic)."""
         n = len(self.items) - 1
-        self.long = min(LONG, max((self.dur - 0.5) / n - REST, 0.3))
+        near = min((b - a for a, b in zip(at[1:], at[2:])), default=self.dur)      # (things said in a row change faster, so none is late or early)
+        self.long = min(LONG, max(min((self.dur - 0.5) / n, near) - REST, 0.3))
         last = self.dur - 0.35 - self.long
         starts = [max(t - BEFORE, 0.35) for t in at[1:]]
         for i in range(1, n):
@@ -72,9 +73,12 @@ class Morph(sets.Placed):
         x1 = min(x1, st.safe[2])
         step = disc * 1.62
         if beside:                                           # the chain under the title
+            disc = min(disc, (st.safe_w * 0.33) / (1 + 1.62 * (n - 1)))
+            up = max(min(disc * 0.62, self.kicker_y - z(22) - y0), 0.0)             # (the two of them in the middle of the column)
+            self.kicker_y, self.title_y = self.kicker_y - up, self.title_y - up
             top = self.title_y + (len(self.rows) - 1) * self.size * 1.08 + self.size * 0.55 if self.rows else self.kicker_y + z(60)
             low = min(y1, self.source_y - z(64)) if self.source else y1
-            self.disc = min(disc, (st.safe_w * 0.36) / (1 + 1.62 * (n - 1)), max((low - top) / 1.12, disc * 0.45))
+            self.disc = min(disc, max((low - top) / 1.12, disc * 0.45))
             down = max(min(top + self.disc * 0.75, low - self.disc * 0.57), top + self.disc * 0.5)
             step = self.disc * 1.62
             self.chain = [(st.safe[0] + self.disc / 2 + i * step, down) for i in range(n)]
@@ -84,12 +88,12 @@ class Morph(sets.Placed):
             self.chain = [(x0 + self.disc / 2, (y0 + y1) / 2 + (i - (n - 1) / 2) * step) for i in range(n)]
             x0 += self.disc * 1.4
         else:
-            self.disc = min(disc, st.safe_w / (1.62 * n))
+            self.disc = min(disc, st.safe_w / (1.62 * n), (y1 - y0) * 0.2)
             step = self.disc * 1.62
             y1 -= self.disc * 1.14
             self.chain = [((x0 + x1) / 2 + (i - (n - 1) / 2) * step, y1 + self.disc * 0.52) for i in range(n)]
         w, h = x1 - x0, y1 - y0
-        letters = z(96 if st.vertical else 84)
+        letters = min(z(96 if st.vertical else 84), h * 0.15)
         names = [sets.name_rows(st, item, letters, w * 0.82, letters * 1.35) for item in self.items]
         self.plate_h = letters * 1.5
         self.names = names
@@ -303,7 +307,9 @@ class Morph(sets.Placed):
                     cv.fill(circle(x + (j - 1) * size * 0.36, y - size * 0.12 * up, size * 0.10), c["paper"], 0.9)
 
     def _name(self, cv: Canvas, t: float, i: int, p: float) -> None:
-        """What it is now, on a plate that turns over with each change."""
+        """What it is now, on a plate that turns over with each change. It goes with the words: a plate is nothing without them."""
+        if wordless(cv):
+            return
         st = self.st
         half = motion.clamp01((p - 0.25) / 0.5) if i else 1.0
         k = i if half >= 0.5 else i - 1
@@ -318,9 +324,8 @@ class Morph(sets.Placed):
         with sets.on_quad(cv, quad, self.plate_w, self.plate_h):
             page = round_rect(0, 0, self.plate_w, self.plate_h, self.plate_h * 0.24)
             sets.gloss(cv, st, page, self.plate_w, self.plate_h, ((t / sets.LAP) % 1.0) * 3 - 0.6 if live else 9.0, 0.25)
-            if not wordless(cv):
-                rows, size = self.names[k]
-                sets.write_rows(cv, st, rows, self.plate_w / 2, self.plate_h / 2, size, sets.on(st, tone))
+            rows, size = self.names[k]
+            sets.write_rows(cv, st, rows, self.plate_w / 2, self.plate_h / 2, size, sets.on(st, tone))
 
     def shines(self) -> float:
         return self.start[-1] + self.long

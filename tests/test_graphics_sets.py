@@ -640,3 +640,15 @@ def test_the_pieces_of_two_drawings_are_matched_in_the_order_they_are_painted():
     flat_sides = outlines.svg(rect(0, 0, 10, 10)), outlines.svg(round_rect(0, 0, 10, 40, 5), 2)
     assert flat_sides[1].count("L") == 2 and flat_sides[0].count("L") >= 3      # (sides of no length are not sent)
     assert outlines.contours(a) and all(len(line) >= 2 for line in outlines.contours(a))
+
+
+@pytest.mark.parametrize("times, dur", [("0, 1.4, 2, 2.7", 3.6), ("0, 1.8, 2.4, 3.3", 4.0), ("0, 4, 4.5, 5", 6.0)])
+def test_things_said_in_a_row_change_when_they_are_said(times, dur):
+    s = scene("morph", items="Phone; Camera; Flashlight; Wallet", times=times, dur=dur)
+    for start, said in zip(s.start[1:], [float(x) for x in times.split(",")][1:]):
+        assert -0.2 <= start + s.long / 2 - said <= 0.2                        # the plate turns over just as it is named
+
+
+def test_the_thing_that_changes_is_the_large_one_in_a_square_too():
+    s = scene("morph", SQUARE, items="Phone; Camera; Flashlight", title="Everything your phone already is", kicker="Look", source="An example")
+    assert s.art > 1.8 * s.plate_h
