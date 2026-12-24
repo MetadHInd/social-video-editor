@@ -198,7 +198,7 @@ def test_audio_command_follows_the_script_with_the_replaced_words(voice_media, a
               "AcmeFlow", "--vad-pad-ms", "700", "--replace", "qqq www eee=AcmeFlow is ready today", "--replace",
               "rrr ttt yyy=But nobody came along", "--replace", "uuu iii ooo=What about tomorrow"])
     s = json.loads(Path(tmp_path / "clip_audio.summary.json").read_text(encoding="utf-8"))
-    assert [k for k, _, _ in s["music_composed"]["sections"]] == ["intro", "silence", "chorus"]
+    assert [k for k, _, _ in s["music_composed"]["sections"]] == ["intro", "suspense", "chorus"]
     assert heard["context"] == "AcmeFlow" and heard["vad_pad_ms"] == 700
 
 

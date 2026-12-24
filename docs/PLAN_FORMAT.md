@@ -342,12 +342,12 @@ changes). A value written as `{es: …, en: …}` is resolved by `language`. Def
 | `audio.asmr` | false | Without speech: brighter EQ + strong compression so every crackle is heard. |
 | `audio.loudness` / `true_peak` | −14 / −1.0 | Mastering target (integrated LUFS / dBTP). |
 | `music.file` | `null` | Track path (relative to the project or the workspace); `null` = first track in `music.folder` (default `music/`); `none` = no music; `compose` = the engine composes an original track for the video ([Composed music](#composed-music)). |
-| `music.compose` | see `base.yaml` | With `file: compose`: `preset` (`upbeat`, `calm`, `tense`, `warm`, `trap`, or a pack's `music.presets`), `seed` (default from the project name), `bpm`, `silences` (`true` = cut dead at the conflict and the twist, `suspense` = a tense part there instead, `false` = the same music goes on), `accents` (cymbal + thump when a full-screen graphic comes in), `lufs`. |
+| `music.compose` | see `base.yaml` | With `file: compose`: `preset` (`upbeat`, `calm`, `tense`, `warm`, `trap`, or a pack's `music.presets`), `seed` (default from the project name), `bpm`, `silences` (`suspense`, the default = a tense part at the conflict and the twist: the music never stops; `true` = cut dead there; `false` = the same music goes on), `accents` (cymbal + thump when a full-screen graphic comes in), `lufs`. |
 | `music.folder` | — | Workspace-relative folder to take the first track from. |
 | `music.volume_with_voice_db` / `volume_without_voice_db` | −20 / −11 | Music level. |
 | `music.ducking` / `ducking_asmr` / `ducking_ratio` | true / false / 4 | Lower the music under the voice (and optionally under the video's own sounds). |
 | `music.relative_to_voice` | `false` (`true` in `explainer`) | The music level is measured against the voice of the joined video (its loudness and where it speaks, from the rendered segments) and written once as a bed that follows it; replaces `volume_*` and `ducking` when there is voice (a voice quieter than −60 LUFS keeps the fixed mix). Down slightly before each word, back up in real pauses (≥ 0.6 s). What was measured goes to `vN/music_levels.json` and `summary.json` (`music_levels`). |
-| `music.under_voice_db` / `under_pause_db` / `intro_db` | 10 / 4 / 4 | With `relative_to_voice`: the music this many dB (LUFS) under the voice while it speaks, this many under it in pauses, and this much louder than in pauses before the first word. |
+| `music.under_voice_db` / `under_pause_db` / `intro_db` | 7 / 2 / 4 | With `relative_to_voice`: the music this many dB (LUFS) under the voice while it speaks, this many under it in pauses, and this much louder than in pauses before the first word. |
 | `music.start_at` | 0.0 | Second of the song to start from (below 0 = from its beginning; a song shorter than the video plays again from here), or `auto`: the song's drop lands at the end of the first shot (or at `drop_at`). |
 | `music.drop_at` | — | Video second where the song's drop should land (with `start_at: auto`). |
 | `music.align` | — | `exact` = every cut exactly on a beat (automatic when a shot has `beats`). |
@@ -1284,11 +1284,11 @@ are skipped (a replaced photo gets a new hash).
 `music.file: compose`: the engine writes an original instrumental track for the video — no samples, no
 loops — into `cache/compose/`, with `<track>.origin.json` next to it (engine version, preset, seed, tempo,
 key, sections, SHA-256 of the samples and of the score). It follows the video: a hit on frame 0; the chorus on
-the first word of the question; a silence (at most 8 s, cut dead in 60 ms) at the conflict and another at
-the twist; an emotive outro with a 1 s fade. These moments come from the script's `#` arc headings, else from
+the first word of the question; a tense part at the conflict and another at
+the twist (at most 8 s); an emotive outro with a 1 s fade. These moments come from the script's `#` arc headings, else from
 the first question, the full-screen graphics (the twist is the first sentence after the last one, at 55–90 %)
-or the 72 % point; without sentences, from the cuts at 30 % / 72 %. With `silences: suspense` the music never stops: in the place of each
-silence there is a tense part (a low chord that rubs, a heartbeat, a clock and a rise). The beat grid is exact and continuous
+or the 72 % point; without sentences, from the cuts at 30 % / 72 %. The music never stops: a tense
+part is a low chord that rubs, a heartbeat, a clock and a rise; with `silences: true` it is a silence instead, cut dead in 60 ms. The beat grid is exact and continuous
 inside a run of music, and an entry after a silence or a tense part lands exactly on it (`sve check` reviews the cuts against
 that grid). Pack presets: `music: {preset: name, presets: {name: {base: trap, bpm: …, key: …, mode: …,
 progressions: …}}}`. The render writes `summary.music_composed` (file, origin, preset, seed, bpm, key,

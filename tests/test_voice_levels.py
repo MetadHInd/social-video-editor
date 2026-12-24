@@ -81,12 +81,12 @@ def test_music_curve_follows_the_voice():
     c = vl.music_curve(speech, 12.0, s)
     at = lambda t: c[int(t / F)]                          # noqa: E731
     assert at(0.5) == pytest.approx(4)                    # intro: 4 dB over the pause level
-    assert at(2.0) == pytest.approx(-6) and at(1.9) < 4   # already down at the first word (it started earlier)
-    assert at(4.15) == pytest.approx(-6)                  # short gap: no pumping
+    assert at(2.0) == pytest.approx(-5) and at(1.9) < 4   # already down at the first word (it started earlier)
+    assert at(4.15) == pytest.approx(-5)                  # short gap: no pumping
     assert at(7.0) == pytest.approx(0)                    # a real pause: under_pause level
-    assert at(8.0) == pytest.approx(-6) and at(11.5) == pytest.approx(0)
+    assert at(8.0) == pytest.approx(-5) and at(11.5) == pytest.approx(0)
     assert np.abs(np.diff(c)).max() <= 10 / (s["attack"] / F) + 1e-9   # slew-limited: no steps
-    assert vl.music_base_gain(-20, -12, s) == pytest.approx(-12)       # pauses at −24 LUFS = voice − 4
+    assert vl.music_base_gain(-20, -12, s) == pytest.approx(-10)       # pauses at −22 LUFS = voice − 2
     no_intro = vl.music_curve(speech, 12.0, vl.music_settings({"intro_db": 0}))
     assert no_intro[int(0.5 / F)] == pytest.approx(0)
 
@@ -186,9 +186,9 @@ def test_the_music_bed_sits_under_the_voice(tmp_path):
         V = lv["voice_lufs"]
         L = ebur128(bed, series=True)
         mom = dict(zip((round(t, 1) for t in L["t"]), L["momentary"]))
-        assert mom[3.0] == pytest.approx(V - 10, abs=1.5)        # while it speaks
-        assert mom[5.3] == pytest.approx(V - 4, abs=1.5)         # in the long pause
-        assert mom[1.0] == pytest.approx(V, abs=1.5)             # intro (+4 over the pause level)
+        assert mom[3.0] == pytest.approx(V - 7, abs=1.5)        # while it speaks
+        assert mom[5.3] == pytest.approx(V - 2, abs=1.5)         # in the long pause
+        assert mom[1.0] == pytest.approx(V + 2, abs=1.5)         # intro (+4 over the pause level)
         assert not list((tmp_path / "work").glob("_music_raw*")) and not list((tmp_path / "work").glob("*.f32"))
     finally:
         bed.unlink(missing_ok=True)
@@ -227,10 +227,10 @@ def test_explainer_compose_puts_the_music_under_the_voice_by_itself(tmp_path, re
                                   work / "pre.mkv", stems_dir=work / "stems")
     assert out.is_file() and not list(work.glob("_music*"))
     levels = json.loads((work / voice_mix.LEVELS_FILE).read_text())
-    assert levels["under_voice_db"] == 10 and levels["speech_spans"] == 2
+    assert levels["under_voice_db"] == 7 and levels["speech_spans"] == 2
     V = ebur128(work / "stems" / "original.wav", series=True)
     M = ebur128(work / "stems" / "music.wav", series=True)
     b = vl.music_balance(V["integrated"], V["momentary"], M["momentary"],
                          ck.speech_moments(V["momentary"], V["integrated"]))
-    assert b["speech_lu"] == pytest.approx(10, abs=1.5)
-    assert M["integrated"] < V["integrated"] - 4
+    assert b["speech_lu"] == pytest.approx(7, abs=1.5)
+    assert M["integrated"] < V["integrated"] - 2

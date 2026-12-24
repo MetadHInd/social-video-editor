@@ -548,9 +548,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--loudness", "--volumen", type=float, help="integrated LUFS of the result, -30 to -5 (default: "
                    "the recipe's audio.loudness, -14)")
     s.add_argument("--music-under-voice-db", "--musica-bajo-voz", type=float, dest="music_under_voice_db",
-                   help="music this many dB under the voice while it speaks (recipe music.under_voice_db, 10)")
+                   help="music this many dB under the voice while it speaks (recipe music.under_voice_db, 7)")
     s.add_argument("--music-under-pause-db", "--musica-bajo-pausa", type=float, dest="music_under_pause_db",
-                   help="… and this many in its pauses (music.under_pause_db, 4)")
+                   help="… and this many in its pauses (music.under_pause_db, 2)")
     s.add_argument("--music-intro-db", "--musica-intro", type=float, dest="music_intro_db",
                    help="before the first word, this many dB louder than in pauses (music.intro_db, 4)")
     s.add_argument("--recipe", "--receta", help="take the settings (audio, music, sfx) from this recipe instead of base")
