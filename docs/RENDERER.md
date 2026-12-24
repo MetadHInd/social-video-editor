@@ -2,12 +2,12 @@
 
 Most graphics are drawn by Skia, in Python. Some animations (code that turns into other code, shapes that become other shapes, text laid
 out like a web page) are easier to write for [Revideo](https://github.com/midrender/revideo), and the engine carries a trimmed copy of it
-in `renderer/`. This is the foundation: **no template uses it yet**, and a video without such scenes needs none of what follows.
+in `renderer/`. The template `morph` uses it. A video without such scenes needs none of what follows, and without Chrome the template is drawn in another way.
 
 ## What it needs
 
 Google Chrome, Chromium or Microsoft Edge (`sve doctor` says whether there is one; `$SVE_CHROME` points to another). Not Node: the scenes
-go with the engine already built, in `src/social_video_editor/data/renderer/page.js` (about 160 KB).
+go with the engine already built, in `src/social_video_editor/data/renderer/page.js` (about 170 KB).
 
 ## How a scene is drawn
 
@@ -33,6 +33,20 @@ for rgb in draw(Job("code", 1080, 1920, 30, range(90), data={"steps": ["a = 1", 
 The same job gives the same bytes on the same computer. A scene that fails, a Chrome that closes and one that gives no frame in 30 s (60 s for the
 first) stop the render and say why; nothing is left open or on the disk,
 not even when the engine itself is killed (`keeper.py` closes Chrome then). Sound is never part of a scene: the engine lays it.
+
+## Inside a graphic
+
+A template shows a scene with `domain/graphics/films.Film`, on a transparent background, so it keeps the place, the camera and the light of any other
+graphic:
+
+```python
+self.film = Film("code", 900, 600, self.dur, {"steps": ["a = 1", "a = 2"]})      # in layout()
+cv.image(self.film.at(t), x, y, w, h)                                           # in draw()
+```
+
+A scene that writes takes the letters of the theme: `fonts={"Mono": self.st.font_file("mono")}` (None where the font is not a file that can be given).
+
+`Stage.films` is "" where there is no Chrome: a template always has another way to be drawn. Its cached clip is made again when the scenes change.
 
 ## Writing scenes
 

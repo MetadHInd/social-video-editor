@@ -361,3 +361,43 @@ def test_shots_and_cutaways_take_turns_at_the_camera_moves():
     apart, together = moves(plan), moves({**plan, TOGETHER: True})
     assert apart[0] == apart[1] and apart[0] != apart[2]                         # each layer by itself, as always
     assert together[0] != together[1] != together[2]
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Your phone turns into a camera.", "Phone; Camera"), ("Your phone turns into a camera and then into a flashlight.", "Phone; Camera; Flashlight"),
+    ("Tu celular se convierte en una cámara, una linterna y una billetera.", "Celular; Cámara; Linterna; Billetera"),
+    ("Your phone does not turn into a camera.", None), ("Does your phone turn into a camera?", None), ("Maybe your phone turns into a camera.", None),
+    ("The phone becomes faster.", None), ("Tu teléfono se vuelve lento.", None), ("El agua se convierte en hielo.", None)])
+def test_one_thing_that_turns_into_another(text, want):
+    got = suggest_solid.morph(w(text))
+    assert (got and got["items"]) == want
+    if got:
+        assert len(got["_times"]) == want.count(";") + 1 and got["_times"] == sorted(got["_times"])
+
+
+@pytest.mark.parametrize("text, want", [
+    ("A router is made of an antenna, a chip and a cable.", ("Router", "Antenna; Chip; Cable")),
+    ("Tu celular tiene dentro una batería, una cámara y un chip.", ("Celular", "Batería; Cámara; Chip")),
+    ("A router is not made of an antenna, a chip and a cable.", None), ("Is a router made of an antenna, a chip and a cable?", None),
+    ("Tu celular tiene una cámara buena.", None), ("A phone has inside a chip or a battery.", None), ("The cake is made of flour, sugar and milk.", None)])
+def test_a_thing_and_what_it_has_inside(text, want):
+    got = suggest_solid.sketch(w(text))
+    assert (got and (got["subject"], got["items"])) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Your phone turns into a camera or a flashlight.", "Tu celular se convierte en una cámara o una linterna.", "Your phone refuses to turn into a camera.",
+    "The phone failed to turn into a camera.", "Tu celular rara vez se convierte en una cámara.", "Your phone seldom becomes a camera.",
+    "Es falso: tu celular se convierte en una cámara.", "Myth: your phone turns into a camera.", "En teoría, tu celular se convierte en una cámara.",
+    "As long as you pay, your phone turns into a camera.", "A diferencia de tu laptop, tu celular se convierte en una cámara.",
+    "\"Tu celular se convierte en una cámara.\"", "Tu celular se convierte en una cámara, en la noche.", "Your phone turns into a camera, the battery dies.",
+    "Tu cámara se vuelve tu billetera; tu celular, tu banco.", "Tu celular tiene dentro un chip y un cable, una locura.",
+    "A phone is made of a battery and a camera, a bargain.", "Es falso: tu celular tiene dentro un chip y un cable."])
+def test_what_is_not_said_outright_draws_neither(text):
+    assert suggest_solid.morph(w(text)) is None and suggest_solid.sketch(w(text)) is None
+
+
+def test_the_things_of_a_list_with_and():
+    got = suggest_solid.morph(w("Tu celular se convierte en una cámara, una linterna y una billetera."))
+    assert got["items"] == "Celular; Cámara; Linterna; Billetera"
+    assert suggest_solid.morph(w("Your phone turns into a camera and then into a flashlight."))["items"] == "Phone; Camera; Flashlight"

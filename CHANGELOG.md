@@ -8,7 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - `renderer/`: a trimmed copy of Revideo (MIT) and a bridge that draws its scenes in Chrome, frame by frame and always the same, without Node,
-  telemetry or another FFmpeg. It is the foundation: no template uses it yet (`docs/RENDERER.md`). `sve doctor` says whether there is a Chrome.
+  telemetry or another FFmpeg (`docs/RENDERER.md`). `sve doctor` says whether there is a Chrome; without one every graphic is drawn too.
+- Graphic `morph`: a thing turns into another one when it is said, its pieces travelling and changing shape and color. Spanish: `transformar`.
+- Graphic `sketch`: a pencil draws a thing line by line and then each of its parts as it is said. Spanish: `trazo`.
+- The director proposes `morph` ("your phone turns into a camera") and `sketch` ("a router is made of an antenna, a chip and a cable").
+- A template can draw a scene of `renderer/` inside its frame (`Film`), with the fonts of the theme (`Stage.font_file`).
+- Illustrations `remote`, `flashlight` and `wallet`.
 - `code` can turn into another piece of code (`becomes`, `becomes_at`): the words that stay travel to their new place, what is gone
   fades and what is new shines. Spanish: `cambia_a`, `cambia_en`.
 - Composed music that never stops: `music.compose.silences: suspense` puts a tense part (a low chord, a heartbeat, a clock and a
@@ -191,6 +196,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- A program that ends while a scene of `renderer/` is halfway (an error, one picture of it) ends at once, instead of waiting forever.
 - The colors of a shot no longer move when a graphic shot comes before it (15 levels of 255 with FFmpeg 7, 8 with FFmpeg 9): every
   picture is brought to the matrix of the finished video before it is joined.
 - `through` and `out_of` with a screen of another shape than the frame (a phone in a wide video, a laptop in a vertical one): the

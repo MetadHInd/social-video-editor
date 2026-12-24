@@ -21,7 +21,7 @@ from ..domain.models import PlanError, UserError
 from ..log import log
 from .services import Services
 
-LOOK_VERSION = 3         # change it when the engine draws the same graphic differently: cached ones are drawn again
+LOOK_VERSION = 4         # change it when the engine draws the same graphic differently: cached ones are drawn again
 FOOTAGE_VERSION = 2      # the same for the ones with footage behind them (backdrop)
 VERTICAL, LANDSCAPE = (1080, 1920), (1920, 1080)
 
@@ -71,6 +71,8 @@ SAMPLES = {
         {"template": "pile", "title": "¿A dónde se va el dinero?", "items": "Renta:$800; Comida:$320; Teléfono:$45; Cine:$30", "total": True, "caption": "Todos los meses."},
         {"template": "map", "title": "El océano, en línea recta", "from": "Madrid", "to": "Lima", "caption": "Un viaje de punta a punta."},
         {"template": "radar", "title": "Una señal, toda la casa", "hub": "Router", "items": "Celular; Laptop; Televisor; Bocina; Cámara", "caption": "Todos a la vez."},
+        {"template": "morph", "title": "Todo en el bolsillo", "items": "Celular; Cámara; Linterna", "caption": "Todo cabe en uno."},
+        {"template": "sketch", "title": "¿Qué lleva un router?", "subject": "Router", "items": "Antena; Chip; Cable", "caption": "No es magia."},
         {"template": "kinetic_title", "text": "Tu celular no necesita más memoria", "highlight": "memoria", "caption": "De verdad."},
     ],
     "en": [
@@ -118,6 +120,8 @@ SAMPLES = {
         {"template": "pile", "title": "Where the money goes", "items": "Rent:$800; Food:$320; Phone:$45; Movies:$30", "total": True, "caption": "Every month."},
         {"template": "map", "title": "Straight over the ocean", "from": "Madrid", "to": "Lima", "caption": "A trip from end to end."},
         {"template": "radar", "title": "One signal, the whole house", "hub": "Router", "items": "Phone; Laptop; TV; Speaker; Camera", "caption": "All at once."},
+        {"template": "morph", "title": "All in your pocket", "items": "Phone; Camera; Flashlight", "caption": "It all fits in one."},
+        {"template": "sketch", "title": "What is in a router?", "subject": "Router", "items": "Antenna; Chip; Cable", "caption": "It is not magic."},
         {"template": "kinetic_title", "text": "Your phone does not need more memory", "highlight": "memory", "caption": "Really."},
     ],
 }
@@ -210,7 +214,8 @@ def with_neighbours(spec: dict, around: tuple[str | None, str | None] = (None, N
 def look_signature(scene: Scene) -> dict:
     """What changes the pixels of a graphic besides its spec, theme and size: for the key of its cached clip."""
     return {"look": LOOK_VERSION, **({"beats": scene.beats} if scene.beats else {}),
-            **({"footage": FOOTAGE_VERSION} if scene.footage is not None else {})}
+            **({"footage": FOOTAGE_VERSION} if scene.footage is not None else {}),
+            **({"film": scene.st.films} if scene.film is not None else {})}
 
 
 def preview_times(scene: Scene) -> list[float]:

@@ -102,7 +102,7 @@ def items_of(spec: dict) -> list[Item]:
         return _nodes(spec)
     if kind == "pile":
         return [_figure_or_words(a, b) if a else Item(b) for a, b in pairs(spec.get("items"))]
-    if kind in ("list", "stamps", "radar", "bullets", "callouts"):
+    if kind in ("list", "stamps", "radar", "sketch", "morph", "bullets", "callouts"):
         return [Item(text) for text in split_list(spec.get("items"))]
     return []
 

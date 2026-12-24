@@ -95,6 +95,8 @@ GRAPHIC_TEMPLATES = AsSaid({"barras": "bars", "cifra": "number", "ficha": "produ
                      "contador": "flip_counter",
                      "opciones": "options",
                      "monton": "pile",
+                     "transformar": "morph",
+                     "trazo": "sketch",
                      "mapa": "map",
                      "titulo_cinetico": "kinetic_title"})
 GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "data", "unidad": "unit", "prefijo": "prefix",

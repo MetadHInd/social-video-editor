@@ -65,6 +65,8 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | `options` | 2 to 8 **choices, one lit when it is said**: two split the whole screen along a diagonal that moves towards the loser; more are thick tiles in a staggered grid, the chosen one comes forward with a check and the others go out | **`items`** (`"Option; Option"`), `highlight` (the chosen one: its label or its number; none = nobody wins), `at` (second it is said), `icons` (one per item, `-` = its letter; default by its words), `title`, `kicker`, `source`, `color` | 4.5 |
 | `pile` | Receipts or cards that **fall, turn in the air and stack**, each one leaving the name of the one before in sight; the total counts up as they land | **`items`** (`"Rent:$800; Food:$300"` or only names, 1 to 8), `total` (`yes` or `1` = their sum, counting up; `no` or `0` = none; or a text shown at the end: `$0`, `Too much`), `label` (beside the total; default "Total"), `look` (`receipt`, `card`; default: receipts when there are values), `icons` (one per item, `-` = none), `times` (second each one lands), `title`, `kicker`, `source`, `color` | 5.0 |
 | `radar` | A **hub that sends waves** over a tilted floor: the nodes around it light up when a wave reaches them and get a check | **`items`** (`"Node; Node"`, 1 to 8), `hub` (what sends them), `hub_icon` (default by its name; a router without a name), `icons` (one per item, `-` = its letter), `times` (second each one lights up), `title`, `kicker`, `source`, `color` | 5.0 |
+| `morph` | A thing on a lit pedestal **turns into another one**: its pieces travel, change shape and take the new colors, and the plate under it turns over with the new name. What is still to come is three dots until it is said. The change is drawn in Chrome ([RENDERER.md](RENDERER.md)); without it the thing spins like a coin and comes round as the next one, at the same seconds | **`items`** (`"Phone; Camera"`, 2 to 4: each one becomes the next; all need an illustration), `icons` (one per item; default by its words), `times` (second each one is said; the first is there from the start), `title`, `kicker`, `source`, `color` | 5.0 |
+| `sketch` | On a sheet of squared paper a pencil **draws a thing line by line** and then, as each one is said, the parts it has, each joined to it; when a drawing is done its colors run in | **`subject`** (the thing; it needs an illustration), **`items`** (its parts, 1 to 6), `icon` (of the thing), `icons` (one per item, `-` = its number), `times` (seconds, one per item), `title`, `kicker`, `source`, `color` | 5.5 |
 | `map` | A **relief map**: countries as thick plates over a lit sea, pins that land on them, and a marker that draws the way while the camera goes with it and opens at the end. One place, a list of places, a trip from one to another, the user's own route, or a country that rises ([Maps](#maps)) | One of: **`from`** and **`to`**; **`places`** (`"Lima; Cusco"`, 1 to 8); **`route`** (a GeoJSON or GPX file); **`highlight`** (a country or a region). `distance` and `unit` (default: measured, in `km` or `mi`; `no` = none), `zoom` (0.2–8, default 1), `title`, `kicker`, `label` (a line on the plate; one that starts with a figure shows it large), `source`, `times`, `color` | 5.0 |
 | `kinetic_title` | Solid **words that spring in one by one**, in rows as wide as the frame, with the size each row allows; the chosen one stands on a thick slab of color. What is still to come is seen as a faint outline | **`text`** (up to 14 words; `\|` starts a row, else the rows are chosen so that the words are large), `highlight` (the word or words on the slab, or a number), `times` (second each word is said), `kicker`, `source`, `color` | 3.0 |
 | `lower_third` | A small thick plate **over the video** (transparent background), in the bottom-left corner of the safe zone so it covers little of the picture: who, what, or where a clip comes from. In a landscape frame it ends at 0.74·H, clear of the subtitles (which start at 0.77·H in the explainer recipe) | **`text`**, `kicker`, `color` | 3.0 |
@@ -183,6 +185,14 @@ the score come at the end only when one side wins more rows and most of the rows
 
 ```
 [radar title="One signal, the whole house" hub="Router" items="Phone; Laptop; TV; Speaker; Camera"]
+```
+
+```
+[morph title="All in your pocket" items="Phone; Camera; Flashlight"]
+```
+
+```
+[sketch title="What is in a router?" subject="Router" items="Antenna; Chip; Lights; Cable"]
 ```
 
 ```
@@ -316,6 +326,9 @@ casa" draws nothing.
 | `deadline` | deadlines, fecha limite, fechas limite, due date, due dates, vencimiento, vencimientos, appointment, appointments | cita, plazo, plazos, turno |
 | `house` | houses, vivienda, viviendas, casa inteligente, smart home, casita | casa, casas, hogar, house, home |
 | `shop` | supermercado, supermercados, supermarket, supermarkets, minimarket, tienda fisica, storefront, local comercial | tienda, tiendas, shop, shops, store, stores, negocio, comercio |
+| `remote` | control remoto, controles remotos, mando a distancia, remote control, remote controls | — |
+| `flashlight` | linterna, linternas, flashlight, flashlights, torch light | — |
+| `wallet` | billetera, billeteras, monedero, monederos, wallet, wallets | cartera, carteras, purse |
 | `worker` | obrero, obreros, obrera, obreras, construction worker, hard hat, casco de seguridad | ingeniero, ingeniera, engineer, casco, helmet, tecnico, tecnica, technician, trabajador, trabajadora, worker, operario, operaria |
 | `star` | cinco estrellas, 5 estrellas, five stars, 5 stars | estrella, estrellas, star, stars, favorito, favorite, calificacion, rating |
 | `trophy` | trofeo, trofeos, trophies, premio, premios, award, awards, campeon, campeones, campeona, campeonas, champion, champions | ganador, ganadora, winner, logro |

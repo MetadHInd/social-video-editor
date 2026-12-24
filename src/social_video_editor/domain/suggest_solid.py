@@ -8,6 +8,8 @@ one is) — or None. A figure, a verdict, a winner or a file that was not said o
   - flip_counter: a figure said to go from one value to another, or how many of something are left.
   - pile: amounts with a name, and the total that was said, when it is what they add up to.
   - radar: one thing that sends something to three or more.
+  - morph: one thing that turns into another ("your phone turns into a remote"), when there is an illustration of both.
+  - sketch: a thing and two to six parts it is said to have inside or to be made of.
   - device: steps in an app or a page, and a capture or recording of the project that the sentence names.
   - kinetic_title: a hook, a turn or a closing line of 3 to 8 words, written as it was said.
 
@@ -20,11 +22,12 @@ import re
 from dataclasses import dataclass
 
 from .graphics import TEMPLATES
+from .graphics.icons import label_icon
 from .numbers import spelled
 from .script import tokens
 
 Words = list[tuple[str, float]]
-NAMES = ("device", "stamps", "flip_counter", "options", "pile", "radar", "kinetic_title")
+NAMES = ("device", "stamps", "flip_counter", "options", "pile", "radar", "morph", "sketch", "kinetic_title")
 RECORDING_EXT = (".mp4", ".mov", ".m4v", ".webm")
 RECORDING_NAMES = ("screenrecording", "screen recording", "screencast", "grabacion de pantalla", "grabación de pantalla")
 
@@ -81,10 +84,18 @@ NO_NAME = PRONOUNS | NOT | HEDGES | MODALS | COPULAS | CHANGES | set(
     "es son era eran fue fueron ser estar esta estan estaba hay ha han he had has have having be been being am do does did done get gets "
     "got make makes made go come comes keep keeps let lets when while where how why whose then also too just still now yet already "
     "very so because since until after before during today yesterday tomorrow always sometimes often again here there "
+    "soon even seldom rarely tonight ahora pronto asi fin vez rara repente nunca "
     "cuando donde como porque pues entonces tambien solo ya aun todavia hoy ayer manana siempre veces luego despues antes mientras "
     "tiene tienen tenia hace hacen hizo hago pone ponen sigue siguen muy se te le les me nos lo si and y e o u or pero but "
     "everything everyone everybody something someone anything todo todos toda todas algo alguien cualquiera one ones thing things cosa "
     "cosas rest other others otro otra otros otras first last next each every cada both ambos esos esas those than that que".split())
+# "X turns into Y": the words between the two things, the longest first
+BECOMES = tuple(sorted((tuple(x.split()) for x in (
+    "se convierte en", "se convirtio en", "se convierten en", "se ha convertido en", "se transforma en", "se transformo en", "se vuelve", "se volvio",
+    "turns into", "turned into", "turn into", "has turned into", "transforms into", "transformed into", "becomes", "became", "morphs into")), key=len, reverse=True))
+INSIDE = tuple(sorted((tuple(x.split()) for x in (
+    "esta hecho de", "esta hecha de", "se compone de", "esta compuesto por", "esta compuesta por", "lleva dentro", "lleva por dentro", "tiene dentro",
+    "tiene por dentro", "por dentro tiene", "por dentro lleva", "is made of", "is made up of", "has inside", "is built from", "consists of")), key=len, reverse=True))
 STEPS = set("toca pulsa abre entra entras abres tocas ve vas desliza selecciona elige escribe activa desactiva busca haz "
             "tap open go press click swipe scroll select choose type turn enable disable".split())
 ANSWERS = (("la", "respuesta", "es"), ("la", "respuesta", "correcta", "es"), ("the", "answer", "is"), ("the", "correct", "answer", "is"),
@@ -417,6 +428,70 @@ def _listed(words: Words, first: float | None = None, plural: bool = False) -> t
     return names, times
 
 
+def _around(words: Words, links: tuple[tuple[str, ...], ...]) -> tuple[Words, Words] | None:
+    """What is said before and after the first of some expressions; None when none is said."""
+    plain = _plain(words)
+    for k in range(1, len(plain)):
+        for link in links:
+            if tuple(plain[k:k + len(link)]) == link and not any(w.rstrip().endswith(_EDGE) for w, _ in words[k:k + len(link)]):
+                return words[:k], words[k + len(link):]
+    return None
+
+
+def _straight(words: Words, before: Words, rest: Words) -> bool:
+    """Whether the sentence is just one thing, the link and a list: nothing said first ("it is false: …", "if you pay, …"), quoted,
+    offered as a choice or added after the last of the list ("a chip and a cable, a bargain")."""
+    if len(_clauses(before, (",", ";", ":"))) > 1 or any(c in '"“”«»' for w, _ in words for c in w) or {"o", "u", "or"} & set(_plain(words)):
+        return False
+    pieces = _clauses(rest, (",", ";", ":", "."))
+    joined = [any(x in JOINS for x in _plain(p)) for p in pieces]
+    return not any(w.rstrip().endswith((";", ":")) for w, _ in rest) and (joined[-1] if len(pieces) > 1 else True) and not any(joined[:-1])
+
+
+def morph(words: Words) -> dict | None:
+    """"Your phone turns into a camera (and then into a flashlight)": things that can be drawn, each one said to become the next."""
+    if not asserted(words) or _amounts(words) or (got := _around(words, BECOMES)) is None:
+        return None
+    before, rest = got
+    if not _straight(words, before, rest) or _plain(before)[-1] == "to":     # ("refuses to turn into")
+        return None
+    if any(x in ("into", "becomes", "became") for x in _plain(words)):
+        before, rest = _articled(before), _articled(rest)
+    pieces: list[Words] = [[]]
+    for w, x in zip(rest, _plain(rest)):
+        if pieces[-1] and (x in JOINS or pieces[-1][-1][0].rstrip().endswith((",", ";"))):
+            pieces.append([])
+        if x not in JOINS:
+            pieces[-1].append(w)
+    then = set("then later into luego despues".split())
+    names, times = [_thing(before, 3, words[0][1])], [before[0][1]]
+    for k, piece in enumerate(p for p in pieces if p):
+        while k and piece and (_plain(piece)[0] in then or _plain(piece)[0] == "en" and _plain(piece)[1:2] in (["un"], ["una"])):
+            piece = piece[1:]
+        names.append(_thing(piece, 3) if piece else None)
+        times.append(piece[0][1] if piece else 0.0)
+    icons = [label_icon(x) if x else None for x in names]
+    if not 2 <= len(names) <= 4 or None in icons or any(a == b for a, b in zip(icons, icons[1:])):
+        return None                                          # (what cannot be drawn, or would turn into itself)
+    return {"template": "morph", "items": "; ".join(names), "at": words[0][1], "_times": times}
+
+
+def sketch(words: Words) -> dict | None:
+    """"A router is made of an antenna, a chip and a cable": a thing that can be drawn and what it is said to have inside."""
+    if not asserted(words) or _amounts(words) or (got := _around(words, INSIDE)) is None:
+        return None
+    before, rest = got
+    if not _straight(words, before, rest):
+        return None
+    if any(x in ("is", "has", "of", "made", "from") for x in _plain(words)):
+        before, rest = _articled(before), _articled(rest)
+    name = _thing(before, 3, words[0][1])
+    items, times = _listed(rest, words[0][1], plural=True)
+    if name is None or label_icon(name) is None or not 2 <= len(items) <= 6 or 2 * sum(label_icon(x) is not None for x in items) < len(items):
+        return None
+    return {"template": "sketch", "subject": name, "items": "; ".join(items), "at": words[0][1], "_times": times}
+
+
 BACKWARDS = set("it its that this eso esto esa ese aquello".split())
 VAGUE = (PRONOUNS - {"el", "este", "esta", "that", "que", "this", "tu"}) | set(
     "one ones thing things part rest other everything something todo algo cosa cosas parte otra otro uno una vez first second last primero "
@@ -570,13 +645,15 @@ def describe(spec: dict, es: bool) -> str:
                              + f" {spec.get('unit') or ''}".rstrip()),
             "options": ("opciones para elegir", "choices", items), "pile": ("cuentas que se suman", "amounts that pile up", items),
             "radar": ("algo que llega a muchos", "one thing that reaches many", f"{spec.get('hub')} → {items}"),
+            "morph": ("una cosa que se convierte en otra", "one thing that turns into another", items),
+            "sketch": ("un dibujo con sus partes", "a drawing with its parts", f"{spec.get('subject')}: {items}"),
             "kinetic_title": ("la frase, palabra por palabra", "the line, word by word", spec.get("text"))}[kind]
     return f"{text[0] if es else text[1]}: {text[2]}"
 
 
 def for_sentence(words: Words) -> dict | None:
     """The first of them that one sentence asks for by itself."""
-    for name, rule in (("flip_counter", flip_counter), ("pile", pile), ("radar", radar)):
+    for name, rule in (("flip_counter", flip_counter), ("pile", pile), ("radar", radar), ("morph", morph), ("sketch", sketch)):
         if registered(name) and (got := rule(words)) is not None:
             return got
     return None
