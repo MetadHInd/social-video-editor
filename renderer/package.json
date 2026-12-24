@@ -1,0 +1,17 @@
+{
+  "name": "sve-renderer",
+  "description": "The scenes that social-video-editor draws in Chrome with a trimmed copy of Revideo",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {"node": ">=20"},
+  "scripts": {"build": "node build.mjs", "check": "tsc --noEmit -p . && node build.mjs --check"},
+  "dependencies": {
+    "@codemirror/language": "6.10.1",
+    "@lezer/common": "1.2.1",
+    "@lezer/highlight": "1.2.0",
+    "culori": "4.0.1",
+    "parse-svg-path": "0.2.0"
+  },
+  "devDependencies": {"@types/culori": "2.1.1", "esbuild": "0.28.2", "typescript": "5.9.3"}
+}

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- `renderer/`: a trimmed copy of Revideo (MIT) and a bridge that draws its scenes in Chrome, frame by frame and always the same, without Node,
+  telemetry or another FFmpeg. It is the foundation: no template uses it yet (`docs/RENDERER.md`). `sve doctor` says whether there is a Chrome.
 - Composed music that never stops: `music.compose.silences: suspense` puts a tense part (a low chord, a heartbeat, a clock and a
   rise) where the track was cut dead before the question and at the twist. Spanish: `silencios: suspenso`.
 - Graphic `map`: one place, a list, a trip, your own route (GeoJSON or GPX) or a country that rises with its figure, on a relief

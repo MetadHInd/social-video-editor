@@ -35,3 +35,6 @@ models/
 # The synthetic demo GIFs (scripts/make_demo.py) are the only media committed
 *.gif
 !docs/media/*.gif
+
+# renderer/ (Node, only to build its page)
+node_modules/

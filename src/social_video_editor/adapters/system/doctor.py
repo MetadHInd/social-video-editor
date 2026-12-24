@@ -164,6 +164,14 @@ def footage_checks(sources: dict | None) -> list[Check]:
     return out
 
 
+def browser_check() -> Check:
+    """Chrome, for the scenes of renderer/ (docs/RENDERER.md)."""
+    from ..revideo.chrome import find_chrome
+    found = find_chrome()
+    return ("ok", "Chrome", f"{found} (scenes drawn with Revideo)") if found else (
+        "optional", "Chrome", "not found — only for scenes drawn with Revideo: install Chrome, Chromium or Edge, or set $SVE_CHROME")
+
+
 def workspace_checks(packs: list[str] | None = None) -> list[Check]:
     ws = workspace()
     projects = subdir("projects")
@@ -187,7 +195,7 @@ def diagnose(svc=None, settings: dict | None = None) -> list[Check]:
     return [*ffmpeg_checks(), *font_checks(),
             *part_checks(getattr(svc, "graphics", None), getattr(svc, "visual", None), getattr(svc, "upscaler", None), settings),
             *transcription_checks(getattr(svc, "transcriber", None), settings),
-            face_check(), *decider_checks(getattr(svc, "classifier", None), getattr(svc, "reasoner", None), settings),
+            face_check(), browser_check(), *decider_checks(getattr(svc, "classifier", None), getattr(svc, "reasoner", None), settings),
             *footage_checks(getattr(svc, "footage", None)), *workspace_checks(packs)]
 
 

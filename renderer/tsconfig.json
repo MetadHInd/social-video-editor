@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true, "module": "esnext", "target": "es2022", "lib": ["es2023", "dom", "dom.iterable"],
+    "moduleResolution": "bundler", "resolveJsonModule": true, "experimentalDecorators": true, "useDefineForClassFields": false, "skipLibCheck": true,
+    "noEmit": true, "allowImportingTsExtensions": true, "jsx": "react-jsx", "jsxImportSource": "@revideo/2d/lib", "types": [],
+    "paths": {
+      "@revideo/core": ["./vendor/revideo/core/src/index.ts"], "@revideo/2d": ["./vendor/revideo/2d/src/lib/index.ts"],
+      "@revideo/2d/lib/jsx-runtime": ["./vendor/revideo/2d/src/lib/jsx-runtime.ts"]
+    }
+  },
+  "include": ["src", "vendor/revideo/core/src", "vendor/revideo/2d/src/lib"]
+}

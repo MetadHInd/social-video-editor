@@ -1,0 +1,2 @@
+renderer/vendor/** linguist-vendored
+src/social_video_editor/data/renderer/page.js linguist-generated -diff text eol=lf
