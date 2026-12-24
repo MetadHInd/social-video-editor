@@ -6,7 +6,7 @@ import math
 
 from ..models import PlanError
 from . import colors, kit, motion, outlines, sets
-from .canvas import Canvas, saved
+from .canvas import Canvas, faded, saved
 from .icons import draw_icon, icon_ink
 from .links import figures, wordless
 from .paths import Path, Point, circle, cut, dashes, length, oval, poly, rect, round_rect
@@ -46,6 +46,8 @@ class Sketch(sets.Placed):
         self.settle = min(self.at[-1] + PART + FLOOD + 0.2, self.dur)
         self._place()
         self.lines_of = [self._trace(self.icon, self.main[2]), *(self._trace(icon, self.part) if icon else [] for icon in self.icons)]
+        self.half = max((abs(x) for line in self.lines_of[0] for x, _ in line), default=50.0) / 100 * self.main[2] * 0.92    # of the drawing, not of its box
+        self.wires = [self._wire(i) for i in range(n)]
         self.block = (0.0, 0.0)
 
     def _trace(self, name: str, size: float) -> list[list[Point]]:
@@ -63,8 +65,8 @@ class Sketch(sets.Placed):
         gap = z(30)
         if self.wide:                                        # the thing in the middle, its parts at both sides (one: beside it)
             rows, cols = math.ceil(n / 2), 2
-            side = min((h - pad - z(128)) / 1.02, w * 0.30)            # (its name goes under it)
-            self.main = (w * (0.5 if n > 1 else 0.28), (h - z(118)) / 2 + pad * 0.2, side)
+            side = min((h - pad - z(150)) / 1.02, w * 0.30)            # (its name goes under it)
+            self.main = (w * (0.5 if n > 1 else 0.28), (h - z(140)) / 2 + pad * 0.2, side)
             cw = (w - side * 1.40) / 2 - pad if n > 1 else w * 0.42
             ch = min((h - pad * 1.6 - gap * (rows - 1)) / rows, cw * 0.62)
             here = [[(h / 2 + (r - (len(col) - 1) / 2) * (ch + gap)) for r in range(len(col))] for col in (range(0, n, 2), range(1, n, 2))]
@@ -73,7 +75,7 @@ class Sketch(sets.Placed):
             cols = min(n, 2)
             rows = math.ceil(n / cols)
             left = h - pad * 1.7 - z(176) - rows * z(112) - gap * (rows - 1)      # with parts that can be read
-            side = max(min(w * 0.60, h * (0.48 if rows < 3 else 0.38), left / 1.02), h * 0.26)
+            side = max(min(w * 0.60, h * (0.48 if rows < 3 else 0.38), left / 1.02), h * 0.31)
             self.main = (w / 2, pad + side / 2 + z(6), side)
             room = (pad * 0.7, pad + side * 1.02 + z(176), w - pad * 0.7, h - pad * 0.7)
             across = z(64)                                   # the lines to the rows further down go between the two columns
@@ -88,7 +90,6 @@ class Sketch(sets.Placed):
         fitted = [sets.name_rows(st, item, ch * 0.42, room, ch * 0.86) for item in self.items]
         least = min(s for _, s in fitted) * 1.35
         self.names = [(r, min(s, least)) for r, s in fitted]
-        self.wires = [self._wire(i) for i in range(n)]
 
     def _icon_at(self, i: int) -> Point:
         x, y = self.cells[i]
@@ -99,7 +100,7 @@ class Sketch(sets.Placed):
         (cx, cy, side), (x, y) = self.main, self.cells[i]
         if self.wide:
             way = 1 if x > cx else -1
-            a, b = (cx + way * side * 0.50, cy + (y - cy) * 0.35), (x - way * self.cw / 2, y)
+            a, b = (cx + way * (self.half + self.z(16)), cy + (y - cy) * 0.35), (x - way * self.cw / 2, y)
             c1, c2 = (a[0] + (b[0] - a[0]) * 0.6, a[1]), (a[0] + (b[0] - a[0]) * 0.4, b[1])
         else:
             foot = cy + side / 2 + self.z(118)
@@ -109,8 +110,9 @@ class Sketch(sets.Placed):
                 b = (x + (self.cw / 2 if x < cx else -self.cw / 2 if x > cx else 0.0), y)
                 if x == cx:
                     b = (x, y - self.ch / 2)
-                c1, c2 = (cx, a[1] + (b[1] - a[1]) * 0.4), (cx, b[1])
-                a = (cx, foot)
+                lane = cx + (i - (len(self.items) + 1) / 2) * self.z(15)       # each one down its own way
+                c1, c2 = (lane, a[1] + (b[1] - a[1]) * 0.4), (lane, b[1])
+                a = (lane, foot)
             else:
                 c1, c2 = (a[0], a[1] + (b[1] - a[1]) * 0.6), (b[0], a[1] + (b[1] - a[1]) * 0.35)
         return outlines.flat(Path((("M", *a), ("C", *c1, *c2, *b))), 24)[0]
@@ -270,17 +272,19 @@ class Sketch(sets.Placed):
 
     def _pencil(self, cv: Canvas, t: float, tip: Point | None) -> None:
         """The pencil, on what it draws; between two drawings it waits over the next one, and at the end it lies on the sheet."""
-        z, c = self.z, self.st.theme["colors"]
+        z, c, gone = self.z, self.st.theme["colors"], 0.0
         if tip is None:
             i = next((k for k, at in enumerate(self.at) if t < at), None)
             hover = z(26) + z(14) * (motion.wave(t, 0.1, 2) if sets.alive(self.st) else 0.5)
-            if i is None:                                    # beside the drawing; where its sides are taken, it leaves
+            if i is None:                                    # beside the drawing; where its sides are taken, it is lifted and goes
                 x, y, side = self.main
                 q = motion.ease_in_out(motion.progress(t, self.at[-1] + PART, 0.45))
-                a, b = self.wires[-1][-1], (x, self.h * 2.2) if self.wide else (x + side * 0.60, y + side * 0.34)
+                a, b = self.wires[-1][-1], (x + side * 0.60, y + side * 0.34)
+                if self.wide:
+                    if q >= 1:
+                        return
+                    gone, b, hover = q, a, hover + z(90) * q
                 tip = motion.lerp(a[0], b[0], q), motion.lerp(a[1], b[1], q)
-                if self.wide and q >= 1:
-                    return
             else:
                 a, b = self.main, self.wires[i][0]
                 q = motion.ease_in_out(motion.progress(t, max(self.first, self.at[i] - WIRE - 0.35), 0.3))
@@ -288,10 +292,10 @@ class Sketch(sets.Placed):
         else:
             hover = 0.0
         x, y = tip
-        long = min(z(270), self.h * 0.32)
+        long = min(z(200), self.h * 0.32)            # it hides as little as it can of the names it goes over
         r = long * 0.078
-        cv.fill(oval(x + hover * 0.7 + long * 0.14, y + hover * 0.6 + r, long * 0.22, r * 0.9), c["shadow"], 0.22 if hover else 0.10)
-        with saved(cv):
+        cv.fill(oval(x + hover * 0.7 + long * 0.14, y + hover * 0.6 + r, long * 0.22, r * 0.9), c["shadow"], (0.22 if hover else 0.10) * (1 - gone))
+        with saved(cv), faded(cv, 1 - gone):
             cv.translate(x, y - hover)
             cv.rotate(-52)
             wood, lead = poly([(0, 0), (r * 2.6, -r), (r * 2.6, r)]), poly([(0, 0), (r * 0.95, -r * 0.36), (r * 0.95, r * 0.36)])

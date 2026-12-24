@@ -1,7 +1,7 @@
 """The countries, regions and main cities the `map` graphic knows: finding a place by its name and the shapes to draw.
 
 The data comes from a port (ports.AtlasSource) as an `Atlas`; its format is in docs/ATLAS.md. Borders are those of
-Natural Earth, as they come: the engine has no opinion on them.
+Natural Earth, but for Crimea and Sevastopol, which are drawn as part of Ukraine (docs/ATLAS.md).
 """
 from __future__ import annotations
 

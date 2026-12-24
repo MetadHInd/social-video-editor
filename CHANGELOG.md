@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 - `renderer/`: a trimmed copy of Revideo (MIT) and a bridge that draws its scenes in Chrome, frame by frame and always the same, without Node,
   telemetry or another FFmpeg (`docs/RENDERER.md`). `sve doctor` says whether there is a Chrome; without one every graphic is drawn too.
@@ -138,6 +140,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `ProjectRepository.read_text`; `CacheStore.folder` and `discard_dir` (work folders, removed whole).
 
 ### Changed
+- A pack's `backdrop` element (what a voice memo shows between graphics) can say `fn.loops = False`: every frame is then
+  drawn, so a longer story fits there, instead of one short stretch that repeats.
+- Maps draw Crimea and Sevastopol, with their cities, as part of Ukraine; the rest of the borders are still the ones of Natural Earth.
 - **Composed music never stops by default** (`music.compose.silences: suspense`; `true` brings back the dead cuts), and the music measured
   against the voice is heard a little more: 7 dB under it while it speaks and 2 dB in pauses (it was 10 and 4).
 - Captions of the `explainer` recipe no longer leave a word alone, nor end on "and", "the", "of", "y", "que"… when the next
@@ -196,6 +201,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   word-by-word subtitles); the vertical and slideshow GIFs are rebuilt with the current engine.
 
 ### Fixed
+- A Chrome that opens and says nothing is closed and opened again, once, before giving the scene up.
+- `becomes_at: "2,5"` is two and a half seconds, not two.
+- A picture seen through a shape with other corners is no longer taken for a whole one when a transition goes into it.
 - A program that ends while a scene of `renderer/` is halfway (an error, one picture of it) ends at once, instead of waiting forever.
 - The colors of a shot no longer move when a graphic shot comes before it (15 levels of 255 with FFmpeg 7, 8 with FFmpeg 9): every
   picture is brought to the matrix of the finished video before it is joined.

@@ -312,3 +312,17 @@ def test_a_whole_video_goes_in_and_out_of_a_phone(workspace, tmp_path, monkeypat
     assert seen["between_shots"][2] == pytest.approx(late if wide else tm.WORDS_COME * 0.8)
     assert seen["between_cutaways"][1] == (pytest.approx(late) if wide else None)
     assert [bool(m.track) for m in given] == [wide] * 3
+
+
+def test_a_picture_behind_a_shape_that_is_not_a_box_has_no_corners():
+    from social_video_editor.domain.graphics.paths import poly, rect, round_rect
+
+    def corners(shape):
+        cv = ProbeCanvas(400, 400, lambda *a: 10.0)
+        cv.save()
+        cv.clip(shape)
+        cv.image("a.png", 0, 0, 400, 400)
+        return cv.pictures[0][1:]
+    assert corners(rect(100, 100, 200, 100)) == (((100, 100), (300, 100), (300, 200), (100, 200)), True)
+    assert corners(round_rect(100, 100, 200, 100, 20))[1] is False
+    assert corners(poly([(100, 200), (200, 100), (300, 200)])) == (None, True)

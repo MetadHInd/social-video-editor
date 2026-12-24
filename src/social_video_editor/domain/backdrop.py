@@ -1,7 +1,8 @@
 """The picture of a source that has none (a voice memo): the graphics' own moving backdrop — the
 grid, circuit traces with pulses, blinking chips of the theme or pack (kit.scenery) — so a stretch
 that no graphic or clip covers is never black. A pack may register an element "backdrop"
-(`fn(cv, st, x, y, t, **options)`, x, y = the middle of the frame) to draw a place of its own over it."""
+(`fn(cv, st, x, y, t, **options)`, x, y = the middle of the frame) to draw a place of its own over it; with
+`fn.loops = False` every frame is drawn, instead of one short stretch that repeats."""
 from __future__ import annotations
 
 from .graphics.canvas import Canvas
@@ -24,7 +25,7 @@ class Backdrop(Scene):
 
     def layout(self) -> None:
         self.block = (0.0, 0.0)
-        self.settle = 0.0
+        self.settle = 0.0 if getattr(ELEMENTS.get("backdrop"), "loops", True) else self.dur
 
     def on_stage(self) -> bool:
         return "backdrop" not in ELEMENTS            # a pack's place has a light of its own

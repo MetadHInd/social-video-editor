@@ -12,7 +12,8 @@ version used is in the file `VERSION` of that repository):
     VERSION
 
 Only numpy is needed. It is a tool for who maintains the engine: a render never runs it, nor uses the network.
-Borders are the ones of Natural Earth, as they come (its default point of view): nothing is moved or decided here.
+Borders are the ones of Natural Earth, as they come (its default point of view: who controls a place), but for the regions of
+`BELONG`, which are put in the country they are internationally recognized as part of.
 
 What it does: the borders between regions are cut into arcs (a line with one region on each side, so a border is stored
 once and two neighbours always fit), the cut of the data at 180° is undone, each point gets the level of detail from which
@@ -69,6 +70,9 @@ CITIES: dict[str, tuple[str, str, str] | None] = {
 # names that a far city has too, and are right all the same (they are put after the namesakes are weighed, so none is lost)
 SHARED = {"ITA/Toscana/Florence": ("Florencia", "Florence"), "LBN/North Lebanon/Ṭarābulus": ("Trípoli", "Tripoli"),
           "CHN/Guangdong/Guangzhou": ("Cantón", "Guangzhou")}
+# The regions that are not drawn in the country the source puts them in (who controls them), with their cities:
+# (country of the source, region) → country. Crimea and Sevastopol: resolution 68/262 of the UN General Assembly.
+BELONG = {("RUS", "Crimea"): "UKR", ("RUS", "Sevastopol"): "UKR"}
 COUNTRIES = {"PGA": ("Islas Spratly", "Spratly Islands"), "CSI": ("Islas del Mar del Coral", "Coral Sea Islands")}
 # "country/NAME" → (Spanish, English); None: its own name in both
 REGIONS: dict[str, tuple[str, str] | None] = {
@@ -333,6 +337,17 @@ def cities_of(people: list[dict], lands: set[str]) -> list[tuple[dict, str, str,
             if p["FEATURECLA"] == "Admin-0 capital" or all(p["POP_MAX"] * SHADED >= most[plain(x)] for x in (own, es, en))]
 
 
+def put_where_they_belong(rows: list[tuple[dict, str, str]]) -> None:
+    """Applies BELONG to the regions and the cities: (properties, key of the country, key of the region)."""
+    found = set()
+    for p, country, region in rows:
+        if to := BELONG.get((p[country], p[region])):
+            found.add((p[country], p[region]))
+            p[country] = to
+    if lost := set(BELONG) - found:
+        raise SystemExit(f"regions of BELONG that the source does not have: {sorted(lost)}")
+
+
 def vectors(points) -> np.ndarray:
     p = np.radians(np.asarray(points, float))
     c = np.cos(p[:, 1])
@@ -347,6 +362,8 @@ def main() -> None:
 
     regions = features(a.folder, "ne_10m_admin_1_states_provinces_lakes")
     regions = [f for f in regions if f["geometry"]]
+    people = [f["properties"] for f in features(a.folder, "ne_10m_populated_places")]
+    put_where_they_belong([(f["properties"], "adm0_a3", "name") for f in regions] + [(p, "ADM0_A3", "ADM1NAME") for p in people])
     used = {f["properties"]["adm0_a3"] for f in regions}
     countries = sorted((f["properties"] for f in features(a.folder, "ne_10m_admin_0_countries") if f["properties"]["ADM0_A3"] in used),
                        key=lambda p: p["ADM0_A3"])
@@ -385,7 +402,6 @@ def main() -> None:
     steps = np.concatenate([np.diff(k[0], axis=0) for k in kept])
 
     # cities
-    people = [f["properties"] for f in features(a.folder, "ne_10m_populated_places")]
     some = [p for p in people if p["ADM0_A3"] in number and (p["POP_MAX"] >= FEWEST_PEOPLE or p["FEATURECLA"].startswith("Admin-0") or (
         p["FEATURECLA"].startswith("Admin-1") and p["POP_MAX"] >= CAPITAL_PEOPLE))]
     names = {p["ADM0_A3"]: COUNTRIES.get(p["ADM0_A3"]) or (p["NAME_ES"] or p["NAME"], p["NAME_EN"] or p["NAME"]) for p in countries}

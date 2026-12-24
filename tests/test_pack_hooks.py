@@ -65,6 +65,20 @@ def test_a_pack_backdrop_element_is_drawn_over_the_stage_of_a_voice_memo(registr
     assert seen == [(960.0, 540.0, 0.5, 2.5)]
 
 
+def test_a_pack_backdrop_may_ask_for_every_frame_instead_of_a_stretch_that_repeats(registries):
+    def place(cv, st, x, y, t, **o): ...
+    ELEMENTS["backdrop"] = place
+    assert make_backdrop(9.0).settle == 0.0                         # as always: one ambient loop, over and over
+    place.loops = False
+    assert make_backdrop(9.0).settle == 9.0
+
+
+def make_backdrop(dur):
+    scene = Backdrop({"dur": dur}, stage(1080, 1920))
+    scene.layout()
+    return scene
+
+
 def test_dress_without_dressers_gives_the_same_spec_and_a_dresser_completes_it(registries):
     spec = {"template": "scene", "action": "swipe"}
     assert dress(spec, ["You", "close", "it"]) is spec

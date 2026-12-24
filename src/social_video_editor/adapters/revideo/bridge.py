@@ -18,6 +18,7 @@ import threading
 import time
 import weakref
 from collections.abc import Iterator, Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from functools import lru_cache
 from http.cookies import CookieError, SimpleCookie
@@ -31,6 +32,7 @@ from urllib.parse import parse_qs, urlsplit
 import numpy as np
 
 from ...domain.models import UserError
+from ...log import log
 from . import chrome
 
 START, NEXT = 60.0, 30.0           # seconds to wait for the first frame (a cold Chrome) and for each one after it
@@ -192,7 +194,27 @@ def draw(job: Job) -> Iterator[bytes]:
     return frames
 
 
+class _Mute(UserError):
+    """Chrome is open and says nothing."""
+
+
 def _draw(job: Job) -> Iterator[bytes]:
+    """A Chrome that opens and never gives its first frame (it happens on a busy computer) is closed, and another one is opened, once."""
+    for again in (False, True):
+        given = False
+        with closing(_session(job)) as frames:
+            try:
+                for frame in frames:
+                    given = True
+                    yield frame
+                return
+            except _Mute:
+                if given or again:
+                    raise
+        log(f"Warning: Chrome gave nothing for the scene '{job.scene}'; opening it again")
+
+
+def _session(job: Job) -> Iterator[bytes]:
     program = chrome.find_chrome()
     if program is None:
         raise UserError(chrome.MISSING)
@@ -232,7 +254,7 @@ def _next(server: _Server, browser, patience: float, job: Job) -> tuple[str, byt
             if browser.poll() is not None and server.told.empty():
                 raise UserError(f"Scene '{job.scene}': Chrome closed before it was done (code {browser.returncode})") from None
             if time.monotonic() > until:
-                raise UserError(f"Scene '{job.scene}': Chrome gave no frame in {patience:.0f} s") from None
+                raise _Mute(f"Scene '{job.scene}': Chrome gave no frame in {patience:.0f} s") from None
 
 
 def _close(browser) -> None:

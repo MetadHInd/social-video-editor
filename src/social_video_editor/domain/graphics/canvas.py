@@ -83,6 +83,19 @@ def saved(cv: Canvas):
         cv.restore()
 
 
+@contextmanager
+def faded(cv: Canvas, alpha: float):
+    """What is drawn inside is one layer at `alpha`, closed again on the way out (push_alpha has a restore() of its own,
+    besides the one of saved(): forgetting it moves everything that comes later)."""
+    if alpha < 1:
+        cv.push_alpha(alpha)
+    try:
+        yield cv
+    finally:
+        if alpha < 1:
+            cv.restore()
+
+
 def check_quad(box, quad) -> None:
     """ValueError unless the 4 points can be the corners of the rectangle seen from somewhere (convex)."""
     pts = [tuple(p) for p in quad]

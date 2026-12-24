@@ -68,6 +68,35 @@ class Mute:
         return self.returncode
 
 
+@requires_chrome
+def test_a_chrome_that_never_starts_is_opened_again_once(monkeypatch, capsys):
+    real, opened, patience = chrome.open_page, [], iter((0.3, 60.0))
+
+    def open_page(*a):
+        opened.append(Mute() if not opened else real(*a))
+        monkeypatch.setattr(bridge, "START", next(patience))
+        return opened[-1]
+    whole = list(bridge.draw(job()))
+    monkeypatch.setattr(chrome, "open_page", open_page)
+    assert list(bridge.draw(job())) == whole and len(opened) == 2
+    assert "opening it again" in "".join(capsys.readouterr())
+
+
+def test_a_chrome_that_stops_halfway_is_not_opened_again(monkeypatch):
+    opened = []
+
+    def session(_):
+        opened.append(1)
+        yield b"frame"
+        raise bridge._Mute("gave no frame")
+    monkeypatch.setattr(bridge, "_session", session)
+    frames = bridge.draw(job())
+    assert next(frames) == b"frame"
+    with pytest.raises(UserError, match="gave no frame"):
+        next(frames)
+    assert opened == [1]
+
+
 def test_a_chrome_that_says_nothing_or_dies_does_not_hang_the_render(monkeypatch):
     monkeypatch.setattr(chrome, "find_chrome", lambda: "chrome")
     monkeypatch.setattr(bridge, "START", 0.3)

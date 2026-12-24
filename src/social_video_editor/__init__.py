@@ -8,4 +8,4 @@ Layout (hexagonal / ports & adapters):
   container.py  wires ports to adapters; cli.py is the command line
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

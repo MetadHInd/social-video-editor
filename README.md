@@ -34,6 +34,16 @@ by [`scripts/make_demo.py`](scripts/make_demo.py), which rebuilds them from scra
     </td>
   </tr>
   <tr>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/media/demo_morph.gif" alt="Morph demo: a phone turns into a camera and then into a flashlight, each when it is said" width="270"><br>
+      <sub><b>One thing turns into another</b>: a single line of data, <code>[morph items="Phone; Camera; Flashlight"]</code>. The shapes and the colors change in a scene drawn by Chrome.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/media/demo_sketch.gif" alt="Sketch demo: a pencil draws a router line by line and then its antenna, chip and cable, with their names" width="270"><br>
+      <sub><b>A drawing that traces itself</b>: <code>[sketch subject="Router" items="Antenna; Chip; Cable"]</code>. Each part comes in when the voice names it.</sub>
+    </td>
+  </tr>
+  <tr>
     <td align="center" valign="top" colspan="2">
       <img src="docs/media/demo_slideshow.gif" alt="Landscape slideshow demo: photos in chronological order with Ken Burns motion and crossfades" width="480"><br>
       <sub><b>Landscape 16:9 slideshow</b> (2× speed) — 12 photos sorted by EXIF date, Ken Burns, crossfades, auto-tone on a dark photo, a 2-song AutoMix with photo changes on the beat.</sub>
@@ -42,7 +52,7 @@ by [`scripts/make_demo.py`](scripts/make_demo.py), which rebuilds them from scra
 </table>
 
 ```bash
-python scripts/make_demo.py            # ≈1 min: renders the three demos in a temp workspace → docs/media/*.gif
+python scripts/make_demo.py            # ≈1 min: renders the demos in a temp workspace → docs/media/*.gif
 ```
 
 ## Features
@@ -75,13 +85,18 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   (`"beats": N` per shot); `beat_pulse` zooms on every beat.
 - **Animated graphics from data** — bars, line charts, versus (two things face to face), big numbers,
   product cards, titles, headlines, lists, a terminal that types code, a screenshot in a device frame
-  with a zoom, animated scenes (20 actions: send, store, compare, search, download, share…) and
+  with a zoom, code that turns into other code, two options and which one wins, a claim stamped true or false, a counter
+  that adds up, a pile that grows, a radar, big words that move, a thing that turns into another one, a drawing that
+  traces itself, animated scenes (20 actions: send, store, compare, search, download, share…) and
   maps in relief (a trip, a list of places, your own GPX route, a country with its figure; 2,900 cities offline) and
-  diagrams (chains, branches and loops) with 48 illustrations (phone, router, cell tower, server,
+  diagrams (chains, branches and loops) with 83 illustrations (phone, router, cell tower, server,
   chip…), written as a few key/value pairs and drawn locally: laid out for vertical or landscape,
   alive (scenery, blinking lights, a marker that travels), themeable per channel with packs — a pack
   can also draw its own characters and places. Real footage can go behind them (`backdrop`), toned with the theme and
   with the contrast of every word measured. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
+- **Scenes drawn by a browser, when there is one**: the shapes of a thing that becomes another one are a scene of [Revideo](https://github.com/midrender/revideo) that come built with the package. With
+  Chrome, Chromium or Edge installed the engine uses it by itself, with no window, no Node, no downloads and no telemetry. Without a
+  browser the same graphics are drawn another way, with the same data at the same seconds. See [docs/RENDERER.md](docs/RENDERER.md).
 - **The engine chooses the graphics** — in the `explainer` recipe a director reads each sentence and
   decides what to show without any cue: figures said aloud become bars (also across two sentences, and
   when the numbers are said in words), dated figures a line chart, two named things a versus, a command
@@ -183,6 +198,8 @@ python scripts/make_demo.py            # ≈1 min: renders the three demos in a 
   `brew install rubberband` / `apt install rubberband-cli`; on Windows the command-line build from
   the Rubber Band site, added to the `PATH`) for AutoMix tempo matching; FFmpeg `atempo` is used
   without it.
+- **Optional:** Chrome, Chromium or Edge, for the scenes drawn by a browser. It is found by itself; `SVE_CHROME=/path/to/it` names another one.
+  Nothing fails without it.
 - **Hardware acceleration** (analysis proxies and drafts only; the final export always uses
   libx264): VideoToolbox on macOS, NVENC, VAAPI or Quick Sync on Linux and NVENC or Quick Sync on
   Windows, picked automatically after a one-frame test encode, with fallback to software.
