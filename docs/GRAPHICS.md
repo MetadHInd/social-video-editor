@@ -78,7 +78,7 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 then the words that stay travel to their new place, what is gone fades and what is new comes in with a light behind it. `output`,
 `highlight` and `result` are those of the new code. `becomes_at` is the second of the graphic when it changes (without it, soon after
 it is typed); the typing hurries up to be on time. Give it 5 to 8 s. A pack that draws its own `code` and does not know the change
-types the new code.
+types the new code. In one line, `;` separates lines here too: when the code itself has a `;`, end it with `\n` or give a list.
 
 ```json
 {"type": "graphic", "template": "code", "lang": "python", "dur": 6,

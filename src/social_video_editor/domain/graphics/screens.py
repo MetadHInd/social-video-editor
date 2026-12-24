@@ -145,10 +145,12 @@ class Code(Scene):
     def _read_change(self) -> None:
         sp = self.spec
         self.change_at = number(sp.get("becomes_at"))
-        if sp.get("becomes_at") not in (None, "") and (self.change_at is None or self.change_at < 0):
+        if sp.get("becomes_at") not in (None, "") and (self.change_at is None or math.isnan(self.change_at) or self.change_at < 0):
             raise PlanError(f"Graphic 'code': 'becomes_at' must be a second of the graphic, not {sp['becomes_at']!r}")
         after = code_lines(sp.get("becomes"))
         if not after:
+            if sp.get("becomes") not in (None, "", []):
+                raise PlanError("Graphic 'code': 'becomes' has no code")
             if self.change_at is not None:
                 raise PlanError("Graphic 'code': 'becomes_at' needs 'becomes' (the code it turns into)")
             return
@@ -193,13 +195,16 @@ class Code(Scene):
 
     def _page(self, t: float) -> tuple[code_change.Listing, list[float]]:
         """The code that is on the screen (its numbers change halfway) and when each of its lines is typed."""
+        if self.wrapped is not self.last.wrapped:                # a template that lays `code` out by itself and knows of no change
+            self.change_t = self.changed = math.inf
+            return code_change.Listing(self.code, self.wrapped, self.first_row, self.code_rows), self.line_t
         if self.becomes and t >= (self.change_t + self.changed) / 2:
             return self.last, [-1e4] * len(self.code)
         return self.first, self.line_t
 
     def _news(self, cv: Canvas, t: float, x: float, row_y) -> None:
         """What is new in the code shines behind the words, from the moment it comes until a little after."""
-        if not self.change_t <= t < self.changed + 0.9:
+        if wordless(cv) or not self.change_t <= t < self.changed + 0.9:
             return
         st = self.st
         shine = code_change.arrived((t - self.change_t) / (self.changed - self.change_t)) * (1 - motion.progress(t, self.changed, 0.9))
@@ -267,13 +272,15 @@ class Code(Scene):
         self.panel_y = top + title_h + win_h + z(50)
         # timing: each line is typed at an even pace; Enter, then the next one; the output prints after
         chars = sum(len(line) for line in self.typed_code) or 1
-        budget = self._typing_room(max(min(self.dur * 0.5, chars * 0.055), 0.5), 0.45 + 0.16 * len(self.typed_code))
+        still = 0.45 + sum(0.16 if line.strip() else 0.05 for line in self.typed_code)       # the start and the pauses between lines
+        hurry = min(1.0, 0.6 * self._typing_room(math.inf, 0.0) / still)                      # shorter when it has to change soon
+        budget = self._typing_room(max(min(self.dur * 0.5, chars * 0.055), 0.5), still * hurry)
         self.cps = chars / budget
-        t = 0.45
+        t = 0.45 * hurry
         self.line_t = []
         for line in self.typed_code:
             self.line_t.append(t)
-            t += len(line) / self.cps + (0.16 if line.strip() else 0.05)
+            t += len(line) / self.cps + (0.16 if line.strip() else 0.05) * hurry
         self.typed = t
         ready = self._plan_change(t)
         self.out_t = [ready + 0.12 + i * 0.07 for i in range(len(self.out_rows))]

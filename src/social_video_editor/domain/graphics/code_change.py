@@ -59,12 +59,12 @@ def _words(page: Listing, tokens: Tokens, indent: Callable[[str], int]) -> list[
 
 def pieces(before: Listing, after: Listing, tokens: Tokens, indent: Callable[[str], int]) -> list[Piece]:
     """What happens to every word when `before` becomes `after`. The words keep their order; a lone sign (a bracket, a comma)
-    does not cross the screen to serve as another one."""
+    or number does not cross the screen to serve as another one."""
     old, new = _words(before, tokens, indent), _words(after, tokens, indent)
     out: list[Piece] = []
     left, came = set(range(len(old))), set(range(len(new)))
     for i, j, n in difflib.SequenceMatcher(None, [w[0] for w in old], [w[0] for w in new], autojunk=False).get_matching_blocks():
-        signs = all(old[i + k][1] == "other" for k in range(n))
+        signs = all(old[i + k][1] in ("other", "number") for k in range(n))
         for k in range(n):
             a, b = old[i + k], new[j + k]
             if signs and a[2] != b[2]:
