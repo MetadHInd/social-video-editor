@@ -155,3 +155,36 @@ def test_whatever_is_said_the_times_go_forward_and_nothing_breaks():
         known = [x for x in got if x is not None]
         assert len(got) == len(items_of(spec)) and 2 * len(known) >= len(got)
         assert known == sorted(known) and all(0 <= x <= max(t, 0) for x in known), (spec, said, got)
+
+
+@pytest.mark.parametrize("spec, text, language, expected", [
+    (number(30, "min"), "gastas media hora al día", "es", [1]),
+    (number(0.5, "h"), "media hora", "es", [0]),
+    (number(500, "ms"), "tarda medio segundo en abrir", "es", [1]),
+    (number(15, "min"), "vuelve un cuarto de hora después", "es", [1]),
+    (number(45, "min"), "carga en tres cuartos de hora", "es", [2]),
+    (number(90, "min"), "hora y media de video", "es", [0]),
+    (number("$500000"), "pagó medio millón de dólares", "es", [1]),
+    (bars("Hoy:20 min, Antes:30 min"), "hoy son veinte minutos y media hora era antes", "es", [2, 5]),
+    (number(30, "min"), "it takes half an hour a day", "en", [2]),
+    (number(30, "min"), "and a half hour later", "en", [2]),
+    (number(15, "min"), "in a quarter of an hour", "en", [2]),
+    (number(90, "min"), "it lasts an hour and a half", "en", [3]),
+    (number(500000), "half a million phones", "en", [0]),
+    # half of nothing that is measured, or it is not clear
+    (number(12, "h"), "al medio día comes", "es", None),
+    (number(0.5, "h"), "en medio de la hora", "es", None),
+    (number(30, "min"), "social media minutes add up", "en", None),
+    (number(30, "min"), "entre media hora y una hora", "es", None),
+    (number(30, "min"), "media hora o una hora", "es", None),
+    (number(1, "h"), "tarda hora y media", "es", None),
+    (number(3, "h"), "the last quarter of the year", "en", None),
+])
+def test_half_an_hour_and_the_like(spec, text, language, expected):
+    assert at(spec, text, language) == expected
+
+
+def test_the_places_of_a_map_come_when_they_are_said_and_a_trip_keeps_its_pace():
+    places = {"template": "map", "places": "Dublín; Virginia; Singapur"}
+    assert at(places, "están en Dublín en Virginia y en Singapur", "es") == [2, 4, 7]
+    assert at({"template": "map", "from": "Lima", "to": "Quito"}, "vuela de Lima a Quito", "es") is None

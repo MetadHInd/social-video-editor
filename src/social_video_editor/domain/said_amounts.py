@@ -20,6 +20,9 @@ _MONEY = {"$": "dollars", "€": "euros", "£": "pounds"}
 _AND = ("y", "and")
 _POINT = ("punto", "point", "coma", "con")
 _PARTS = {("media",): 0.5, ("medio",): 0.5, ("half",): 0.5, ("a", "half"): 0.5, ("cuarto",): 0.25, ("quarter",): 0.25, ("a", "quarter"): 0.25}
+_HALVES = {"medio": "o", "media": "a", "half": ""}       # and how the unit after each one ends: "media hora", never "social media minutes"
+_QUARTERS = ("cuarto", "cuartos", "quarter", "quarters")
+_WHOLES = ("hora", "dia", "semana", "mes", "ano", "minuto", "segundo", "hour", "day", "week", "month", "year", "minute", "second")
 _VAGUE = ("pico", "algo", "something", "change", "bit")   # "una hora y pico"
 _MINUS = ("menos", "minus", "negative", "negativo", "negativa")
 _LEAST = ("al", "lo", "o", "ni")                        # "al menos", "por lo menos", "más o menos"
@@ -159,6 +162,7 @@ class _Reader:
     def __init__(self, said: list[tuple[str, int, int]], raw: list[str]):
         self.raw, self.words = raw, [plain(w) for w in raw]
         self.at = {a: (k, t, b) for k, (t, a, b) in enumerate(said) if t.startswith(NUMBER_MARK) or t in LONE}
+        self.token = {a: k for k, (_, a, _) in reversed(list(enumerate(said)))}
 
     def open(self, i: int) -> bool:
         """Whether word i goes on with the clause of the one before it."""
@@ -213,10 +217,12 @@ class _Reader:
     def amounts(self) -> list[Amount]:
         out, i, unsure = [], 0, 0
         while i < len(self.raw):
-            if i not in self.at:
-                i += 1
-                continue
             before = [self.words[j] if j >= 0 else "" for j in (i - 2, i - 1)]
+            if i not in self.at:
+                got, i = self.share(i)
+                if got and not unsure and before[1] not in ("entre", "between", "o", "u", "or") and self.word(i) not in ("o", "u", "or"):
+                    out.append(got)
+                continue
             nxt = self.at[i][2] + 1
             if before[1] in ("entre", "between") or self.word(nxt) in ("o", "u", "or") and self.open(nxt + 1) and nxt + 1 in self.at:
                 unsure = 2                                               # "between 20 and 30", "five or ten"
@@ -243,6 +249,9 @@ class _Reader:
                 value, j = value + share * scale, after
                 if self.word(j) in SCALES:
                     value, j = value * SCALES[self.word(j)], j + 1
+        quarters = self.quarter(j) if self.open(j) else j
+        if quarters > j and value in (1, 3) and self.one(quarters)[0]:         # "tres cuartos de hora"
+            value, j = value / 4, quarters
         if scale > 1 and self.word(j) in ("de", "of"):                  # "un millón de dólares"
             j += 1
         around = [w for w in (*self.words[max(i - 4, 0):i], *(self.word(k) for k in range(j, min(j + 4, len(self.raw))))) if w]
@@ -259,6 +268,43 @@ class _Reader:
         got.other = bool(self.word(j)) and self.word(j) not in _LINKS and j not in self.at
         return got, max(j, i + 1)
 
+    def one(self, i: int) -> tuple[list[str], int]:
+        """`unit`, when it is said of one thing: "hora", not "horas"."""
+        word = self.word(i)
+        single = (word == "mes" or not word.endswith("s")) and (word in _ALIASES or known_unit(f"1 {word}"))
+        return self.unit(i) if single else ([], i)
+
+    def quarter(self, i: int) -> int:
+        """The word after "cuartos de", "quarter of an" from word i on; i when it is not there."""
+        if i >= len(self.words) or self.words[i] not in _QUARTERS or self.word(i + 1) not in ("de", "of"):
+            return i
+        return i + 2 + (self.word(i + 2) in ("a", "an", "un", "una"))
+
+    def share(self, i: int) -> tuple[Amount | None, int]:
+        """(the amount said from word i on without a number, the word after it): "media hora", "half a million", "a quarter of an
+        hour", "hora y media". None and the next word when there is none."""
+        said, nothing = self.words[i], (None, i + 1)
+        if said in _HALVES:
+            j = i + 1 + (said == "half" and self.word(i + 1) in ("a", "an"))
+            name = self.word(j)
+            if name in SCALES and name != "mil":
+                value, j = 0.5 * SCALES[name], j + 1
+                j += self.word(j) in ("de", "of")
+                texts, end = self.unit(j)
+                other = not texts and bool(self.word(j)) and self.word(j) not in _LINKS and j not in self.at
+                return Amount(self.token[i], value, [f"{written(value)} {u}" for u in texts], other, last=j - 1), max(end, j)
+            noon = name == "dia" and i > 0 and self.words[i - 1] in ("a", "al", "del", "el")
+            if noon or not name.endswith(_HALVES[said]) and name not in ("mes", "ano"):
+                return nothing
+            value, (texts, end) = 0.5, self.one(j)
+        elif (j := self.quarter(i)) > i:
+            value, (texts, end) = 0.25, self.one(j)
+        elif said in _WHOLES and (got := self.part(i + 1))[0]:
+            value, texts, end = 1 + got[0], [said], got[1]
+        else:
+            return nothing
+        return (Amount(self.token[i], value, [f"{written(value)} {u}" for u in texts], last=i), end) if texts else nothing
+
     def after(self, i: int) -> int:
         """The word after the number that follows word i ("y veinte")."""
         i += self.word(i) in _AND
@@ -269,7 +315,7 @@ class _Reader:
         None when what follows may be a part of it or not."""
         whole = [f"{written(value)} {u}" for u in units]
         share, after = self.part(i)
-        if share:
+        if share and self.word(after) not in _WHOLES:                             # ("veinte minutos y media hora" are two)
             return [f"{written(value + share)} {u}" for u in units], after
         size = next((s for n, s in _TIMES.items() if self._is(units[-1], n)), 0)
         q = i + (self.word(i) in (*_AND, "con"))

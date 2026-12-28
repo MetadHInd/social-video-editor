@@ -18,6 +18,7 @@ import math
 import re
 from dataclasses import dataclass, field
 
+from .atlas import pieces_of
 from .graphics.measures import compare
 from .graphics.spec import pairs, split_list
 from .models import PlanError
@@ -100,6 +101,8 @@ def items_of(spec: dict) -> list[Item]:
         return out
     if kind == "diagram":
         return _nodes(spec)
+    if kind == "map":                                        # (a trip has its own pace: its two ends are said in one breath)
+        return [] if any(spec.get(k) for k in ("from", "to", "route", "highlight")) else [Item(re.split("[@,]", p)[0].strip()) for p in pieces_of(spec.get("places"))]
     if kind == "pile":
         return [_figure_or_words(a, b) if a else Item(b) for a, b in pairs(spec.get("items"))]
     if kind in ("list", "stamps", "radar", "sketch", "morph", "bullets", "callouts"):
