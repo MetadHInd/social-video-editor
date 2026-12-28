@@ -164,13 +164,17 @@ def test_the_director_lets_a_pack_dress_the_card_it_chose():
 
 
 def test_a_change_in_the_code_of_a_pack_changes_its_theme(workspace):
+    from social_video_editor.adapters.files import packs
+
     folder = workspace / "packs" / "tiny"
     folder.mkdir(parents=True)
     (folder / "pack.yaml").write_text("modules: [elements.py]\n", encoding="utf-8")
     (folder / "elements.py").write_text("x = 1\n", encoding="utf-8")
     (folder / "helper.py").write_text("y = 1\n", encoding="utf-8")
 
-    def drawings():
+    def drawings(same_process=False):
+        if not same_process:
+            packs._codes.clear()
         return build_theme(FilePackRepository().load("tiny")["theme"])["drawings"]
     before = drawings()
     assert drawings() == before
@@ -178,6 +182,7 @@ def test_a_change_in_the_code_of_a_pack_changes_its_theme(workspace):
     (folder / "__pycache__" / "helper.pyc").write_bytes(b"1")
     assert drawings() == before
     (folder / "helper.py").write_text("y = 2\n", encoding="utf-8")          # a file that only another one imports counts too
+    assert drawings(same_process=True) == before                             # what runs is still the code of before
     assert drawings() != before
 
 

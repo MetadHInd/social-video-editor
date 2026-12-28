@@ -22,7 +22,12 @@ _POINT = ("punto", "point", "coma", "con")
 _PARTS = {("media",): 0.5, ("medio",): 0.5, ("half",): 0.5, ("a", "half"): 0.5, ("cuarto",): 0.25, ("quarter",): 0.25, ("a", "quarter"): 0.25}
 _HALVES = {"medio": "o", "media": "a", "half": ""}       # and how the unit after each one ends: "media hora", never "social media minutes"
 _QUARTERS = ("cuarto", "cuartos", "quarter", "quarters")
-_WHOLES = ("hora", "dia", "semana", "mes", "ano", "minuto", "segundo", "hour", "day", "week", "month", "year", "minute", "second")
+_WHOLES = {"media": ("hora", "semana"), "medio": ("dia", "mes", "ano", "minuto", "segundo"),          # half of which of them can be said
+           "half": ("hour", "day", "week", "month", "year", "minute", "second")}
+_AND_A_HALF = {"hora": "media", "semana": "media", "dia": "medio", "mes": "medio", "ano": "medio", "minuto": "medio",     # "hora y media", alone
+               **dict.fromkeys(("hour", "day", "week", "month", "year", "minute"), "half")}
+_THEN = ("later", "ago", "long", "despues", "antes", "tarde", "seguida", "seguidas")          # "an hour and a half later"
+_OR_SO = ("mas", "menos", "asi", "so", "more", "less")                                        # "media hora o más"
 _VAGUE = ("pico", "algo", "something", "change", "bit")   # "una hora y pico"
 _MINUS = ("menos", "minus", "negative", "negativo", "negativa")
 _LEAST = ("al", "lo", "o", "ni")                        # "al menos", "por lo menos", "más o menos"
@@ -220,7 +225,9 @@ class _Reader:
             before = [self.words[j] if j >= 0 else "" for j in (i - 2, i - 1)]
             if i not in self.at:
                 got, i = self.share(i)
-                if got and not unsure and before[1] not in ("entre", "between", "o", "u", "or") and self.word(i) not in ("o", "u", "or"):
+                less = before[1] in _MINUS and before[0] not in _LEAST        # "una hora menos media hora"
+                other = self.word(i) in ("o", "u", "or") and self.word(i + 1) not in _OR_SO
+                if got and not unsure and not less and not other and before[1] not in ("entre", "between", "o", "u", "or"):
                     out.append(got)
                 continue
             nxt = self.at[i][2] + 1
@@ -250,7 +257,7 @@ class _Reader:
                 if self.word(j) in SCALES:
                     value, j = value * SCALES[self.word(j)], j + 1
         quarters = self.quarter(j) if self.open(j) else j
-        if quarters > j and value in (1, 3) and self.one(quarters)[0]:         # "tres cuartos de hora"
+        if quarters > j and float(value).is_integer() and self.one(quarters)[0]:         # "tres cuartos de hora"
             value, j = value / 4, quarters
         if scale > 1 and self.word(j) in ("de", "of"):                  # "un millón de dólares"
             j += 1
@@ -280,10 +287,19 @@ class _Reader:
             return i
         return i + 2 + (self.word(i + 2) in ("a", "an", "un", "una"))
 
+    def again(self, i: int) -> bool:
+        """Whether word i is said twice, as in "día tras día" or "hora a hora": it measures nothing."""
+        return bool(self.word(i)) and self.word(i + 1) in ("a", "tras", "by", "after", "por") and self.word(i + 2) == self.word(i)
+
+    def goes_on(self, i: int) -> bool:
+        """Whether word i counts something more: "hora y media | docena", not "hora y media | de video"."""
+        return bool(self.word(i)) and self.word(i) not in _LINKS and self.word(i) not in _THEN and not self.again(i)
+
     def share(self, i: int) -> tuple[Amount | None, int]:
         """(the amount said from word i on without a number, the word after it): "media hora", "half a million", "a quarter of an
         hour", "hora y media". None and the next word when there is none."""
         said, nothing = self.words[i], (None, i + 1)
+        before = self.words[i - 1] if self.open(i) else ""
         if said in _HALVES:
             j = i + 1 + (said == "half" and self.word(i + 1) in ("a", "an"))
             name = self.word(j)
@@ -293,17 +309,37 @@ class _Reader:
                 texts, end = self.unit(j)
                 other = not texts and bool(self.word(j)) and self.word(j) not in _LINKS and j not in self.at
                 return Amount(self.token[i], value, [f"{written(value)} {u}" for u in texts], other, last=j - 1), max(end, j)
-            noon = name == "dia" and i > 0 and self.words[i - 1] in ("a", "al", "del", "el")
-            if noon or not name.endswith(_HALVES[said]) and name not in ("mes", "ano"):
+            noon = name == "dia" and (before in ("a", "al", "del", "el", "hasta", "de") or self.word(j + 1) != "de")
+            if noon or self.again(j) or name not in _WHOLES[said] and name not in _ALIASES and not name.endswith(_HALVES[said]):
                 return nothing
             value, (texts, end) = 0.5, self.one(j)
-        elif (j := self.quarter(i)) > i:
+        elif said in ("cuarto", "quarter") and (j := self.quarter(i)) > i and (before == "a" or self.word(j) in ("hora", "hour")):
             value, (texts, end) = 0.25, self.one(j)
-        elif said in _WHOLES and (got := self.part(i + 1))[0]:
+        elif said in _AND_A_HALF and before not in ("por", "per") and (got := self.part(i + 1))[0]:
+            half = _AND_A_HALF[said]
+            if self.words[got[1] - 1] != half and (said != "hora" or got[0] != 0.25) or half == "half" and got[1] != i + 4 \
+                    or got[0] == 0.25 and self.word(got[1]) == "de" or self.goes_on(got[1]):
+                return nothing
             value, texts, end = 1 + got[0], [said], got[1]
         else:
             return nothing
-        return (Amount(self.token[i], value, [f"{written(value)} {u}" for u in texts], last=i), end) if texts else nothing
+        if not texts:
+            return nothing
+        if self.part(end)[0] and not self.of_another(self.part(end)[1]):       # "media hora y media": who knows
+            return None, self.part(end)[1]
+        joined = self.joined(value, texts, end)
+        if joined is None:
+            return None, self.after(end)
+        return Amount(self.token[i], value, joined[0], last=i), joined[1]
+
+    def of_another(self, i: int) -> bool:
+        """Whether the "half" or "quarter" just before word i is of what follows it: "veinte minutos y media | hora"."""
+        said, name = self.words[i - 1], self.word(i)
+        if said in _QUARTERS:
+            return name in ("de", "of")
+        if said == "half" and self.words[i - 2] != "a" and name in ("a", "an", "the", "of"):
+            return True
+        return name in _WHOLES.get(said, ()) and not self.again(i)
 
     def after(self, i: int) -> int:
         """The word after the number that follows word i ("y veinte")."""
@@ -315,17 +351,25 @@ class _Reader:
         None when what follows may be a part of it or not."""
         whole = [f"{written(value)} {u}" for u in units]
         share, after = self.part(i)
-        if share and self.word(after) not in _WHOLES:                             # ("veinte minutos y media hora" are two)
+        if share and self.of_another(after):                                      # "veinte minutos y media hora" are two…
+            if self.words[after - 1] == "half" and self.words[after - 2] == "a":  # …"two hours and a half day trip", who knows
+                return None
+        elif share:
             return [f"{written(value + share)} {u}" for u in units], after
         size = next((s for n, s in _TIMES.items() if self._is(units[-1], n)), 0)
         q = i + (self.word(i) in (*_AND, "con"))
         if self.word(i) in _AND and (self.word(q) in _VAGUE or self.word(q) in ("a", "un") and self.word(q + 1) in _VAGUE) \
-                or size and self.word(i) in _MINUS and (i + 1 in self.at or self.word(i + 1) in ("cuarto", "a")):      # "dos horas menos cuarto"
+                or size and self.word(i) in _MINUS and (i + 1 in self.at or self.word(i + 1) in ("cuarto", "a", *_HALVES)):      # "dos horas menos cuarto"
             return None
         if not self.open(q) or q not in self.at or not size and self.word(i) != "con":
             return whole, i
         _, name, last = self.at[q]
         more = float(LONE[name] if name in LONE else name[1:])
+        if size and self.word(last + 1) in _QUARTERS:                    # "una hora y tres cuartos (de hora)"
+            j = self.quarter(last + 1)
+            if size == 3600 and more in (1, 3) and (self.word(j) in ("hora", "hour") if j > last + 1 else not self.goes_on(last + 2)):
+                return [f"{written(value + more / 4)} {u}" for u in units], j + 1 if j > last + 1 else last + 2
+            return whole, i
         smaller, end = self.unit(last + 1)
         if not size:                                                     # money and its cents
             return ([f"{written(value + more / 100)} {u}" for u in units], last + 1) if more < 100 and not smaller else (whole, i)

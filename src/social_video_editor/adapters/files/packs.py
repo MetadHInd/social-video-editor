@@ -26,6 +26,7 @@ from .jsonio import read_yaml
 from .workspace import subdirs
 
 _loaded: dict[Path, object] = {}
+_codes: dict[Path, str] = {}          # what the code of each pack said when this process ran it: an edit counts in the next one
 
 
 class FilePackRepository:
@@ -52,10 +53,10 @@ class FilePackRepository:
         modules = data.get("modules")
         if modules is None:
             modules = ["elements.py"] if (folder / "elements.py").is_file() else []
+        if modules:
+            theme["drawings"] = _codes.setdefault(folder.resolve(), _code_of(folder))
         for module in modules:
             _run_module(folder / module, name)
-        if modules:
-            theme["drawings"] = _code_of(folder)
         return {"name": name, "dir": folder, "theme": theme}
 
 

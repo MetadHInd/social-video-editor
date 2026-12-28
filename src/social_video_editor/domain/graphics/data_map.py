@@ -45,7 +45,7 @@ TINY = 60.0                     # km: what rises and reaches less than this is f
 DRIFT = 0.036                   # the camera goes on this much (of its scale) from when all is read to the cut
 NOTHING = ("-", "no", "none", "ninguna", "ninguno")
 WHERE = "Graphic 'map'"
-SAID = {"es": {"straight": "en línea recta", "route": "siguiendo la ruta"}, "en": {"straight": "in a straight line", "route": "along the route"}}
+SAID = {"es": {"straight": "en línea recta", "legs": "tramos en línea recta", "route": "siguiendo la ruta"}, "en": {"straight": "in a straight line", "legs": "in straight legs", "route": "along the route"}}
 
 
 @dataclass
@@ -99,17 +99,10 @@ class Map(Scene):
     def _read(self) -> None:
         sp, lang = self.spec, self.st.language
         given = {k: str(sp.get(k)).strip() for k in ("from", "to", "via", "highlight", "route") if sp.get(k) not in (None, "", [])}
-        stops, kinds = pieces_of(sp.get("places")), (CITY, COUNTRY, REGION)
-        if len(stops) == 2 and "@" not in str(sp.get("places")) and ";" not in str(sp.get("places")) and not isinstance(sp.get("places"), (list, tuple)):
-            whole = ", ".join(stops)                                 # "Cusco, Peru" is one place, not two
-            got = self.atlas.called(whole, lang)
-            if len(got) == 1 and got[0].kind == REGION and self._neighbours(*stops):
-                kinds = (COUNTRY,)                                   # …but "Luxembourg, Belgium" are two countries
-            elif len(got) == 1:
-                stops = [whole]
+        stops, kinds = self._several(sp.get("places"))
         if not given and not stops:
             raise PlanError(f"{WHERE} needs a place: 'from' and 'to', 'places', 'route' (a GeoJSON or GPX file) or 'highlight'")
-        between = pieces_of(sp.get("via"))
+        between, between_kinds = self._several(sp.get("via"))
         if between and (stops or "route" in given or not ("from" in given and "to" in given)):
             raise PlanError(f"{WHERE}: 'via' has the stops between 'from' and 'to', and goes only with them")
         if len(between) > MOST - 2:
@@ -146,11 +139,16 @@ class Map(Scene):
             if apart < TOO_SHORT:
                 raise PlanError(f"{WHERE}: the trip is too short for a map: {1000 * apart:.0f} m from '{given['from']}' to '{given['to']}' "
                                 f"(show it as one place, in 'places')")
-            passed = [self._pin(text, "via") for text in between]
+            passed = [self._pin(text, "via", between_kinds) for text in between]
             way = [self.ends[0], *passed, self.ends[1]]
             close = next((q for p, q in zip(way, way[1:]) if geo.haversine(p.at, q.at) < TOO_SHORT), None)
             if close:
                 raise PlanError(f"{WHERE}, via: '{close.name}' is where the trip already was")
+            twice = next((q for k, q in enumerate(way) if any(geo.haversine(p.at, q.at) < TOO_SHORT for p in way[:k])), None)
+            if twice:
+                raise PlanError(f"{WHERE}, via: '{twice.name}' is twice in the trip, and each place goes once")
+            if passed and len(pieces_of(sp.get("times"))) > 2:
+                raise PlanError(f"{WHERE}: times are the seconds it leaves and arrives (\"0.5, 3\"); the stops come on the way")
             legs = [geo.great_circle(p.at, q.at) for p, q in zip(way, way[1:])]
             self.route = [[*legs[0], *(p for leg in legs[1:] for p in leg[1:])]]
             far = np.cumsum([0.0, *(geo.along(leg)[-1] for leg in legs)])
@@ -177,6 +175,18 @@ class Map(Scene):
         if z is None or not 0.2 <= z <= 8:
             raise PlanError(f"{WHERE}: zoom goes from 0.2 (further) to 8 (nearer), 1 is the usual one, not {sp['zoom']!r}")
         self.zoom = z
+
+    def _several(self, value) -> tuple[list[str], tuple]:
+        """(the places written in a key, the kinds they can be of)."""
+        stops, kinds = pieces_of(value), (CITY, COUNTRY, REGION)
+        if len(stops) == 2 and not any(c in str(value) for c in "@;|") and not isinstance(value, (list, tuple)):
+            whole = ", ".join(stops)                                 # "Cusco, Peru" is one place, not two
+            got = self.atlas.called(whole, self.st.language)
+            if len(got) == 1 and got[0].kind == REGION and self._neighbours(*stops):
+                kinds = (COUNTRY,)                                   # …but "Luxembourg, Belgium" are two countries
+            elif len(got) == 1:
+                stops = [whole]
+        return stops, kinds
 
     def _pin(self, text: str, key: str, kinds: tuple = (CITY, COUNTRY, REGION)) -> Pin:
         p = self.atlas.find(text, self.st.language, f"{WHERE}, {key}", kinds)
@@ -211,8 +221,10 @@ class Map(Scene):
             self.pins[0].lands, self.pins[1].lands = 0.12, self.arrives
             when = np.linspace(self.leaves, self.arrives, 200)
             for i, p in enumerate(self.pins[2:]):                     # a stop, when the marker is there; any other, on the way
-                done = self.legs[i + 1] if len(self.legs) > 2 else motion.ease_in_out((i + 1) / (alone + 1))
-                p.lands = float(np.interp(done, [self._gone(x) for x in when], when))
+                if len(self.legs) > 2:
+                    p.lands = float(np.interp(self.legs[i + 1], [self._gone(x) for x in when], when))
+                else:
+                    p.lands = self.leaves + (self.arrives - self.leaves) * (i + 1) / (alone + 1)
         elif alone:
             given = self.spec.get("times")
             each = given if isinstance(given, (list, tuple)) else [] if given is None or isinstance(given, (int, float)) else pieces_of(given)
@@ -255,7 +267,7 @@ class Map(Scene):
             value = round(value, places) if value < 1000 else round(value, -1)        # (two centers of cities: no more is known)
             self.amount = Amount("", value, "", places)
             self.figure_before, self.figure_after = "≈ ", f" {name}"
-            self.note = SAID[lang]["route" if self.by_land else "straight"]
+            self.note = SAID[lang]["route" if self.by_land else "legs" if len(self.legs) > 2 else "straight"]
         self.label = str(sp.get("label") or "").strip()
         if self.amount is None and self.label:                       # a figure said in the label is the figure: "51 million people"
             m = re.match(r"([^\w\s]?\s?[-+]?\d[\d.,]*\s?[%°]?)(?:\s+(.*))?$", self.label, re.S)

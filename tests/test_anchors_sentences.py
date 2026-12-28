@@ -188,3 +188,25 @@ def test_the_places_of_a_map_come_when_they_are_said_and_a_trip_keeps_its_pace()
     places = {"template": "map", "places": "Dublín; Virginia; Singapur"}
     assert at(places, "están en Dublín en Virginia y en Singapur", "es") == [2, 4, 7]
     assert at({"template": "map", "from": "Lima", "to": "Quito"}, "vuela de Lima a Quito", "es") is None
+
+
+@pytest.mark.parametrize("spec, text, language, expected", [
+    (number(36, "h"), "lee cada día y media hora después descansa treinta y seis horas", "es", [8]),
+    (number(90, "min"), "paga por hora y media comisión", "es", None),
+    (number(90, "min"), "cada hora y media docena de veces", "es", None),
+    (number(90, "min"), "an hour and a half million people", "en", None),
+    (number(1.5, "s"), "quedó segundo y medio equipo lloró", "es", None),
+    (number(150, "min"), "trabajas dos horas y media día tras día", "es", [1]),
+    (number(120, "min"), "trabajas dos horas y media día tras día", "es", None),
+    (number(15, "min"), "dura cinco cuartos de hora", "es", None),
+    (number(75, "min"), "dura cinco cuartos de hora", "es", [1]),
+    (number(15, "min"), "tarda una hora y tres cuartos de hora", "es", None),
+    (number(105, "min"), "tarda una hora y tres cuartos de hora", "es", [1]),
+    (number(30, "min"), "una hora menos media hora", "es", None),
+    (number(30, "min"), "la temperatura media hora a hora", "es", None),
+    (number(30, "min"), "media hora y pico", "es", None),
+    (number(30, "min"), "tarda media hora o más", "es", [1]),
+    (number(500, "GB"), "tiene medio tera de disco", "es", [1]),
+])
+def test_a_half_that_belongs_to_something_else(spec, text, language, expected):
+    assert at(spec, text, language) == expected

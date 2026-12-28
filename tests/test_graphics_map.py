@@ -210,6 +210,8 @@ def test_eight_places_and_zoom():
     ({"from": "Lima", "to": "Córdoba"}, "map', to: there are 4 places called 'Córdoba'.*Córdoba, Spain"),
     ({"places": "Lima", "via": "Quito"}, "'via' has the stops between"),
     ({"from": "Lima", "to": "Quito", "via": "Lima"}, "via: 'Lima' is where the trip already was"),
+    ({"from": "Madrid", "to": "Lima", "via": "Quito; Madrid; Cusco"}, "'Madrid' is twice in the trip"),
+    ({"from": "Madrid", "to": "Lima", "via": "Quito", "times": "1, 2, 3"}, "the seconds it leaves and arrives"),
     ({"places": "Atlantis"}, "map', places: no place called 'Atlantis'"),
     ({"highlight": "Kyoto Tower"}, "map', highlight: no place called"),
     ({"places": "; ".join(["Lima"] * 9)}, "takes 1 to 8 places, not 9"),
@@ -353,3 +355,8 @@ def test_no_footage_goes_behind_a_map(style):
     theme = build_theme({"decor": {"style": "flat"}} if style == "flat" else None)
     st = Stage(1080, 1920, theme, language="es", atlas=PackagedAtlas().load)
     assert not make_scene({"template": "map", "places": "Cusco"}, st).takes_footage()
+
+
+def test_a_stop_can_say_its_country():
+    s = scene(via="Lima, Peru", **{"from": "Madrid", "to": "Bogotá"})
+    assert [p.name for p in s.pins] == ["Madrid", "Bogotá", "Lima"] and s.amount and s.note == "in straight legs"
