@@ -132,6 +132,11 @@ def test_record_and_credits():
     assert fg.short_author("ZDF/Terra X/ T. Schultes") == "ZDF"
     for tail in ("Derivado de Luis", "Trabajo derivado: Luis", "derived from Luis", "basada en Luis", "adapted from Luis"):
         assert fg.short_author(f"User:Ana {tail}") == "Ana"
+        assert fg.short_author(tail) == tail                                    # nothing before it: said whole
+    assert fg.short_author("()") == ""
+    longer = "Trabajo derivado del original de Ana María de los Ángeles Fernández"
+    line = fg.credit_line({"source": "wikimedia", "author": longer, "license": "CC BY 4.0"})
+    assert longer in line and "desconocido" not in line
     assert fg.short_author("Philippine Government - Radio Television Malacañang") == "Philippine Government"
     assert fg.short_author("A very long collective name of many people") == "A very long collective…"
     assert fg.credits_text([stock, brand, stock], "en") == (

@@ -212,10 +212,11 @@ def subject(c: dict) -> frozenset[str]:
 
 def repeats_subject(c: dict, shown) -> bool:
     """Whether a clip shows again what one of the shown ones does (their subject()): two thirds of the words
-    of the shorter one, and at least two of them (or the one word both are)."""
+    of the shorter one, and at least two of them (or the one word both are). A person or a hand is in most
+    clips: sharing only that is not showing the same."""
     mine = subject(c)
     for other in shown:
-        both = len(mine & other)
+        both = len(mine & other) if (mine & other) - {"person", "hand"} else 0
         if both and (mine == other or (both >= 2 and both * 3 >= 2 * min(len(mine), len(other)))):
             return True
     return False
@@ -563,8 +564,13 @@ _AUTHOR_END = re.compile(r"\s*(?:\(|/|;|,|\s[-–—]\s|\b(?:(?:obra|trabajo) de
 
 def short_author(author, chars: int = LABEL_CHARS) -> str:
     """The author's name for the caption: up to the first note, list or parenthesis, at most
-    `chars` characters ("engineerguy (Bill Hammack, …)" → "engineerguy")."""
-    name = _AUTHOR_END.split(re.sub(r"^(?:user|usuario):\s*", "", plain(author), flags=re.I), maxsplit=1)[0].strip(" .·-")
+    `chars` characters ("engineerguy (Bill Hammack, …)" → "engineerguy"). A text that opens with one of those
+    is kept as it is ("Derivado de Ana"), in credits.txt up to three times as long: somebody has to be credited."""
+    whole = re.sub(r"^(?:user|usuario):\s*", "", plain(author), flags=re.I)
+    name = _AUTHOR_END.split(whole, maxsplit=1)[0].strip(" .·-")
+    if not words(name):
+        name = whole if words(whole) else ""
+        chars = chars * 3 if chars > LABEL_CHARS else chars
     if len(name) > chars:
         name = name[:chars].rsplit(" ", 1)[0].rstrip(" .,·-") + "…"
     return name

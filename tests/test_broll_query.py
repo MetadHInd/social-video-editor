@@ -82,6 +82,9 @@ def test_what_a_clip_shows_is_read_from_its_title_or_its_page():
     assert fg.repeats_subject(clip(title="", page=page), shown)
     assert not fg.repeats_subject(clip(title="A phone on a table"), shown)
     assert not fg.repeats_subject(clip(), shown | {frozenset()})
+    cup = {fg.subject({"title": t}) for t in ("Person holding a cup", "Hands", "A woman")}
+    assert not any(fg.repeats_subject(clip(title=t), cup) for t in ("Man holding a book", "Hand", "People"))
+    assert fg.repeats_subject(clip(title="Man holding a cup"), cup)
 
 
 def test_another_subject_settles_close_scores_only():
