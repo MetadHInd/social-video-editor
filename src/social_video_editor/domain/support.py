@@ -30,6 +30,7 @@ import re
 
 from .decide import Decide, Option, Question, ask
 from .graphics.icons import ALONE, find_icon
+from .numbers import LONE, SCALES, SPELLED, spelled
 from .script import tokens
 
 MAX_ITEMS = 6               # notes in one overlay (the callouts template has six places)
@@ -53,6 +54,7 @@ PRONOUN_AFTER = {"es": (set("la las los".split()), set("si que no se y ya cuando
 OPENING_SECONDS = 1.0       # nothing over the presenter's face at the very start of the video
 LAST_SECONDS = 0.5          # a note needs at least this long before the presenter stops being alone on screen
 _FIGURE = re.compile(r"^[¿¡(\"']*([-+]?\d[\d.,]*\s?%?)[)\"'.,;:!?]*$")
+_CLOSING = tuple(",;:.?!…")
 _EDGES = "¿?¡!.,;:()\"'«»…"
 # words that read badly alone: verbs with a pronoun stuck to them, gerunds, adverbs ("traerlas", "abriendo", "really")
 _WEAK = {"es": re.compile(r"(?:[aei]r(?:l[aeo]s?|[mts]e|nos)|[ai]ndo|iendo|mente)$"),
@@ -94,6 +96,11 @@ def _clean(word: str) -> str:
     return word.strip(_EDGES + " ")
 
 
+def _ends(word: str) -> bool:
+    """Whether a word closes its clause ("10,"): what comes after it is not its unit."""
+    return str(word).rstrip()[-1:] in _CLOSING
+
+
 def _label(word: str) -> str:
     w = _clean(word)
     return w[:1].upper() + w[1:]
@@ -109,7 +116,8 @@ def sentence_notes(words: list[list], language: str = "es", key_word: bool = Fal
 
 
 def _candidates(words: list[list], language: str, key_word: bool) -> list[dict]:
-    """Every note the rules offer, each with "conf" (CONFIDENCE) and "word" (as written)."""
+    """Every note the rules offer, each with "conf" (CONFIDENCE) and "word" (as written);
+    a figure also "over": when the other words of its label are said."""
     stop = STOPWORDS.get(language, STOPWORDS["en"])
     weak = _WEAK.get(language, _WEAK["en"])
     verb_like = _VERB_LIKE.get(language)
@@ -117,24 +125,33 @@ def _candidates(words: list[list], language: str, key_word: bool) -> list[dict]:
     pronouns, openers = PRONOUN_AFTER.get(language, PRONOUN_AFTER["en"])
     lower = [_clean(w).lower() for w, _s, _e in words]                    # as written (accents kept: "tú" is not "tu")
     plain = ["".join(tokens(w)) if w.isalpha() else "" for w in lower]
-    out, used, unit = [], set(), -1
+    out, used, units = [], set(), set()                                   # units: words already shown with a figure
+    part = {i for i, t in enumerate(plain) if t in SCALES and i           # "veinticinco mil", "half a million": not alone
+            and (any(x in SPELLED and x not in LONE for x in tokens(lower[i - 1])) or {"medio", "half"} & set(plain[max(i - 2, 0):i]))}
 
     def note(i: int, label: str, icon: str | None, kind: str, conf: float) -> dict:
         return {"label": label, "icon": icon, "t": float(words[i][1]), "kind": kind, "conf": conf,
                 "word": _clean(words[i][0])}
 
     for i, (word, start, _end) in enumerate(words):
-        if i == unit:                                         # already shown as the unit of a figure
+        if i in units:
             continue
         figure = _FIGURE.match(word)
         if figure:
-            label = figure.group(1).strip().rstrip(".,")
-            if i + 1 < len(words) and lower[i + 1].isalpha() and len(lower[i + 1]) >= 2 and plain[i + 1] not in stop:
-                label, unit = f"{label} {_clean(words[i + 1][0])}", i + 1     # "2 minutes", "20 apps"
-            out.append(note(i, label, None, "figure", CONFIDENCE["figure"]))
+            label, got = figure.group(1).strip().rstrip(".,"), spelled([str(w[0]) for w in words], i)
+            at = got[1] - 1 if got else i
+            for k in range(i + 1, at + 1):                                   # "17 mil", "2 mil 500", "3 million"
+                units.add(k)
+                label = f"{label} {_clean(words[k][0])}"
+            if at + 1 < len(words) and lower[at + 1].isalpha() and len(lower[at + 1]) >= 2 and plain[at + 1] not in stop \
+                    and not _ends(words[at][0]):
+                units.add(at + 1)
+                label = f"{label} {_clean(words[at + 1][0])}"             # "2 minutes", "20 apps", "17 mil apps"
+            out.append({**note(i, label, None, "figure", CONFIDENCE["figure"]),
+                        "over": [float(words[k][1]) for k in sorted(units) if k > i]})
             continue
         token = "".join(tokens(lower[i]))
-        if len(token) < 3 or token in stop or token in ALONE:
+        if len(token) < 3 or token in stop or token in ALONE or i in part:
             continue
         icon = find_icon(lower[i])
         if icon:
@@ -151,7 +168,7 @@ def _candidates(words: list[list], language: str, key_word: bool) -> list[dict]:
             out.append(note(i, _label(word), None, "word", sure))
     taken = {n["t"] for n in out}
     good = [(len(t), i) for i, t in enumerate(plain) if t and t not in stop and not weak.search(t)
-            and float(words[i][1]) not in taken and i != unit]
+            and float(words[i][1]) not in taken and i not in units | part]
     out += [note(i, _label(words[i][0]), None, "emphasis", CONFIDENCE["emphasis"]) for n, i in good if n >= KEY_WORD_LETTERS]
     if not out and key_word:
         short = [x for x in good if x[0] >= SHORT_KEY_WORD]
@@ -179,11 +196,11 @@ def _extra_words(words: list[list], language: str, taken: set[float], shown: set
     icons = {n["icon"] for n in sure or [] if n.get("icon")}
     out = []
     for i, (word, start, _end) in enumerate(words):
-        if _FIGURE.match(word) or (i and _FIGURE.match(words[i - 1][0])):    # a figure and its unit are a note already
+        if _FIGURE.match(word):
             continue
         token = "".join(tokens(_clean(word).lower()))
         label = _label(word)
-        if (len(token) < NOUN_LETTERS or token in stop or token in ALONE or weak.search(token)
+        if (len(token) < NOUN_LETTERS or token in stop or token in ALONE or token in SCALES or weak.search(token)
                 or float(start) in taken or label.lower() in shown):
             continue
         if sure is not None and (_stem(label) in stems or find_icon(_clean(word).lower()) in icons):
@@ -207,7 +224,7 @@ def _notes(words: list[list], language: str, key_word: bool, decide: Decide | No
             find_icon(n["word"].lower()) in sure_icons
 
     unsure = [n for n in out if n["conf"] < SURE and not again(n)]
-    extra = _extra_words(words, language, {n["t"] for n in out}, {n["label"].lower() for n in out},
+    extra = _extra_words(words, language, {t for n in out for t in (n["t"], *n.get("over", ()))}, {n["label"].lower() for n in out},
                          [n for n in out if n["conf"] >= SURE])
     if unsure or extra:
         options: dict[str, str] = {}

@@ -343,11 +343,13 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
     turned_down = {tuple(x) for x in svc.projects.read_json(rejected_path) or [] if isinstance(x, list) and len(x) == 2}
     taken = set()                           # clips the video already shows: never the same one in two places
     authors = set()                         # …and who filmed them: another author's clips are tried first
+    subjects: set[frozenset] = set()        # …and what they show: so are the ones that show something else
     for _, c in cues:
         rec = records.get(str(c.get("file") or ""))
         if rec and not force and svc.projects.exists(project.dir / str(c["file"])):
             taken.add((rec.get("source"), _clip_id(str(c["file"]), rec)))
             authors.add(footage.author_key(rec))
+            subjects.add(footage.subject(rec))
     for i, c in cues:
         query = str(c.get("query") or "").strip()
         entry = {"n": i, "query": query, "status": "missing", "file": c.get("file"), "notes": [], "candidates": []}
@@ -405,7 +407,8 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
                 entry["candidates"] = ranked[:SHOWN]
                 break
             got = _take(svc, project, src, ranked, query, need, s, looker, entry, said,
-                        frozenset() if _retry else authors)         # after a "no", the clips' own order decides
+                        frozenset() if _retry else authors,         # after a "no", the clips' own order decides
+                        frozenset() if _retry else subjects)
             if got is None:
                 continue
             cand, piece_file, start, score, piece, focus, fit, interest = got
@@ -430,6 +433,7 @@ def fetch_broll(svc: Services, project: Project, dry_run: bool = False, force: b
                                       f"(broll.max_seconds.{src.kind})")
             taken.add((cand.get("source"), str(cand.get("id"))))
             authors.add(footage.author_key(cand))
+            subjects.add(footage.subject(cand))
             if old and old != file and svc.projects.is_gone(project.dir / old, project.dir / footage.FOLDER):
                 records.pop(old, None)              # a clip replaced but still there keeps its record (unused now)
             entry.update(status="fetched", file=file, source=name, author=cand.get("author"),
@@ -609,13 +613,14 @@ def _mark_used(svc: Services, project: Project, plan: dict, records: dict[str, d
 
 
 def _by_stills(svc: Services, project: Project, src, ranked: list[dict], query: str, said: str, need: float, s: dict,
-              looker: _Looker, entry: dict, authors: set | frozenset = frozenset()) -> tuple[list[dict], list[dict]]:
+              looker: _Looker, entry: dict, authors: set | frozenset = frozenset(),
+              subjects: set | frozenset = frozenset()) -> tuple[list[dict], list[dict]]:
     """(the order to try them, the plain order) of the candidates. Plain: the candidates in the order their stills say (the ones that look like what is said and alive
     first); the ones whose still is clearly off are left out. Without the vision model, or without
-    stills, the order is kept. To try: close scores settled by who filmed them (footage.new_authors_first)."""
+    stills, the order is kept. To try: close scores settled by who filmed them and what they show (footage.new_authors_first)."""
     def as_ranked() -> tuple[list[dict], list[dict]]:          # the score footage.rank gave them
         marks = [footage.fit(c, looker.W, looker.H, need) - 0.04 * k for k, c in enumerate(ranked)]
-        return footage.new_authors_first(ranked, authors, marks, CLOSE_FIT), ranked
+        return footage.new_authors_first(ranked, authors, marks, CLOSE_FIT, subjects), ranked
 
     pool = ranked[:max(int(s["thumbnails"]), 0)]
     if not looker.ok or not pool:
@@ -648,35 +653,38 @@ def _by_stills(svc: Services, project: Project, src, ranked: list[dict], query: 
     if off:
         entry["notes"].append(f"{src.name}: {off} of {len(pool)} left out by their still (off the subject or dull)")
     plain, rest = [c for _, _, c in keep], ranked[len(pool):]
-    return footage.new_authors_first(plain, authors, [x[0] for x in keep], CLOSE_LOOK) + rest, plain + rest
+    return footage.new_authors_first(plain, authors, [x[0] for x in keep], CLOSE_LOOK, subjects) + rest, plain + rest
 
 
 def _take(svc: Services, project: Project, src, ranked: list[dict], query: str, need: float, s: dict,
-          looker: _Looker, entry: dict, said: str = "", authors: set | frozenset = frozenset()):
+          looker: _Looker, entry: dict, said: str = "", authors: set | frozenset = frozenset(),
+          subjects: set | frozenset = frozenset()):
     """Downloads the best candidates of one source and keeps the one that shows the query best and no
     printed text → (candidate, its piece in the project cache, start inside it, score, piece of the original,
     focus, fit, interest) or None.
     Only the piece that is used is kept (plus PAD on each side): a stock clip is cut out of the download,
     an official one is downloaded again as that piece alone, in full quality.
 
-    Another author's clips go first (authors: the ones already shown), but that only adds tries: if none of
-    them will do, the ones the plain order would have tried are tried too."""
+    Another author's clips go first (authors: the ones already shown), and the ones of another subject (subjects:
+    footage.subject of the ones already shown), but that only adds tries: if none of them will do, the ones the
+    plain order would have tried are tried too."""
     several = max(int(s["candidates"]), 1) if looker.ok else 1      # nothing to compare them with: the first is taken
     tries = several + EXTRA_TRIES
-    preferred, plain = _by_stills(svc, project, src, ranked, query, said, need, s, looker, entry, authors)
+    preferred, plain = _by_stills(svc, project, src, ranked, query, said, need, s, looker, entry, authors, subjects)
     looked: list[dict] = []
     for order in (preferred, plain[:tries]):
         got = _best_of(svc, project, src, [c for c in order if c not in looked], several, tries, looked, query, need, s,
-                       looker, entry, said)
+                       looker, entry, said, subjects)
         if got is not None:
             return got
     return None
 
 
 def _best_of(svc: Services, project: Project, src, order: list[dict], several: int, tries: int, looked: list[dict], query: str,
-             need: float, s: dict, looker: _Looker, entry: dict, said: str):
+             need: float, s: dict, looker: _Looker, entry: dict, said: str, subjects: set | frozenset = frozenset()):
     """_take for one order of the candidates: `several` clips that pass are compared, out of `tries` downloads at
-    most. looked: every candidate downloaded is added to it."""
+    most; one that repeats a subject of the video needs to be CLOSE_LOOK better. looked: every candidate downloaded
+    is added to it."""
     folder = project.cache / PREVIEWS / "piece"
     tried: list[tuple[float, int, dict, Path, dict]] = []
     downloads = 0
@@ -708,6 +716,8 @@ def _best_of(svc: Services, project: Project, src, order: list[dict], several: i
             svc.projects.remove(path)
             continue
         value = float("-inf") if seen["score"] is None else float(seen["score"]) + INTEREST_WEIGHT * float(seen["interest"] or 0)
+        if footage.repeats_subject(cand, subjects):
+            value -= CLOSE_LOOK
         tried.append((value, -k, cand, path, seen))
     if not tried:
         return None

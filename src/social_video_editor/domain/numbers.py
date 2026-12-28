@@ -50,11 +50,26 @@ def _digits(raw: str) -> float | None:
         return None
 
 
+def _goes_on(words: list[str], k: int, scale: int) -> bool:
+    """Whether the digits of word k go on with a number whose last word was `scale`: before another scale ("2 mil 500
+    millones", "3 million 200 thousand"), or three of them after "mil" ("2 mil 500"; not "2 mil 20 veces")."""
+    raw = _clean(words[k])
+    if not raw.isdigit() or not 1 <= int(raw) < 1000:
+        return False
+    nxt = tokens(_clean(words[k + 1])) if k + 1 < len(words) and not words[k].rstrip().endswith(_EDGE) else []
+    size = SCALES.get(nxt[0], 0) if len(nxt) == 1 else 0
+    if 0 < size < scale or (size > scale and int(raw) >= 100):
+        return True
+    return scale == 1000 and int(raw) >= 100 and "".join(tokens(words[k - 1])) == "mil"
+
+
 def spelled(words: list[str], i: int) -> tuple[float, int] | None:
     """The number said from word i on, in digits or in words, and the index after it:
-    "ciento sesenta y uno" → 161, "fifty-four" → 54, "17 mil" → 17000, "two million" → 2000000.
+    "ciento sesenta y uno" → 161, "fifty-four" → 54, "17 mil" → 17000, "2 mil 500" → 2500, "two million" → 2000000.
+    A scale larger than the one before it multiplies all that was said: "2 mil 500 millones" → 2500 millions.
     A word that ends a clause ("10,") ends the number."""
     total, group, last, end, said = 0.0, 0.0, None, i, False
+    scale, whole = 0, None                                  # the last scale said; (value, index after it) up to it
     k = i
     while k < len(words):
         raw = _clean(words[k])
@@ -70,15 +85,24 @@ def spelled(words: list[str], i: int) -> tuple[float, int] | None:
         if k == i and _digits(raw) is not None and "%" not in raw[:-1]:
             group, last, said = _digits(raw) or 0.0, None, True
             end = k + 1
+        elif scale and not group and _goes_on(words, k, scale):
+            group, last = float(raw), None
+            end = k + 1
         elif parts and all(p in SPELLED or p in SCALES or p == "hundred" for p in parts):
             ok = True
             for p in parts:
                 if p in SCALES:
-                    if not said and not group and SCALES[p] > 1000:      # "millones" alone is not a figure
+                    size = SCALES[p]
+                    if not said and not group and size > 1000:      # "millones" alone is not a figure
                         ok = False
                         break
-                    total += (group or 1) * SCALES[p]
-                    group, last = 0.0, None
+                    if scale and (size == scale or (size > scale and total >= size)):      # "20 mil 30 mil": two numbers
+                        return whole
+                    if size > scale:
+                        total = ((total + group) or 1) * size
+                    else:
+                        total += (group or 1) * size
+                    group, last, scale = 0.0, None, size
                 elif p == "hundred":
                     if group >= 100 or (said and not group):
                         ok = False
@@ -94,6 +118,8 @@ def spelled(words: list[str], i: int) -> tuple[float, int] | None:
             if not ok:
                 break
             end = k + 1
+            if parts[-1] in SCALES:
+                whole = (total, end)
         else:
             break
         if words[k].rstrip().endswith(_EDGE):

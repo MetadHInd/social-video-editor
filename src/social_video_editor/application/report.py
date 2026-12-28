@@ -30,6 +30,7 @@ from ..domain.pieces import Group, Sequence
 from ..domain.timebase import mmss
 from ..domain.timeline import compute_timeline
 from . import backdrops
+from .adjusted import split, told
 from .analyze import expand_sources, resolve_source_id
 from .broll_unused import unused_footage
 from .cutaways import footage_rule
@@ -133,11 +134,10 @@ def todo(r: dict) -> list[dict]:
     if pr and pr["low_confidence"]:
         add(f"{pr['low_confidence']} products of low confidence (marked ?)",
             "look: sve thumbs <project> --source S --start A --end B")
-    adjusted = (r.get("review") or {}).get("settings") or {}
-    if adjusted:
-        said = ", ".join(f"{k}.{x}: {y!r}" for k, vals in adjusted.items() if isinstance(vals, dict) for x, y in vals.items())
-        add(f"sve make renders with settings it adjusted ({said}; review.json)",
-            "copy them into project.yaml settings so sve render uses them too")
+    held = (r.get("review") or {}).get("settings") or {}
+    if held:
+        add(f"sve make adjusted settings, sve render uses them too ({told(held)}; review.json)",
+            "fine as it is; to choose the value yourself, change it in project.yaml: yours wins")
     fo = r.get("footage")
     if fo and fo["unused"]:
         add(f"{fo['unused']} clips in footage/ no plan uses ({megabytes(fo['bytes'])})",
@@ -150,7 +150,7 @@ def todo(r: dict) -> list[dict]:
 def _review(svc: Services, project: Project) -> dict | None:
     """<project>/review.json: what the last `sve make` fixed by itself and the decisions it left."""
     data = svc.projects.read_json(project.dir / review.REVIEW_FILE)
-    return data if isinstance(data, dict) else None
+    return {**data, "settings": split(project, data).held} if isinstance(data, dict) else None
 
 
 def _sources(svc: Services, project: Project) -> list[dict]:

@@ -114,7 +114,10 @@ def cmd_plan(svc, a):
 
 
 def cmd_render(svc, a):
+    from .application import adjusted
+
     p = _project(svc, a.project)
+    p = adjusted.with_settings(p, adjusted.load(svc, p))
     profile = canonical_profile(profile_name(a.profile))
     if getattr(a, "short", None) or getattr(a, "shorts", False):
         from .application.render import render_shorts

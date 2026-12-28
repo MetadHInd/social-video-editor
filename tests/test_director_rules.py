@@ -30,6 +30,15 @@ def data(text: str) -> dict | None:
      ["No usan el procesador", "Casi no gastan batería", "Vuelven al instante"]),
     ("Son baratas y casi no pesan, por eso se venden rápido.",                 # "A y B, por eso C"
      ["Son baratas", "Casi no pesan", "Por eso se venden rápido"]),
+    ("Son baratas, no pesan y se guardan solas.", ["Son baratas", "No pesan", "Se guardan solas"]),
+    ("It's fast, it's cheap and it's light.", ["It's fast", "It's cheap", "It's light"]),
+    ("Es barato, dura más y lo llevas en el bolsillo.", ["Es barato", "Dura más", "Lo llevas en el bolsillo"]),
+    ("Es barato, no se calienta y tú eliges el color.", ["Es barato", "No se calienta", "Tú eliges el color"]),
+    ("Es rápido, no pesa y lo cargas en una hora.", ["Es rápido", "No pesa", "Lo cargas en una hora"]),
+    ("Es gratis, no pide permisos y lo instalas en un minuto.", ["Es gratis", "No pide permisos", "Lo instalas en un minuto"]),
+    ("Es barato, lo llevas contigo, dura más y no pesa.", ["Es barato", "Lo llevas contigo", "Dura más", "No pesa"]),
+    ("Fast, cheap, and it never crashes.", ["Fast", "Cheap", "It never crashes"]),
+    ("Lo bueno, lo malo y lo más caro.", ["Lo bueno", "Lo malo", "Lo más caro"]),
 ])
 def test_a_list_is_items_with_commas_and_one_last_join(text, items):
     assert director.enumeration(text) == items
@@ -42,6 +51,14 @@ def test_a_list_is_items_with_commas_and_one_last_join(text, items):
     "Lo pesé y son dos kilos por bolsa y tres kilos por caja.",                # no commas: "A y B y C"
     "You heard it ring, but it did not, you look and nothing, and you were not even near it.",
     "Pero si las guardas, se van al cajón y vuelven.",
+    "Oíste el timbre de la casa, lo buscaste, y no había nadie.",               # one thing after another
+    "Oíste sonar el timbre; Lo buscaste; y nada.",
+    "Oíste un ruido, miraste la ventana y lo buscaste.",
+    "Oyes un ruido, miras la ventana y no había nadie.",
+    "El timbre suena, tú lo miras y no hay nadie.",
+    "Abres la puerta, la cierras y la vuelves a abrir.",
+    "You hear it ring, you check it, and nothing is there.",
+    "The bell rang, you looked, and it was nobody.",
     "Uno, dos",
 ])
 def test_clauses_one_after_another_are_not_a_list(text):
@@ -58,6 +75,7 @@ def test_clauses_one_after_another_are_not_a_list(text):
     ("It takes one hundred and sixty-one seconds to boil.", "161", "seconds"),
     ("There are fifty-four chairs in the room.", "54", "chairs"),
     ("Mil sillas plegables.", "1000", "sillas"),
+    ("Hay 2 mil 500 sillas en el salón.", "2500", "sillas"),
     ("Dos mil quinientos pasos al día.", "2500", "pasos"),
     ("Lo pesé: un kilo más cada vez.", None, None),                       # "un kilo": not a unit the engine knows
     ("Lo medí: un segundo más cada vez.", "1", "segundo"),               # "un" with a unit is a figure
@@ -169,3 +187,26 @@ def test_a_sentence_with_many_things_asks_about_a_shortlist_of_illustrations():
     director.card({"words": words, "start": 0.0, "text": text}, 0.0, "laptop", last="scene", decide=fake)
     (q,) = [q for q in fake.asked if q.topic == "icon"]
     assert q.values()[-1] == "none" and len(q.values()) <= 7 and "laptop" in q.values()
+
+
+def test_an_amount_of_money_in_thousands_keeps_all_of_it():
+    got = director.figure(words_of("Cuesta $17 mil al mes."))
+    assert (got["value"], got["prefix"], got["label"], got["sub"]) == ("17000", "$", "Cuesta", "al mes")
+    assert director.figure(words_of("Cuesta $17 al mes.")) is None                # not in thousands: as before
+    for text, value, prefix, sub in (("Cuesta $2 mil 500 millones.", "2500000000", "$", None), ("Cuesta US$3 mil.", "3000", "US$", None),
+                                     ("Cuesta $19 mil millones.", "19000000000", "$", None),
+                                     ("It costs $17 thousand to repair.", "17000", "$", "to repair"),
+                                     ("Cuesta $17 mil y dura tres años.", "17000", "$", "y dura tres años")):
+        got = director.figure(words_of(text))
+        assert (got["value"], got["prefix"], got.get("sub"), got.get("unit")) == (value, prefix, sub, None), text
+
+
+@pytest.mark.parametrize("text", ["Los medimos 30 %, luego 10 %.", "Las usamos 3 horas, luego 5 horas."])
+def test_a_bar_is_never_named_by_we_and_a_verb(text):
+    assert director.comparison(words_of(text)) is None
+
+
+def test_a_noun_that_ends_like_a_verb_still_names_its_bar():
+    assert director.comparison(words_of("Los tramos 30 %, los clavos 10 %."))["data"].startswith("Tramos:30")
+    assert director.comparison(words_of("Los gramos 30 %, los litros 10 %."))["data"] == "Gramos:30, Litros:10"
+    assert director.comparison(words_of("Los kilogramos 30 %, los litros 10 %."))["data"] == "Kilogramos:30, Litros:10"
