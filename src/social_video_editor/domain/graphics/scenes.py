@@ -130,7 +130,17 @@ ENERGY = {"bateria", "baterias", "pila", "pilas", "energia", "cargador", "cargad
 ENERGY_ONLY = {"carg": "wait", "cargu": "wait", "save": "store"}   # without energy in the sentence: loading, saving a file
 NEGATIONS = {"no", "nunca", "jamas", "ni", "tampoco", "sin", "not", "never", "without", "nor", "dont", "doesnt", "didnt",
              "cant", "cannot", "wont", "isnt", "arent", "wasnt", "werent", "shouldnt", "wouldnt", "couldnt", "havent",
-             "hasnt", "neednt", "mustnt"}
+             "hasnt", "neednt", "mustnt", "aint", "ningun", "ninguna", "ninguno", "nadie", "nobody", "none", "hardly", "barely",
+             "evita", "evitar", "evitas", "evitan", "evitando", "evite", "eviten", "avoid", "avoids", "avoiding"}
+NOT_ONLY = {"solo", "solamente", "only", "just"}         # "no solo la cierra", "not just faster": it does
+CEASE = {"deja", "dejas", "deje", "dejen", "dejan", "dejar", "dejaste", "dejemos"}      # "deja de cerrarlas"
+CEASE_EN = {"stop", "stops", "stopped", "stopping", "quit"}                             # "stop closing them"
+INSTEAD = (("en", "vez", "de"), ("en", "lugar", "de"), ("instead", "of"), ("rather", "than"))    # right before the verb
+STATES_EN = {"open", "close", "clear", "clean"}          # also adjectives: "the app is open", "a close friend"
+SHOPS_EN = {"store", "stores"}                           # after an article, a shop: "the app store"
+ARTICLES_EN = {"a", "an", "the", "this", "your", "my", "his", "her", "our", "their", "its"}
+BEING_EN = {"is", "are", "was", "were", "be", "been", "being", "am", "it's", "that's", "they're", "you're", "stay", "stays",
+            "stayed", "left", "leave", "leaves", "leaving", "keep", "keeps", "kept", "keeping", "very"}
 CLAUSE = {"pero", "sino", "y", "e", "o", "u", "porque", "cuando", "si", "aunque", "mientras", "entonces", "pues",
           "but", "and", "or", "because", "when", "if", "although", "while", "then", "so"}
 NEGATION_REACH = 5          # words a negation reaches forward ("no tienes que limpiarlo", "you don't have to clean it")
@@ -188,17 +198,40 @@ def _read(word: str) -> tuple[str, str, bool] | None:
 def negated(words, i: int) -> bool:
     """Whether word i is under a negation said before it in the same clause ("no tienes que limpiarlo",
     "sin cerrarla", "you don't have to clean it"); a comma, a period or a word that starts a new clause
-    ("pero", "y", "but") ends its reach."""
+    ("pero", "y", "but") ends its reach. So do "deja de cerrarla", "stop closing it", "en vez de cerrarla"
+    and "instead of closing it", for the verb right after them."""
+    before = [_plain(w) for w in words[max(i - 3, 0):i]]
+    if before[-2:-1] and before[-2] in CEASE and before[-1] == "de":
+        return True
+    if before and before[-1] in CEASE_EN and _plain(words[i]).endswith("ing"):
+        return True
+    if any(tuple(before[-len(x):]) == x for x in INSTEAD):
+        return True
     for j in range(i - 1, max(i - 1 - NEGATION_REACH, -1), -1):
         raw = str(words[j])
         if raw.rstrip()[-1:] in ",.;:!?…":
             return False
         w = _plain(raw).replace("'", "").replace("’", "")
         if w in NEGATIONS:
-            return True
+            return not (w in ("no", "not") and j + 1 < i and _plain(words[j + 1]) in NOT_ONLY)
         if w in CLAUSE:
             return False
     return False
+
+
+def _describes(plain: list[str], i: int) -> bool:
+    """Whether an English word that is also a verb says how a thing is, or names a shop ("the app is open",
+    "leave it open", "a close friend", "close to you", "the store")."""
+    w = plain[i]
+    before = plain[i - 1].replace("’", "'") if i else ""
+    if w in SHOPS_EN:
+        return before in ARTICLES_EN or before == "app"
+    if w not in STATES_EN:
+        return False
+    if w == "close" and plain[i + 1:i + 2] == ["to"]:
+        return True
+    held = before in ("it", "them") and i > 1 and plain[i - 2] in BEING_EN
+    return before in ARTICLES_EN | BEING_EN or held
 
 
 def actions_in(words) -> list[tuple[str, int, bool]]:
@@ -212,7 +245,7 @@ def actions_in(words) -> list[tuple[str, int, bool]]:
     out = []
     for i, w in enumerate(plain):
         found = _read(w)
-        if found is None or negated(words, i):
+        if found is None or _describes(plain, i) or negated(words, i):
             continue
         name, what, clear = found
         if not energy and what in ENERGY_ONLY:
