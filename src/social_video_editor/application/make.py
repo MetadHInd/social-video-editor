@@ -15,7 +15,8 @@ one is rendered (`review.keep_attempts: true` keeps them), so one run leaves one
 folder that existed before the run is never touched.
 
 Remedies that are settings (the music level under the voice) are not written to project.yaml: they
-are kept in <project>/review.json ("settings"), used by every later `sve make` and shown by `sve report`.
+are kept in <project>/review.json, used by every later `sve make` and `sve render` (application/adjusted.py)
+and shown by `sve report`.
 
 It can be run again: a plan that exists is kept, clips already fetched and segments already
 rendered are reused. What was fixed and the decisions left are written to <project>/review.json
@@ -23,15 +24,14 @@ rendered are reused. What was fixed and the decisions left are written to <proje
 """
 from __future__ import annotations
 
-import copy
-import dataclasses
-
 from ..domain import review
 from ..domain import pip as pip_window
 from ..domain.cutaways import READ_SECONDS, resolve, sentence_spans
 from ..domain.models import Project
 from ..domain.timeline import absolute_texts, compute_timeline
 from ..log import log
+from . import adjusted
+from .adjusted import with_settings
 from .analyze import prepare_sources
 from .broll import broll_lines, fetch_broll
 from .cutaways import entrance_of
@@ -57,19 +57,6 @@ def layout(svc: Services, project: Project, plan: dict) -> review.Layout:
     indexed = {**plan, "texts": [dict(t, _i=k) for k, t in enumerate(plan.get("texts") or []) if isinstance(t, dict)]}
     texts = [(int(t["_i"]), float(t["start"]), float(t["end"])) for t in absolute_texts(indexed, tl)]
     return review.Layout(placed, minimum, sentence_spans(plan, tl), tl.total, texts)
-
-
-def with_settings(project: Project, adjust: dict) -> Project:
-    """The project with the settings `sve make` adjusted (review.json "settings") over its own."""
-    if not adjust:
-        return project
-    cfg = copy.deepcopy(project.cfg)
-    for section, values in adjust.items():
-        if isinstance(values, dict) and isinstance(cfg.get(section), dict):
-            cfg[section].update(values)
-        else:
-            cfg[section] = copy.deepcopy(values)
-    return dataclasses.replace(project, cfg=cfg)
 
 
 class _Sources:
@@ -100,8 +87,7 @@ def make(svc: Services, project: Project, final: bool = False, force: bool = Fal
     explainer = bool(project.cfg.get("explainer"))
     r = review.settings(project.cfg)
     rounds = max(int(r["rounds"]), 1)
-    saved = svc.projects.read_json(project.dir / review.REVIEW_FILE)
-    adjust: dict = copy.deepcopy((saved or {}).get("settings") or {}) if isinstance(saved, dict) else {}
+    adjust = adjusted.load(svc, project)
     work = with_settings(project, adjust)
     sources = _Sources(svc, project)
     tried: set[str] = set()
@@ -148,7 +134,7 @@ def make(svc: Services, project: Project, final: bool = False, force: bool = Fal
               "shorts": made_shorts}
     svc.projects.write_json(project.dir / review.REVIEW_FILE, {
         "version": checked["version"] if checked else None, "renders": renders, "fixed": fixed,
-        "pending": result["pending"], **({"settings": adjust} if adjust else {})})
+        "pending": result["pending"], **adjusted.record(project, adjust)})
     return result
 
 
@@ -226,9 +212,8 @@ def make_lines(result: dict) -> list[str]:
         lines.append(f"Fixed by the engine ({len(result['fixed'])}, {result.get('renders', 1)} render(s)):")
         lines += [f"  ✓ {x}" for x in result["fixed"]]
     if result.get("settings"):
-        lines.append("Settings this sve make renders with (review.json; add them to the project to keep them in "
-                     "sve render): " + ", ".join(f"{s}.{k}={v!r}" for s, vals in result["settings"].items()
-                                                 for k, v in vals.items()))
+        lines.append("Settings adjusted by sve make (review.json; sve render uses them too): "
+                     + adjusted.told(result["settings"]))
     for s in result.get("shorts") or []:
         sc = s["check"]
         lines.append(f"Short {s['name']}: {s['video']} — {'OK' if sc['ok'] else 'PROBLEMS'} "

@@ -926,8 +926,9 @@ its own number (`v1Borrador_2` when two rounds were needed). A folder that exist
 touched. `review.keep_attempts: true` keeps every attempt.
 
 **Settings it adjusts.** A remedy that is a setting (the music level) is not written to project.yaml: it is
-kept in `review.json` (`"settings"`), used by every later `sve make`, printed, and listed under `TO DO` by
-`sve report` (copy it into the project's settings so `sve render` uses it too).
+kept in `review.json` (`"settings"`), used by every later `sve make` and `sve render` (both say so in the log),
+and listed under `TO DO` by `sve report`. `"settings_from"` is what the project said at that moment: when you
+change that setting in project.yaml afterwards, yours is used and the adjusted one is not.
 
 What was fixed and the **decisions** left — each with its options — are printed and written to
 `<project>/review.json`; `sve report` shows them first, under `TO DO` (and a count under `MAKE`). That list is the only thing a person
