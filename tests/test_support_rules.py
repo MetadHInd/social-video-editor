@@ -72,3 +72,18 @@ def test_a_long_sentence_asks_about_as_many_words_as_there_are_letters():
     rec = dd.Recorder()
     support._notes(words(text), "es", True, rec)
     assert all(len(q.options) <= support.MAX_OPTIONS for q in rec.asked.values())
+
+
+def test_a_figure_in_thousands_is_one_note_with_what_it_counts():
+    def labels(text: str) -> list[str]:
+        return [n["label"] for n in support.sentence_notes(words(text), "es", True)]
+
+    assert labels("Hay 17 mil sillas.") == ["17 mil sillas"]
+    assert labels("Hay 2 mil 500 sillas.") == ["2 mil 500 sillas"]
+    assert "1,000" in labels("Son 1,000, dicen todos.")                      # a comma: "dicen" is not its unit
+    assert not {"Thousand", "Millón"} & {*labels("twenty-five thousand"), *labels("medio millón")}
+
+
+def test_the_words_of_a_figure_are_not_offered_again():
+    assert not {"Mil", "Sillas"} & set(offered("Hay 17 mil sillas plegadas en el sótano."))
+    assert not {"Sillas"} & set(offered("Hay 20 sillas plegadas y luego 30 mesas grandes."))

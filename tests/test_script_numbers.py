@@ -75,4 +75,7 @@ def test_a_different_number_does_not_match():
 def test_the_director_reads_figures_as_before():
     assert director.spelled("ciento sesenta y uno".split(), 0) == (161, 4)
     assert director.spelled("treinta y dos sillas".split(), 0) == (32, 3)
+    assert director.spelled("2 mil 500 sillas".split(), 0) == (2500, 3)
+    assert director.spelled("2 mil, 500 sillas".split(), 0) == (2000, 2)          # a comma: another number
+    assert director.spelled("2 mil 20 veces".split(), 0) == (2000, 2)
     assert director.figure([(w, i * 0.4) for i, w in enumerate("Son diecisiete mil apps".split())])["value"] == "17000"

@@ -29,6 +29,7 @@ SPELLED = {**{w: n for n, w in enumerate(_UNITS_ES, 1)}, **{w: n for n, w in enu
            **{f"{w}cientas": 100 * n for n, w in ((2, "dos"), (3, "tres"), (4, "cuatro"), (6, "seis"), (8, "ocho"))}}
 SCALES = {"mil": 1000, "thousand": 1000, "millon": 10 ** 6, "millones": 10 ** 6, "million": 10 ** 6,
           "millions": 10 ** 6, "billion": 10 ** 9}
+THEN_DIGITS = {"mil": 1000, "millon": 10 ** 6, "millones": 10 ** 6}      # "2 mil 500", "3 millones 200 mil": digits may follow
 ALONE_NUMBERS = {"un", "una", "uno", "one", "cero", "zero"}     # a figure only with a unit ("un segundo"), not alone
 _EDGE = (",", ";", ":", ".", "?", "!")
 
@@ -52,9 +53,10 @@ def _digits(raw: str) -> float | None:
 
 def spelled(words: list[str], i: int) -> tuple[float, int] | None:
     """The number said from word i on, in digits or in words, and the index after it:
-    "ciento sesenta y uno" → 161, "fifty-four" → 54, "17 mil" → 17000, "two million" → 2000000.
+    "ciento sesenta y uno" → 161, "fifty-four" → 54, "17 mil" → 17000, "2 mil 500" → 2500, "two million" → 2000000.
     A word that ends a clause ("10,") ends the number."""
     total, group, last, end, said = 0.0, 0.0, None, i, False
+    scale = 0                                               # the THEN_DIGITS scale just said
     k = i
     while k < len(words):
         raw = _clean(words[k])
@@ -69,6 +71,9 @@ def spelled(words: list[str], i: int) -> tuple[float, int] | None:
             continue
         if k == i and _digits(raw) is not None and "%" not in raw[:-1]:
             group, last, said = _digits(raw) or 0.0, None, True
+            end = k + 1
+        elif scale and raw.isdigit() and 100 <= int(raw) < scale:
+            group, last, scale = float(raw), None, 0
             end = k + 1
         elif parts and all(p in SPELLED or p in SCALES or p == "hundred" for p in parts):
             ok = True
@@ -94,6 +99,7 @@ def spelled(words: list[str], i: int) -> tuple[float, int] | None:
             if not ok:
                 break
             end = k + 1
+            scale = THEN_DIGITS.get(parts[-1], 0)
         else:
             break
         if words[k].rstrip().endswith(_EDGE):
