@@ -306,7 +306,7 @@ NUMBER_WORDS = {
 }                           # "un" / "one" and "cero" ("de cero") are left out: they are rarely figures
 
 
-_MONEY = re.compile(r"^[¿¡(\"'«]*([$€£])(\d[\d.,]*)$")
+_MONEY = re.compile(r"^[¿¡(\"'«]*((?:US|MX)?[$€£])(\d[\d.,]*)$")
 
 
 def _number(words: list[str], plain: list[str], i: int) -> tuple[float, int] | None:
@@ -364,7 +364,7 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
         raw = _clean(w)
         value = raw if after == i + 1 and raw.replace(".", "").replace(",", "").replace("%", "").isdigit() else _shown(number)
         unit = ""
-        if after < len(words) and plain[after] and plain[after] not in UNIT_STOP and not plain[after].isdigit() \
+        if after < len(words) and plain[after] and plain[after] not in (UNIT_STOP | PREPOSITIONS if i in money else UNIT_STOP) and not plain[after].isdigit() \
                 and not words[after - 1][0].rstrip().endswith((",", ";", ":", ".")):
             unit, after = _clean(words[after][0]), after + 1
         begin = i
@@ -385,7 +385,7 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
             spec["label"] = label[:1].upper() + label[1:]
         if rest:
             spec["sub"] = " ".join(rest)
-        found.append((not unit, i, spec))
+        found.append((not unit and i not in money, i, spec))
     return min(found, key=lambda x: (x[0], x[1]))[2] if found else None
 
 
@@ -536,7 +536,7 @@ def _period(plain: list[str], ks: list[int]) -> list[int]:
 
 
 _WE = re.compile(r"^[a-zñü]+[aei]mos$")      # "medimos", "usamos" (a noun such as "últimos" has its accent before)
-NOT_WE = set("ramos tramos extremos primos racimos reclamos remos supremos".split())
+NOT_WE = set("ultimos proximos maximos minimos prestamos atomos ramos tramos extremos primos racimos reclamos remos supremos".split())
 
 
 def _names_thing(words: list[tuple[str, float]], plain: list[str], pick: list[int], sure: bool) -> bool:
@@ -555,7 +555,7 @@ def _names_thing(words: list[tuple[str, float]], plain: list[str], pick: list[in
     if _clean(said[ks[0]]).lower() in SUBJECTS:
         return False
     if plain[ks[0]] in ("la", "los", "las") and len(ks) > 1 and _WE.search(_clean(said[ks[1]]).lower()) \
-            and plain[ks[1]] not in NOT_WE:
+            and plain[ks[1]] not in NOT_WE and not plain[ks[1]].endswith("gramos"):
         return False                                        # "los medimos"
     if sure or any(plain[k] in MARKERS for k in ks):
         return True
@@ -794,6 +794,25 @@ LO_MORE = set("más mas menos que demás mismo".split())           # "lo más ba
 IMPERSONAL = set("hay había habia hubo pasa pasó paso era fue".split())     # "no había nada"
 
 
+TRAITS = set("es son tiene tienen is are has have".split())     # "Es barato, lo llevas contigo, …"
+PAST = set("había habia hubo pasó paso era fue".split())
+
+
+def _told(parts: list[str], heads: list[str]) -> bool:
+    """Whether a run tells what happened, one clause after another, instead of naming things or traits. A last
+    item alone may be a clause ("es barato, dura más y lo llevas en el bolsillo"), unless it ends a story ("oíste…,
+    miraste… y lo guardaste", "… y no había nada")."""
+    if len(set(heads)) == 1:                                # "It's fast, it's cheap, it's light"
+        return False
+    end = [_clean(w).lower() for w in parts[-1].split()]
+    if end[0] == "no" and len(end) > 1 and end[1] in PAST:
+        return True
+    if heads[0] in TRAITS:
+        return False
+    story = any(h.endswith("ste") and h != "este" for h in heads[:-1])
+    return any(_is_clause(x) for x in (parts[1:] if story else parts[1:-1]))
+
+
 def _is_clause(item: str) -> bool:
     """Whether an item of a run tells something by itself instead of naming a thing or a trait: it opens
     with its subject and goes on ("tú lo miras", "you check it"), it is a verb with "lo" / "la" before it
@@ -812,8 +831,8 @@ def _is_clause(item: str) -> bool:
 def enumeration(text: str) -> list[str] | None:
     """3 to 6 short items said in a row ("A, B y C", "A, B, and C") or None. The shape of a list: commas
     between the items and one "y / o / and / or" before the last one only; no item opens like a clause
-    ("pero…", "si…", "por eso…", "but…") nor is one ("lo sacaste", "no había nada", "you check it"), so a
-    run of clauses is not taken for a list."""
+    ("pero…", "si…", "por eso…", "but…") and the run does not tell a story ("…, lo sacaste, y no había nada",
+    "…, you check it, and nothing is there")."""
     body = str(text).strip(" .?!¿¡…")
     chunks = [x.strip() for x in re.split(r"[,;]", body)]
     if any(not x for x in chunks) or len(chunks) < 2:
@@ -839,7 +858,7 @@ def enumeration(text: str) -> list[str] | None:
     heads = ["".join(tokens(x.split()[0])) for x in parts]
     if any(h in OPENERS for h in heads[:-1]) or (heads[-1] in OPENERS and heads[-1] not in RESULT):
         return None
-    if len(set(heads)) > 1 and any(_is_clause(x) for x in parts[1:]):     # ("It's fast, it's cheap…" is a list of traits)
+    if _told(parts, heads):
         return None
     if all(h in DETERMINERS for h in heads[1:]) and heads[0] not in DETERMINERS:     # "Necesitas una pantalla, un…"
         lead_in = parts[0].split()
