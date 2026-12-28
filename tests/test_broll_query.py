@@ -72,6 +72,30 @@ def test_another_author_settles_close_scores_only():
     assert fg.author_key({"source": "official", "kind": "official", "author": "Acme"}) is None    # a brand: always the same
 
 
+def test_what_a_clip_shows_is_read_from_its_title_or_its_page():
+    page = "https://www.example.org/video/person-holding-a-smartphone-1234567/"
+    assert fg.subject(clip(title="", page=page)) == {"person", "hand", "phone"}
+    assert fg.subject({"title": "", "url": page}) == {"person", "hand", "phone"}                  # a record keeps it in "url"
+    assert fg.subject(clip(title="Mujeres y hombres, celular")) == {"mujere", "person", "phone"}
+    assert fg.subject(clip()) == frozenset()                                                     # nothing says it
+    shown = {fg.subject({"title": "Woman using a mobile phone, hands"})}
+    assert fg.repeats_subject(clip(title="", page=page), shown)
+    assert not fg.repeats_subject(clip(title="A phone on a table"), shown)
+    assert not fg.repeats_subject(clip(), shown | {frozenset()})
+
+
+def test_another_subject_settles_close_scores_only():
+    hand, table, server = (clip(id=k, author=a, title=t) for k, a, t in (
+        ("1", "Ana", "Hand holding a phone"), ("2", "Ana", "Phone on a wooden table"), ("3", "Luis", "Person with phone in hand")))
+    shown = {fg.subject({"title": "Hands and smartphone"})}
+
+    def order(scores, authors=frozenset()):
+        return [x["id"] for x in fg.new_authors_first([hand, table, server], authors, scores, 0.02, shown)]
+    assert order([0.50, 0.49, 0.49]) == ["2", "1", "3"]
+    assert order([0.50, 0.40, 0.40]) == ["1", "2", "3"]                        # clearly better: it stays first
+    assert order([0.50, 0.49, 0.49], {fg.author_key(hand)}) == ["2", "1", "3"]          # one repeated thing before two
+
+
 def test_two_clips_never_share_a_file_name():
     ids = ["9/8", "98", "aBc", "abc", "a_b", "ab", "x" * 50, "x" * 40]
     names = {fg.file_name({"source": "s", "id": k, "title": "A phone"}).casefold() for k in ids}

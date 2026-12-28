@@ -59,19 +59,22 @@ OFF = {k: False for k in CHOICES}
 LEAD_IN = 0.3               # a cutaway never starts in the first moment of a sentence (the word before it is heard)
 MIN_FACE = 1.5              # the presenter is on screen at least this long before footage covers them
 QUERIES = {                 # what stock libraries show well for each illustration, in turns
-    "phone": ["smartphone in hand", "person scrolling a phone", "phone screen close up"],
-    "app": ["smartphone apps on screen", "opening an app on a phone", "phone home screen"],
-    "battery": ["phone battery charging", "smartphone low battery"],
+    "phone": ["smartphone in hand", "person scrolling a phone", "phone screen close up",
+              "phone on a wooden table", "texting on a phone at night", "phone in a pocket"],
+    "app": ["smartphone apps on screen", "opening an app on a phone", "phone home screen",
+            "swiping between phone apps", "installing an app on a phone"],
+    "battery": ["phone battery charging", "smartphone low battery",
+                "charging cable plugged into a phone", "phone charging on a nightstand"],
     "ram": ["computer memory module", "ram chip close up"],
     "disk": ["hard drive storage", "ssd close up"],
     "chip": ["computer processor chip", "circuit board macro"],
-    "globe": ["internet network connection", "world network lights"],
+    "globe": ["internet network connection", "world network lights", "fiber optic cable lights", "city lights from space"],
     "router": ["wifi router lights", "home router"],
     "cloud": ["data center servers", "cloud computing"],
     "server": ["server room", "data center"],
-    "laptop": ["laptop typing", "laptop screen"],
+    "laptop": ["laptop typing", "laptop screen", "laptop on a cafe table", "person working on a computer"],
     "tower": ["cell tower antenna", "telecommunication tower"],
-    "user": ["person using a smartphone", "people looking at phones"],
+    "user": ["person using a smartphone", "people looking at phones", "commuters with phones on a train"],
     "lock": ["phone security lock screen", "password on a phone"],
     "printer": ["printer printing", "office printer"],
 }

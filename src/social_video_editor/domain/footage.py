@@ -185,21 +185,61 @@ def author_key(c: dict) -> tuple[str, str] | None:
     return (str(c.get("source")), name) if name and c.get("kind") != OFFICIAL else None
 
 
-def new_authors_first(candidates: list[dict], shown, scores: list[float], close: float) -> list[dict]:
-    """The candidates (best first, with their scores) with the ties settled by who filmed them: a clip of an
-    author the video already shows lets one of another author go before it when that one's score is at most
-    `close` lower. Two clips of one author found with close searches are often the same shoot (the same
+# words of a clip's title that do not say what is in it, and the ones that say the same thing
+_FILLER = set("a an the of in on with and while by at to for from his her their its using use uses video videos footage clip "
+              "stock free hd 4k close up closeup shot view de del la el los las un una con en y su por para usando".split())
+_SAME = {"smartphone": "phone", "cellphone": "phone", "cell": "phone", "mobile": "phone", "iphone": "phone", "telephone": "phone",
+         "telefono": "phone", "celular": "phone", "movil": "phone", "holding": "hand", "holds": "hand", "mano": "hand",
+         "sosteniendo": "hand", "woman": "person", "women": "person", "man": "person", "men": "person", "people": "person", "girl": "person", "boy": "person",
+         "someone": "person", "persona": "person", "mujer": "person", "hombre": "person", "computer": "laptop", "notebook": "laptop"}
+
+
+def subject(c: dict) -> frozenset[str]:
+    """What a clip (a candidate or a record) shows, as the few words that say it: from its title, else from the
+    address of its page ("…/person-holding-a-smartphone-123/" → person, hand, phone). Empty when neither says."""
+    text = str(c.get("title") or "")
+    if not words(text):
+        page = str(c.get("page") or c.get("url") or "").split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+        text = page if "-" in page and "." not in page else ""
+    out = set()
+    for w in words(text):
+        if w in _FILLER or any(ch.isdigit() for ch in w):
+            continue
+        w = _SAME.get(w) or _SAME.get(w.removesuffix("s")) or w
+        out.add(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w)
+    return frozenset(out)
+
+
+def repeats_subject(c: dict, shown) -> bool:
+    """Whether a clip shows again what one of the shown ones does (their subject()): two thirds of the words
+    of the shorter one, and at least two of them (or the one word both are)."""
+    mine = subject(c)
+    for other in shown:
+        both = len(mine & other)
+        if both and (mine == other or (both >= 2 and both * 3 >= 2 * min(len(mine), len(other)))):
+            return True
+    return False
+
+
+def new_authors_first(candidates: list[dict], shown, scores: list[float], close: float, subjects=()) -> list[dict]:
+    """The candidates (best first, with their scores) with the ties settled by who filmed them and what they
+    show: a clip of an author the video already shows, or of a subject it already shows (subjects: subject()
+    of its clips), lets one that repeats less go before it when that one's score is at most `close` lower. Two clips of one author found with close searches are often the same shoot (the same
     hands, the same phone), and look like one clip repeated. The best clip is always first or second,
     so it is always tried. This is only the order: when none of the clips it puts first will do, the ones
     the scores put first are tried too (application/broll.py), so it never costs a phrase its clip."""
     known = set(shown) - {None}             # a clip without an author says nothing about who filmed it
+
+    def again(c: dict) -> int:
+        return (author_key(c) in known) + repeats_subject(c, subjects)
+
     left = list(zip(scores, candidates))
     out: list[dict] = []
     while left:
         top = left[0][0]
         k = 0
-        if author_key(left[0][1]) in known and not (out and left[0][1] is candidates[0]):
-            k = next((n for n, (x, c) in enumerate(left) if (x >= top - close) and author_key(c) not in known), 0)
+        if again(left[0][1]) and not (out and left[0][1] is candidates[0]):
+            k = min((n for n, (x, _) in enumerate(left) if x >= top - close), key=lambda n: (again(left[n][1]), n))
         out.append(left.pop(k)[1])
     return out
 
