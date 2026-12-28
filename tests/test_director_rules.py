@@ -210,3 +210,11 @@ def test_a_noun_that_ends_like_a_verb_still_names_its_bar():
     assert director.comparison(words_of("Los tramos 30 %, los clavos 10 %."))["data"].startswith("Tramos:30")
     assert director.comparison(words_of("Los gramos 30 %, los litros 10 %."))["data"] == "Gramos:30, Litros:10"
     assert director.comparison(words_of("Los kilogramos 30 %, los litros 10 %."))["data"] == "Kilogramos:30, Litros:10"
+
+
+@pytest.mark.parametrize("text, value, sub", [
+    ("Apple ganó $19 mil millones este año", "19000000000", "este año"), ("It made $17 million this year", "17000000", "this year"),
+    ("Vendió 300 esta semana", "300", "esta semana")])
+def test_what_points_at_a_time_is_not_the_unit_of_a_figure(text, value, sub):
+    got = director.figure([(w, 0.4 * i) for i, w in enumerate(text.split())])
+    assert (got["value"], got["sub"]) == (value, sub) and "unit" not in got

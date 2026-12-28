@@ -330,6 +330,7 @@ def _shown(value: float) -> str:
 
 
 UNIT_STOP = set("de del la el los las por y que al a en con the of a an and per".split())
+POINTING = set("este esta estos estas ese esa esos esas this that these those".split())      # "$19 mil este año": not its unit
 
 
 def _clean(word: str) -> str:
@@ -365,7 +366,7 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
         raw = _clean(w)
         value = raw if after == i + 1 and raw.replace(".", "").replace(",", "").replace("%", "").isdigit() else _shown(number)
         unit = ""
-        if after < len(words) and plain[after] and plain[after] not in (UNIT_STOP | PREPOSITIONS if i in money else UNIT_STOP) and not plain[after].isdigit() \
+        if after < len(words) and plain[after] and plain[after] not in (UNIT_STOP | POINTING | PREPOSITIONS if i in money else UNIT_STOP | POINTING) and not plain[after].isdigit() \
                 and not words[after - 1][0].rstrip().endswith((",", ";", ":", ".")):
             unit, after = _clean(words[after][0]), after + 1
         begin = i
