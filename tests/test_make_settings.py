@@ -64,10 +64,10 @@ def test_what_a_person_writes_after_make_wins(demo, monkeypatch, capsys):
 def test_a_review_of_before_and_a_broken_one(demo):
     project = build_services().projects.load(demo)
     old = {"settings": {"music": {"under_voice_db": 13.5}}}
-    assert adjusted.split(project, old) == ({}, [], ["music.under_voice_db"])
-    assert adjusted.split(project, old, older=True) == (old["settings"], [], [])
-    for saved in (None, [], {"settings": 3}, {"settings": {"music": 3}}, {"fixed": []}):
-        assert adjusted.split(project, saved) == ({}, [], [])
+    assert adjusted.split(project, old) == adjusted.Adjusted(unknown=["music.under_voice_db"])
+    assert adjusted.split(project, old, older=True) == adjusted.Adjusted(held=old["settings"])
+    for saved in (None, [], {"settings": 3}, {"fixed": []}):
+        assert adjusted.split(project, saved) == adjusted.Adjusted()
     assert adjusted.record(project, {}) == {}
 
 
@@ -96,7 +96,7 @@ def test_make_leaves_the_music_level_where_render_reads_it(demo, monkeypatch):
     result = make.make(svc, svc.projects.load(demo))
     assert levels == [7, 12.0] and result["settings"] == {"music": {"under_voice_db": 12.0}}
     saved = json.loads((demo / "review.json").read_text(encoding="utf-8"))
-    assert saved["settings_from"] == {"music": {"under_voice_db": 7}}
+    assert saved["settings_from"]["music"]["under_voice_db"] == 7 and saved["settings_from"]["music"]["file"] == "none"
     assert rendered_with(monkeypatch)["music"]["under_voice_db"] == 12.0
     write(demo, 11)
     make.make(svc, svc.projects.load(demo))
@@ -107,3 +107,42 @@ def test_render_does_not_guess_whether_an_older_review_still_holds(demo, monkeyp
     (demo / "review.json").write_text(json.dumps({"settings": {"music": {"under_voice_db": 13.5}}}), encoding="utf-8")
     assert rendered_with(monkeypatch)["music"]["under_voice_db"] == 7
     assert "run sve make again" in "".join(capsys.readouterr())
+
+
+@pytest.mark.parametrize("settings, name", [
+    ({"music": {"under_voice": 13.5}}, "music.under_voice"), ({"music": {"under_voice_db": "loud"}}, "music.under_voice_db"),
+    ({"music": {"under_voice_db": True}}, "music.under_voice_db"), ({"music": {"under_voice_db": None}}, "music.under_voice_db"),
+    ({"music": {"under_voice_db": float("nan")}}, "music.under_voice_db"), ({"music": {"relative_to_voice": 1}}, "music.relative_to_voice"),
+    ({"musik": {"under_voice_db": 9}}, "musik.under_voice_db"), ({"music": 3}, "music"),
+])
+def test_what_is_no_setting_is_not_used_and_the_log_says_it(demo, monkeypatch, capsys, settings, name):
+    plain = rendered_with(monkeypatch)
+    project = build_services().projects.load(demo)
+    before = {s: {k: project.cfg.get(s, {}).get(k) for k in v} for s, v in settings.items() if isinstance(v, dict)}
+    (demo / "review.json").write_text(json.dumps({"settings": settings, "settings_from": before}), encoding="utf-8")
+    capsys.readouterr()
+    assert rendered_with(monkeypatch) == plain
+    said = "".join(capsys.readouterr())
+    assert f"not a value for it: {name}" in said and "Settings adjusted by sve make" not in said
+
+
+@pytest.mark.parametrize("key, value", [("file", "other.mp3"), ("playlist", "songs"), ("under_pause_db", 5), ("relative_to_voice", False)])
+def test_a_level_measured_with_another_track_no_longer_holds(demo, monkeypatch, capsys, key, value):
+    project = build_services().projects.load(demo)
+    (demo / "review.json").write_text(json.dumps(adjusted.record(project, {"music": {"under_voice_db": 13.5}})), encoding="utf-8")
+    assert rendered_with(monkeypatch)["music"]["under_voice_db"] == 13.5
+    data = yaml.safe_load((demo / "project.yaml").read_text(encoding="utf-8"))
+    data["settings"]["music"][key] = value
+    (demo / "project.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    capsys.readouterr()
+    assert rendered_with(monkeypatch)["music"]["under_voice_db"] == 7
+    assert "the project changed since" in "".join(capsys.readouterr())
+
+
+def test_something_else_in_the_project_does_not_undo_it(demo, monkeypatch):
+    project = build_services().projects.load(demo)
+    (demo / "review.json").write_text(json.dumps(adjusted.record(project, {"music": {"under_voice_db": 13.5}})), encoding="utf-8")
+    data = yaml.safe_load((demo / "project.yaml").read_text(encoding="utf-8"))
+    data["settings"]["subtitles"] = {"max_words": 2}
+    (demo / "project.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert rendered_with(monkeypatch)["music"]["under_voice_db"] == 13.5

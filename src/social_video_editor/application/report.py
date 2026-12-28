@@ -150,7 +150,7 @@ def todo(r: dict) -> list[dict]:
 def _review(svc: Services, project: Project) -> dict | None:
     """<project>/review.json: what the last `sve make` fixed by itself and the decisions it left."""
     data = svc.projects.read_json(project.dir / review.REVIEW_FILE)
-    return {**data, "settings": split(project, data)[0]} if isinstance(data, dict) else None
+    return {**data, "settings": split(project, data).held} if isinstance(data, dict) else None
 
 
 def _sources(svc: Services, project: Project) -> list[dict]:
