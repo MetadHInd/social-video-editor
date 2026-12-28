@@ -25,7 +25,7 @@ from ...domain.graphics.canvas import LIGHT_FALLOFF, PAGE_PIXELS, check_quad
 from ...domain.graphics.paths import Path
 from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
-from ...domain.text_units import as_letters, pieces
+from ...domain.text_units import as_letters, columns, pieces
 from ..files.atlas import PackagedAtlas
 from ..revideo import films
 from ..system import fonts as system_fonts
@@ -73,6 +73,7 @@ class Run(NamedTuple):
     text: str
     face: object = None            # None: the font of the line
     picture: bool = False
+    fit: float = 1.0               # of the size of the line: a sign taken from another font fits its column of the code
 
 
 class FontBook:
@@ -241,8 +242,9 @@ class FontBook:
         column = self.font(role, size).measureText("M") if role == MONO_ROLE else 0.0
         for run in runs:
             wide = WIDE * size if run.picture else self.font(role, size, run.face).measureText(run.text)
-            room = max(math.ceil(wide / column - 0.05), 1) * column if column and (run.picture or run.face is not None) else wide
-            out.append((run, x + ((room - size) if run.picture else (room - wide)) / 2))
+            room = max(columns(run.text), 1) * column if column and (run.picture or run.face is not None) else wide
+            fit = min(1.0, room / wide) if wide else 1.0
+            out.append((run._replace(fit=fit), x + (room - fit * (size if run.picture else wide)) / 2))
             x += room
         return out, x
 
@@ -535,11 +537,11 @@ class SkiaCanvas:
             return
         x0, y0, size, items = path.pictures
         level = _rgba(color, alpha)
-        for unit, dx in items:
+        for unit, dx, fit in items:
             if width <= 0 and math.hypot(path.dx - x0, path.dy - y0) <= NEAR * size:
-                self.fonts.emoji.paint(self.cv, unit, path.dx + dx, path.dy, size, level[3] / 255)
+                self.fonts.emoji.paint(self.cv, unit, path.dx + dx, path.dy, size * fit, level[3] / 255)
             else:
-                self.fonts.emoji.shape(self.cv, unit, path.dx + dx, path.dy, size, self.sk.Color(*level), width)
+                self.fonts.emoji.shape(self.cv, unit, path.dx + dx, path.dy, size * fit, self.sk.Color(*level), width)
 
     def _gradient(self, path, shader, alpha: float, mode=None) -> None:
         p = self.sk.Paint(AntiAlias=True, Dither=True)       # dithered: a dark gradient shows no bands
@@ -623,9 +625,9 @@ class SkiaCanvas:
             return
         for run, dx in laid[0]:
             if run.picture:
-                self.fonts.emoji.paint(self.cv, run.text, x + dx, y, round(size * 4) / 4, _rgba(color, alpha)[3] / 255)
+                self.fonts.emoji.paint(self.cv, run.text, x + dx, y, round(size * 4) / 4 * run.fit, _rgba(color, alpha)[3] / 255)
             else:
-                self.cv.drawString(run.text, x + dx, y, self.fonts.font(font, size, run.face), paint)
+                self.cv.drawString(run.text, x + dx, y, self.fonts.font(font, size * run.fit, run.face), paint)
 
     def text_path(self, text, x, y, font, size) -> Path:
         key = (text, font, round(size * 4) / 4)
@@ -635,9 +637,9 @@ class SkiaCanvas:
             base, emoji = self.sk.Path(), []
             for run, dx in laid[0] if laid else [(Run(text), 0.0)]:
                 if run.picture:
-                    emoji.append((run.text, dx))
+                    emoji.append((run.text, dx, run.fit))
                     continue
-                f = self.fonts.font(font, size, run.face)
+                f = self.fonts.font(font, size * run.fit, run.face)
                 glyphs = f.textToGlyphs(run.text)
                 for g, pos in zip(glyphs, f.getPos(glyphs)):
                     gp = f.getPath(g)

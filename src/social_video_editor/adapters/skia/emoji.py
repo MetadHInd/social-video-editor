@@ -18,6 +18,7 @@ RISE = 0.86               # of its side, how much is over the baseline: its midd
 WIDE = 1.08               # its place in a line, in letter sizes
 COLOR_SPREAD = 24         # difference between channels from which a drawing is in color
 AROUND = 16               # copies that make its contour
+CONTOURS = 64             # contours kept, each one of a size and a width
 
 
 class Emoji:
@@ -25,6 +26,7 @@ class Emoji:
         self.sk = skia
         self._face, self._pictures = False, {}
         self._shaper = None
+        self._contours: dict = {}
 
     @property
     def face(self):
@@ -53,6 +55,8 @@ class Emoji:
 
     def _drawn(self, unit: str) -> np.ndarray | None:
         sk, parts = self.sk, scalars(unit)
+        if len(parts) == 1 and "\U0001F1E6" <= parts[0] <= "\U0001F1FF":       # half a flag is a box with a letter in it
+            return None
         if not parts or any(not self._face.unicharToGlyph(ord(c)) for c in parts):
             return None
         advance = sk.Font(self._face, SIDE).measureText(parts[0])
@@ -111,20 +115,38 @@ class Emoji:
         """Its silhouette in one color; with a `width`, the contour a line that wide would leave around it."""
         sk, solid, level = self.sk, color | 0xFF000000, (color >> 24) / 255
         flat = sk.Paint(AntiAlias=True, ColorFilter=sk.ColorFilters.Blend(solid, sk.BlendMode.kSrcIn))
+        flat.setAlphaf(level)
         if width <= 0:
-            flat.setAlphaf(level)
             self._lay(cv, unit, x, base, size, flat)
             return
-        r = width / 2
-        layer = sk.Paint()
-        layer.setAlphaf(level)
-        cv.saveLayer(sk.Rect.MakeXYWH(x - r - 2, base - RISE * size - r - 2, size + 2 * r + 4, size + 2 * r + 4), layer)
+        if self.picture(unit) is None or size <= 0:
+            return
+        whole, k = max(round(size), 1), size / max(round(size), 1)       # (letters that grow use the one of the nearest pixel)
+        picture, edge = self._contour(unit, whole, max(round(width / k * 2) / 2, 0.5))
+        cv.drawImageRect(picture, sk.Rect.MakeXYWH(x - edge * k, base - (RISE * whole + edge) * k, picture.width() * k, picture.height() * k),
+                         sk.SamplingOptions(sk.FilterMode.kLinear), flat)
+
+    def _contour(self, unit: str, size: int, width: float):
+        """(the contour of an emoji in white, how much room it leaves around it): drawn once, as it is many copies."""
+        key = unit, size, width
+        if key in self._contours:
+            self._contours[key] = self._contours.pop(key)
+            return self._contours[key]
+        sk, r = self.sk, width / 2
+        edge = math.ceil(r) + 2
+        side = size + 2 * edge
+        surface = sk.Surface.MakeRasterN32Premul(side, side)
+        cv, base = surface.getCanvas(), edge + RISE * size
+        white = sk.Paint(AntiAlias=True, ColorFilter=sk.ColorFilters.Blend(0xFFFFFFFF, sk.BlendMode.kSrcIn))
         for k in range(AROUND):
             a = 2 * math.pi * k / AROUND
-            self._lay(cv, unit, x + r * math.cos(a), base + r * math.sin(a), size, flat)
+            self._lay(cv, unit, edge + r * math.cos(a), base + r * math.sin(a), size, white)
         out, inset = sk.Paint(AntiAlias=True, BlendMode=sk.BlendMode.kDstOut), min(r, 0.03 * size)
-        self._lay(cv, unit, x + inset, base - inset * (2 * RISE - 1), size - 2 * inset, out)
-        cv.restore()
+        self._lay(cv, unit, edge + inset, base - inset * (2 * RISE - 1), size - 2 * inset, out)
+        while len(self._contours) >= CONTOURS:
+            self._contours.pop(next(iter(self._contours)))
+        self._contours[key] = surface.makeImageSnapshot(), edge
+        return self._contours[key]
 
     def _lay(self, cv, unit: str, x: float, base: float, size: float, paint) -> None:
         sk, picture = self.sk, self.picture(unit)

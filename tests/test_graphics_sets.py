@@ -620,14 +620,17 @@ def test_the_names_of_a_sketch_are_as_large_in_a_square_as_in_the_other_shapes(s
             assert least(size) > 0.75 * min(least(VERTICAL), least(LANDSCAPE)), (names[:n], extra)
 
 
+@pytest.mark.parametrize("size", [SQUARE, (1080, 1350), (1080, 1440)])
 @pytest.mark.parametrize("n", range(2, 7))
-def test_the_lines_of_a_square_sketch_go_past_the_name_of_the_thing(n):
-    for subject in ("Phone", "Laptop"):
-        s = scene("sketch", SQUARE, subject=subject, items="; ".join(["Camera", "Battery", "Chip", "Lights", "Cable", "Memory"][:n]), title="What is inside", dur=7.0)
-        rows, size = s.label
-        right = s.main[0] + max(s.st.measure(r, "label", size) for r in rows) / 2 + size * 0.45
-        under = s.main[1] + s.main[2] * 0.5
-        assert all(x > right for wire in s.wires for x, y in wire if y > under)
+def test_the_lines_of_a_square_sketch_go_past_the_name_of_the_thing(n, size):
+    for subject, icon in (("Phone", "phone"), ("Laptop", "laptop"), ("My telephone", "phone")):
+        for extra in ({}, {"title": "What is inside"}):
+            s = scene("sketch", size, subject=subject, icon=icon, items="; ".join(["Camera", "Battery", "Chip", "Lights", "Cable", "Memory"][:n]), dur=7.0, **extra)
+            rows, high = s.label
+            right = s.main[0] + max(s.st.measure(r, "label", high) for r in rows) / 2 + high * 0.45
+            under = s.main[1] + s.main[2] * 0.5
+            assert all(x > right for wire in s.wires for x, y in wire if y > under), (subject, extra)
+            assert all(x <= s.cells[i][0] - s.cw / 2 + 1 for i, wire in enumerate(s.wires) for x, _ in wire)
 
 
 def test_a_part_of_a_sketch_is_not_shown_before_it_is_said():

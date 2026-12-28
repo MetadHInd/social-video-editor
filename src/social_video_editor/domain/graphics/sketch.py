@@ -106,6 +106,11 @@ class Sketch(sets.Placed):
         x, y = self.cells[i]
         return x - self.cw / 2 + self.ch * 0.10 + self.part / 2, y
 
+    def _name_edge(self) -> Point:
+        """The right end of the plate with the name of the thing and its top, with some air."""
+        (x, y, side), (rows, size) = self.main, self.label
+        return x + max(self.st.measure(r, "label", size) for r in rows) / 2 + size * 0.45 + self.z(16), y + side * 0.5 - self.z(8)
+
     def _wire(self, i: int) -> list[Point]:
         """The line from the thing to a part, bent as if it was drawn by hand."""
         (cx, cy, side), (x, y) = self.main, self.cells[i]
@@ -113,6 +118,13 @@ class Sketch(sets.Placed):
             way = 1 if x > cx else -1
             a, b = (cx + way * (self.half + self.z(16)), cy + (y - cy) * 0.35), (x - way * self.cw / 2, y)
             u, v = (0.95, 0.75) if self.near else (0.6, 0.4)             # (past the name of the thing, then down)
+            if self.near:                                    # one that would go over the name goes along it first, and then down
+                right, top = self._name_edge()
+                line = outlines.flat(Path((("M", *a), ("C", a[0] + (b[0] - a[0]) * u, a[1], a[0] + (b[0] - a[0]) * v, b[1], *b))), 24)[0]
+                if any(px < right and py > top for px, py in line):
+                    a = (a[0], min(a[1], top - self.z(10) - (len(self.items) - 1 - i) * self.z(13)))
+                    p, w = (right, a[1]), b[0] - right
+                    return outlines.flat(Path((("M", *a), ("L", *p), ("C", p[0] + w * 0.7, p[1], p[0] + w * 0.3, b[1], *b))), 24)[0]
             c1, c2 = (a[0] + (b[0] - a[0]) * u, a[1]), (a[0] + (b[0] - a[0]) * v, b[1])
         else:
             foot = cy + side / 2 + self.z(118)

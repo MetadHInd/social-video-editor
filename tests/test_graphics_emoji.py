@@ -175,3 +175,30 @@ def test_code_that_wraps_does_not_cut_an_emoji():
         rows = [line[a:b] for a, b in _wrap(line, 10)]
         assert "".join(rows) == line and [u for r in rows for u in tu.units(r)] == tu.units(line)
         assert len(rows) > 1 and all(tu.columns(r) <= 10 for r in rows)
+
+
+def test_a_sign_of_another_font_takes_the_columns_that_are_counted_for_it(cv):
+    from social_video_editor.domain.text_units import columns
+    column = cv.measure("M", "mono", 40)
+    for sign in "⬆⤴ℹ①₿日→":
+        assert cv.measure(f"a{sign}b", "mono", 40) == pytest.approx((2 + columns(sign)) * column, abs=0.05), sign
+
+
+def test_signs_are_pictures_when_they_ask_for_it_and_half_a_flag_is_nothing(in_color):
+    from social_video_editor.domain.text_units import is_picture, pieces
+    for sign in "▶ℹ↗⤴©":
+        assert not is_picture(sign) and pieces(f"a{sign}\ufe0fb") == [("a", False), (f"{sign}\ufe0f", True), ("b", False)]
+    assert in_color.fonts.emoji.picture("\U0001F1F2") is None
+    assert in_color.measure("a \U0001F1F2 b", "label", 40) == pytest.approx(in_color.measure("a b", "label", 40), abs=0.05)
+
+
+def test_the_contour_of_an_emoji_is_drawn_once(in_color, monkeypatch):
+    emoji = in_color.fonts.emoji
+    laid = []
+    real = emoji._lay
+    monkeypatch.setattr(emoji, "_lay", lambda *a: laid.append(1) or real(*a))
+    path = in_color.text_path("a😀", 100, 200, "display", 90)
+    in_color.stroke(path, "#112233", 14)
+    first = len(laid)
+    in_color.stroke(path, "#AA2233", 14)
+    assert first > 8 and len(laid) == first
