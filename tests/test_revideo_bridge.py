@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import http.client
 import io
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -95,6 +97,42 @@ def test_a_chrome_that_stops_halfway_is_not_opened_again(monkeypatch):
     with pytest.raises(UserError, match="gave no frame"):
         next(frames)
     assert opened == [1]
+
+
+def renderers(keeper: int) -> list[int]:
+    """The processes that draw pages in the Chrome a keeper opened."""
+    rows = [line.split(None, 3) for line in subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,command="], capture_output=True, text=True).stdout.splitlines()]
+    group = next(pid for pid, parent, _, _ in rows if int(parent) == keeper)
+    return [int(pid) for pid, _, own, command in rows if own == group and "--type=renderer" in command]
+
+
+@requires_chrome
+@pytest.mark.skipif(sys.platform == "win32", reason="it looks for the processes with ps")
+def test_a_page_that_dies_is_known_at_once_and_goes_on_where_it_was(monkeypatch, capsys):
+    opened, real, asked = [], chrome.open_page, job(frames=range(60))
+    whole = list(bridge.draw(asked))
+    monkeypatch.setattr(chrome, "open_page", lambda *a: opened.append(real(*a)) or opened[-1])
+    frames = bridge.draw(asked)
+    got = [next(frames)]
+    for pid in renderers(opened[0].pid):
+        os.kill(pid, signal.SIGKILL)
+    start = time.monotonic()
+    got += frames
+    assert got == whole and len(opened) == 2 and time.monotonic() - start < 15
+    assert "opening it again" in "".join(capsys.readouterr())
+
+
+def test_a_page_that_dies_twice_is_told(monkeypatch):
+    asked = []
+
+    def session(what):
+        asked.append(list(what.frames))
+        yield b"frame"
+        raise bridge._Gone("its page closed")
+    monkeypatch.setattr(bridge, "_session", session)
+    with pytest.raises(UserError, match="page closed"):
+        list(bridge.draw(job(frames=range(5))))
+    assert asked == [[0, 1, 2, 3, 4], [1, 2, 3, 4]]
 
 
 def test_a_chrome_that_says_nothing_or_dies_does_not_hang_the_render(monkeypatch):

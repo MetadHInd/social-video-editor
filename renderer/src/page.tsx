@@ -64,5 +64,6 @@ async function draw(job: Job): Promise<void> {
   await sent;
 }
 
+fetch('/here').catch(() => {});                          // never answered: when it closes, the engine knows this page is gone
 fetch('/job').then(answer => answer.json()).then(draw)
   .then(() => send('/done', ''), error => send('/failed', String(error?.message ?? error).slice(0, 2000)));
