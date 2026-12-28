@@ -43,6 +43,7 @@ from .graphics import suggest
 from .graphics.icons import ALONE, ICONS, describe_icon, find_icon, match_icon
 from .graphics.scene import dress
 from .graphics.scenes import ACTIONS, TARGETED, action_of, action_text, actions_in
+from .graphics.spec import split_list
 from .numbers import ALONE_NUMBERS, SCALES, SPELLED, _EDGE, _digits, spelled  # noqa: F401  (the figure parser lives there)
 from .script import tokens
 from .trips import is_its_distance, map_for
@@ -1213,7 +1214,7 @@ def describe(spec: dict, language: str = "es") -> str:
     if kind == "diagram":
         return ("un diagrama de flechas: " if es else "a diagram with arrows: ") + str(spec.get("nodes")).replace(", ", " → ")
     if kind == "map":
-        where = f"{spec.get('from')} → {spec.get('to')}" if spec.get("to") else str(spec.get("places") or spec.get("highlight"))
+        where = " → ".join([str(spec.get("from")), *split_list(spec.get("via")), str(spec.get("to"))]) if spec.get("to") else str(spec.get("places") or spec.get("highlight"))
         return ("un mapa: " if es else "a map: ") + where
     if kind == "line_chart":
         return ("una línea en el tiempo: " if es else "a line over time: ") + str(spec.get("data"))

@@ -944,6 +944,7 @@ Keys of a graphic shot (`type: graphic`, also accepted in a graphic cue; see [GR
 | `fondo` | `backdrop` |
 | `consulta_fondo` | `backdrop_query` |
 | `lugares` | `places` |
+| `paradas` | `via` |
 | `ruta` | `route` |
 | `distancia` | `distance` |
 

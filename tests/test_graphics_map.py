@@ -33,6 +33,7 @@ ROAD = {"route": "ride.json", "from": "Home", "to": "The beach"}
 CASES = {"trip": TRIP, "short": SHORT, "list": LIST, "land": LAND, "road": ROAD, "one": {"places": "Cusco", "title": "The capital of the Incas"},
          "pacific": {"from": "Tokyo", "to": "Los Angeles", "title": "Across the Pacific", "kicker": "Trips", "source": "Source: example"},
          "caption": {"from": "Quito", "to": "New York", "caption": "Almost six hours of flight"},
+         "stops": {"from": "Madrid", "to": "Bogotá", "via": "Lima; Quito", "title": "Three flights"},
          "pole": {"places": "Ushuaia@-54.8,-68.3; Base@-90,0", "title": "To the south pole"}}
 
 
@@ -174,6 +175,19 @@ def test_the_pins_land_when_they_are_said():
     assert (s.leaves, s.arrives) == (1.0, 2.5) and s._gone(1.0) == 0 and s._gone(2.5) == 1 and "Lima" not in said(s, 2.3).split(" · ")
 
 
+def test_a_trip_goes_through_its_stops_and_touches_the_ground_in_each_one():
+    s = scene(via="Lima; Quito", dur=6, **{"from": "Madrid", "to": "Bogotá"})
+    assert [p.name for p in s.pins] == ["Madrid", "Bogotá", "Lima", "Quito"] and len(s.ways) == 1
+    lima, quito = s.pins[2:]
+    assert s.leaves < lima.lands < quito.lands < s.arrives
+    for p in (lima, quito):
+        x, y, z = s._on_way(s._gone(p.lands))
+        assert math.dist((x, z), p.spot) < 0.05 and y - s.floor < 0.05
+    assert max(s._air(u) for u in np.linspace(0, 1, 50)) > 0.2
+    legs = [geo.haversine(a.at, b.at) for a, b in ((s.pins[0], lima), (lima, quito), (quito, s.pins[1]))]
+    assert s.amount.value == pytest.approx(sum(legs), rel=0.01)
+
+
 @pytest.mark.parametrize("dur", [0.8, 1.6, 2.7])
 def test_a_short_graphic_is_drawn_too(dur):
     for spec in CASES.values():
@@ -194,6 +208,8 @@ def test_eight_places_and_zoom():
     ({"from": "Lima"}, "needs both 'from' and 'to'"),
     ({"from": "Lima", "to": "lima"}, "are the same place"),
     ({"from": "Lima", "to": "Córdoba"}, "map', to: there are 4 places called 'Córdoba'.*Córdoba, Spain"),
+    ({"places": "Lima", "via": "Quito"}, "'via' has the stops between"),
+    ({"from": "Lima", "to": "Quito", "via": "Lima"}, "via: 'Lima' is where the trip already was"),
     ({"places": "Atlantis"}, "map', places: no place called 'Atlantis'"),
     ({"highlight": "Kyoto Tower"}, "map', highlight: no place called"),
     ({"places": "; ".join(["Lima"] * 9)}, "takes 1 to 8 places, not 9"),

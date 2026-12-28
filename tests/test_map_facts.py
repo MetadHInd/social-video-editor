@@ -133,7 +133,7 @@ def test_a_year_is_not_a_quantity_that_counts(label):
 
 # ── trips that are not one ───────────────────────────────────────────────────
 @pytest.mark.parametrize("text", [
-    "A letter from Jordan to London", "Una carta de Jordan a London", "They cancelled the flight from Madrid to Lima.", "Cancelaron el vuelo de Madrid a Lima.",
+    "A letter from Jordan to London", "The pass went from Jordan to London.", "Una carta de Jordan a London", "They cancelled the flight from Madrid to Lima.", "Cancelaron el vuelo de Madrid a Lima.",
     "Dejaron de volar de Madrid a Lima.", "I dreamed of a trip from Madrid to Lima.", "Soñé con un viaje de Madrid a Lima.", "From Paris to Berlin is a movie.",
     "De Madrid a Lima es una película.", "Perdí el vuelo de Madrid a Lima.", "We flew from Madrid to Lima to Madrid.", "We flew from Madrid to Lima via Nowhereville."])
 def test_no_map_for_what_was_not_a_trip(text):
@@ -144,7 +144,8 @@ def test_no_map_for_what_was_not_a_trip(text):
     ("We flew from Madrid to Lima to Quito.", "Madrid; Lima; Quito"), ("Volamos de Madrid a Lima y luego a Quito.", "Madrid; Lima; Quito"),
     ("We went from Paris to Berlin, then to Prague and then to Vienna.", "Paris; Berlin; Prague; Vienna")])
 def test_a_trip_with_more_stops_shows_them_all(text, stops):
-    assert map_for(words(text), ATLAS.load) == {"template": "map", "places": stops}
+    first, *between, last = stops.split("; ")
+    assert map_for(words(text), ATLAS.load) == {"template": "map", "from": first, "to": last, "via": "; ".join(between)}
 
 
 # ── what the user writes ─────────────────────────────────────────────────────
