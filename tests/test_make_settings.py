@@ -63,9 +63,11 @@ def test_what_a_person_writes_after_make_wins(demo, monkeypatch, capsys):
 
 def test_a_review_of_before_and_a_broken_one(demo):
     project = build_services().projects.load(demo)
-    assert adjusted.split(project, {"settings": {"music": {"under_voice_db": 13.5}}}) == ({"music": {"under_voice_db": 13.5}}, [])
+    old = {"settings": {"music": {"under_voice_db": 13.5}}}
+    assert adjusted.split(project, old) == ({}, [], ["music.under_voice_db"])
+    assert adjusted.split(project, old, older=True) == (old["settings"], [], [])
     for saved in (None, [], {"settings": 3}, {"settings": {"music": 3}}, {"fixed": []}):
-        assert adjusted.split(project, saved) == ({}, [])
+        assert adjusted.split(project, saved) == ({}, [], [])
     assert adjusted.record(project, {}) == {}
 
 
@@ -99,3 +101,9 @@ def test_make_leaves_the_music_level_where_render_reads_it(demo, monkeypatch):
     write(demo, 11)
     make.make(svc, svc.projects.load(demo))
     assert levels[2:] == [11] and "settings" not in json.loads((demo / "review.json").read_text(encoding="utf-8"))
+
+
+def test_render_does_not_guess_whether_an_older_review_still_holds(demo, monkeypatch, capsys):
+    (demo / "review.json").write_text(json.dumps({"settings": {"music": {"under_voice_db": 13.5}}}), encoding="utf-8")
+    assert rendered_with(monkeypatch)["music"]["under_voice_db"] == 7
+    assert "run sve make again" in "".join(capsys.readouterr())

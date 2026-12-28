@@ -87,7 +87,7 @@ def make(svc: Services, project: Project, final: bool = False, force: bool = Fal
     explainer = bool(project.cfg.get("explainer"))
     r = review.settings(project.cfg)
     rounds = max(int(r["rounds"]), 1)
-    adjust = adjusted.load(svc, project)
+    adjust = adjusted.load(svc, project, older=True)
     work = with_settings(project, adjust)
     sources = _Sources(svc, project)
     tried: set[str] = set()
