@@ -1070,7 +1070,8 @@ is downloaded is looked at:
   shown directly (it is not searched for).
 
 A clip is never used twice in a video. Between clips that score nearly the same, one of an author the video does not
-show yet goes first (two clips of one author found with close searches are often the same shoot). That only changes
+show yet goes first (two clips of one author found with close searches are often the same shoot), and so does one that
+shows something else than the clips already on screen (read from its title or its page: "a hand with a phone" again). That only changes
 the order or adds downloads: when none of those will do, the ones the scores put first are tried too. A file already in `footage/` is never replaced: the new clip gets another name (`…_2.mp4`). Each clip
 is written down in `credits.json` before it is put there.
 

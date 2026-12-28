@@ -557,13 +557,14 @@ def record(c: dict, file: str, sha256: str | None, query: str, downloaded_at: st
 
 
 LABEL_CHARS = 26                        # an author's name on the caption (the full name stays in the record)
-_AUTHOR_END = re.compile(r"\s*(?:\(|/|;|,|\s[-–—]\s|\b(?:obra derivada|derivative work|based on|after)\b)", re.I)
+_AUTHOR_END = re.compile(r"\s*(?:\(|/|;|,|\s[-–—]\s|\b(?:(?:obra|trabajo) derivad[oa]|derivad[oa] de|"
+                         r"derivative work|derived from|basad[oa] en|based on|adaptad[oa] de|adapted from|after)\b)", re.I)
 
 
 def short_author(author, chars: int = LABEL_CHARS) -> str:
     """The author's name for the caption: up to the first note, list or parenthesis, at most
     `chars` characters ("engineerguy (Bill Hammack, …)" → "engineerguy")."""
-    name = _AUTHOR_END.split(plain(author), maxsplit=1)[0].strip(" .·-")
+    name = _AUTHOR_END.split(re.sub(r"^(?:user|usuario):\s*", "", plain(author), flags=re.I), maxsplit=1)[0].strip(" .·-")
     if len(name) > chars:
         name = name[:chars].rsplit(" ", 1)[0].rstrip(" .,·-") + "…"
     return name
