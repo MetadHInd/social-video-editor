@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Graphics follow the voice in amounts said without a number ("media hora", "hora y media", "tres cuartos de hora", "half a million",
+  "medio giga"), and the pins of a `map` land when their places are said.
+- `map`: `via` has the stops of a trip, drawn as one way with the kilometers of all its legs; the director uses it. Spanish: `paradas`.
+- Emoji in color in every text of a graphic (code, titles, labels, thick letters with their edge and depth). Composed ones (flags, skin
+  tones, families, keycaps) are one drawing, and typed code never shows half of one. Without an emoji font they are left out, with no box.
+- Signs the theme's font lacks (→, ✓, Japanese…) are taken from a font of the system that has them; in code they take whole columns.
+
+### Changed
+- `sve render` uses the settings `sve make` adjusted (`review.json`) and says so in the log, while the track and the music levels of the
+  project are the ones they were measured with; what you write in `project.yaml` afterwards wins. A `review.json` of an older version is not
+  used until `sve make` runs again.
+- A change in the Python of a pack is noticed: its cached graphics are drawn again without touching its version.
+- B-roll: between clips that score nearly the same, one that shows something else than the clips already on screen goes first; more
+  searches per illustration before one comes back.
+- A figure in thousands is one note with what it counts ("17 mil apps").
+
+### Fixed
+- Figures: "2 mil 500 millones" is 2,500 millions, "17 mil millones" 17,000 millions, "2 mil 500" 2,500 and "$17 mil" $17,000; a comma
+  after a figure ends it.
+- Scenes: "deja de cerrar", "stop closing", "avoid", "instead of", "nobody" no longer draw the denied action, while "not only", "no dejes de"
+  and "nadie te cuenta que puedes…" do; "the app is open", "a close friend", "the app store" are not verbs.
+- A story told in clauses ("…, you check it, and nothing is there") is not drawn as a list; "los medimos" never names a bar.
+- Credits: "derived from", "trabajo derivado", "basado en"… are cut from the author's name, which is never left empty.
+- `sketch`: in square and 4:5 frames the parts go in one column beside the thing; their names were as small as 14 px and are now as large as in
+  vertical video.
+- `morph`: no more brown or gray frames halfway: each piece lights up, changes ink there and cools down.
+- A page of Chrome that dies is known at once, and the film goes on in another one from the frame where it was (it took 30 s and was lost).
+- The director no longer draws a trip for "the pass went from Jordan to London".
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

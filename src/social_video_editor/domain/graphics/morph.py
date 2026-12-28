@@ -24,6 +24,12 @@ BLEND = 0.08                  # seconds in which the drawing and the picture of 
 AROUND = 1.5                  # the picture is this many times the drawing: what sticks out of its box fits
 
 
+def _lit(color: str) -> str:
+    """An ink with light on it, where a piece takes the next one: two inks far apart mix into browns and grays, two pale ones
+    do not. A dark one stays as it is (lighter, it is a gray)."""
+    return colors.lighten(color, 0.55) if colors.to_oklab(color)[0] > 0.5 else color
+
+
 @template("morph")
 class Morph(sets.Placed):
     """items ("Thing; Thing", 2 to 4: each one becomes the next) · icons (one per item; default by its words) · times (second
@@ -135,7 +141,7 @@ class Morph(sets.Placed):
         x, y = a.middle
         turn = (math.atan2(y, x) / (2 * math.pi)) % 1.0      # the pieces leave one after another, around the thing
         return {"from": outlines.svg(was.path, k) if was else None, "to": outlines.svg(now.path, k) if now else None,
-                "middle": [round(v * k, 2) for v in a.middle], "color": [a.color, b.color],
+                "middle": [round(v * k, 2) for v in a.middle], "color": [a.color, b.color], "lit": [_lit(c) if a.color != b.color else c for c in (a.color, b.color)],
                 "width": [round(a.width * k, 3), round(b.width * k, 3)], "alpha": [round(a.alpha, 3), round(b.alpha, 3)],
                 "at": round(self.long * WAIT * turn, 3), "long": round(self.long * (1 - WAIT) - 0.04, 3)}
 
@@ -158,7 +164,7 @@ class Morph(sets.Placed):
 
     def _tone(self, i: int, p: float) -> str:
         now = self.tones[i % len(self.tones)]
-        return now if i == 0 or p >= 1 else colors.mix(self.tones[(i - 1) % len(self.tones)], now, motion.ease_in_out(p))
+        return now if i == 0 or p >= 1 else colors.turn(self.tones[(i - 1) % len(self.tones)], now, motion.ease_in_out(p))
 
     def _hit(self, t: float) -> float:
         """What is left of the last arrival (0-1)."""
