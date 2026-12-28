@@ -102,7 +102,10 @@ def items_of(spec: dict) -> list[Item]:
     if kind == "diagram":
         return _nodes(spec)
     if kind == "map":                                        # (a trip has its own pace: its two ends are said in one breath)
-        return [] if any(spec.get(k) for k in ("from", "to", "route", "highlight")) else [Item(re.split("[@,]", p)[0].strip()) for p in pieces_of(spec.get("places"))]
+        written, stops = spec.get("places"), pieces_of(spec.get("places"))
+        if any(spec.get(k) for k in ("from", "to", "route", "highlight")) or len(stops) == 2 and isinstance(written, str) and not re.search("[;|@]", written):
+            return []                                        # ("Cusco, Peru" may be one place)
+        return [Item(re.split("[@,]", p)[0].strip()) for p in stops]
     if kind == "pile":
         return [_figure_or_words(a, b) if a else Item(b) for a, b in pairs(spec.get("items"))]
     if kind in ("list", "stamps", "radar", "sketch", "morph", "bullets", "callouts"):
@@ -319,6 +322,10 @@ def item_seconds(spec: dict, words: list[list], language: str = "") -> list[floa
         places = _places(items, words, language)
     except (PlanError, OverflowError):                                                      # a figure that cannot be read: said when it is drawn
         return None
+    if str(spec.get("template") or "").lower() == "map":                   # "como en Roma" is not the city of Como
+        names = [{str(w[0]).strip(_LOOSE) for w in words if abs(w[1] - at) < 1e-6} for at in (o[0] for p in places for o in p)]
+        told = iter(names)
+        places = [[o for o in p if any(n[:1] != n[:1].lower() or not n[:1].isalpha() for n in next(told))] for p in places]
     way = _in_order(places)
     found = sum(at is not None for at in way)
     if not found or 2 * found < len(items):

@@ -15,7 +15,7 @@ INSIDE = set("de del la las los el of the da do dos y and".split())          # s
 JOINS = {"de": ("a",), "desde": ("a", "hasta"), "from": ("to",)}
 GOING = re.compile(r"(viaj\w+|vol(o|e|amos|aron|ar)|vuel\w+|lleg\w+|travel\w*|fly|flew|flying|flight|trip|arriv\w+)$")
 RIDE = re.compile(r"(viaj\w+|vol(o|e|amos|aron|ar|ando)|vuelos?|fuimos|travel\w*|fly|flew|flying|flights?|trip|drove)$")
-SOMEBODY = set("i you he she we they who".split())         # a pass and a letter went from Jordan to London too
+SOMEBODY = set("i you he she we they who all both family parents friends company team everyone everybody".split())         # a pass and a letter went from Jordan to London too
 # names that people have too, as they are said in Spanish or in English
 ALSO_PEOPLE = set("sofia florencia florence victoria santiago jordan chad georgia lorena valencia carolina paris london israel india america "
                   "asuncion austin charlotte madison jackson houston lincoln dallas brooklyn milan roma kingston phoenix sydney adelaide "

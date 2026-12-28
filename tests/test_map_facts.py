@@ -140,6 +140,11 @@ def test_no_map_for_what_was_not_a_trip(text):
     assert map_for(words(text), ATLAS.load) is None
 
 
+@pytest.mark.parametrize("text", ["We went from Paris to London.", "We all went from Paris to London.", "My family went from Paris to London."])
+def test_somebody_who_went_makes_a_trip_of_names_that_people_have_too(text):
+    assert map_for(words(text), ATLAS.load) == {"template": "map", "from": "Paris", "to": "London"}
+
+
 @pytest.mark.parametrize("text, stops", [
     ("We flew from Madrid to Lima to Quito.", "Madrid; Lima; Quito"), ("Volamos de Madrid a Lima y luego a Quito.", "Madrid; Lima; Quito"),
     ("We went from Paris to Berlin, then to Prague and then to Vienna.", "Paris; Berlin; Prague; Vienna")])

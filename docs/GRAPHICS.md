@@ -226,7 +226,9 @@ the score come at the end only when one side wins more rows and most of the rows
   kilometer is an error: show it as one place. A `label` that starts with a figure counts it, but for a year alone ("1999", "2026 World Cup").
 - **Route.** A file of the project: GeoJSON (`LineString`, `MultiLineString`, or the features that hold them) or GPX (tracks, else
   routes). Its first and last points are the ends; `from` and `to` are then only the names written on them. Nothing looks up a road.
-- **times.** In a trip, the seconds it leaves and arrives (`"0.5, 3"`); with `places`, the second each pin lands.
+- **Stops.** `via` has the stops between `from` and `to`, in order (`via="Lima; Quito"`): one way that touches the ground in each one, whose
+  pin lands when the marker gets there. The distance adds up the legs ("≈ 11,560 km · in straight legs"). Each place goes once.
+- **times.** In a trip, the seconds it leaves and arrives (`"0.5, 3"`; its stops come on the way); with `places`, the second each pin lands.
 - **zoom.** Above 1 the camera ends nearer to one place or to what rises; with several places it never leaves one out, so
   only values under 1 change it.
 - **Projection.** Lambert's azimuthal equal-area one, around the middle of what is shown: sizes compare as they really do, a region is seen
@@ -513,7 +515,8 @@ packs/mychannel/elements.py    optional Python that registers elements, template
 packs/mychannel/fonts/…        font files the theme points to (paths relative to the pack)
 ```
 
-Use it with `graphics: {pack: mychannel}` in a project's settings, or `--pack mychannel`.
+Use it with `graphics: {pack: mychannel}` in a project's settings, or `--pack mychannel`. A change in its Python (any `.py` of its
+folder) is noticed by the next `sve`: the graphics drawn before are drawn again.
 
 ```python
 from social_video_editor.domain.graphics import element, template, Scene, kit, paths, motion

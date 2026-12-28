@@ -608,7 +608,7 @@ graphics bring their sound effects; the text layer (subtitles) is drawn over the
 
 In the `explainer` recipe the data of a graphic appears **when the voice says it**. While a graphic is on screen, its items
 (the bars, the points of a line, the points of a list, the rows of a `versus`, the stops of a `diagram`, the figure of a
-`number`; also the items of `stamps`, `pile`, `radar`, `morph`, `sketch`, `callouts` and `bullets`) are looked for in the words of the script,
+`number`, the `places` of a `map`; also the items of `stamps`, `pile`, `radar`, `morph`, `sketch`, `callouts` and `bullets`) are looked for in the words of the script,
 or in the transcription where there is none, and each one gets the second it is said as its
 [`times`](GRAPHICS.md#when-each-item-appears).
 
@@ -616,7 +616,7 @@ or in the transcription where there is none, and each one gets the second it is 
   value, in Spanish and in English, with plurals and other endings. The figure wins over the label.
 - What it is not sure of is left open (the graphic puts it between its neighbours): a word several items share, a small number
   without its unit or its label, a number that counts something else ("20 people" for `20 %`), a part of a longer amount
-  ("two point five" is no 5, "an hour and twenty" is no hour), another unit. When fewer than half of the items are found, or they are said in another order than the
+  ("two point five" is no 5, "an hour and twenty" is no hour), a half that may be of something else ("an hour and half a dozen"), another unit. When fewer than half of the items are found, or they are said in another order than the
   data, the graphic keeps its own pace: write the data in the order you say it.
 - What is said of its sentence before the graphic comes in is there from its first frame.
 - It is worked out when the video is rendered and never written in `plan.json`: another take, a faster shot or a shorter

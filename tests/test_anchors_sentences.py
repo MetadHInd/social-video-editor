@@ -210,3 +210,10 @@ def test_the_places_of_a_map_come_when_they_are_said_and_a_trip_keeps_its_pace()
 ])
 def test_a_half_that_belongs_to_something_else(spec, text, language, expected):
     assert at(spec, text, language) == expected
+
+
+@pytest.mark.parametrize("places, text, expected", [
+    ("Como; Roma", "como en Roma", [None, 2]), ("Como; Roma", "de Como a Roma", [1, 3]), ("La Paz; Lima", "queremos la paz del mundo en Lima", [None, 6]),
+    ("Cusco, Peru", "en Perú está Cusco", None), ("Cusco, Peru", "Cusco está en Perú", None)])
+def test_a_place_is_a_name_and_not_a_word_like_it(places, text, expected):
+    assert at({"template": "map", "places": places}, text, "es") == expected
