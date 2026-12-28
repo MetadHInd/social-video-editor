@@ -18,6 +18,7 @@ spinner, snowflakes, heat waves…), so a scene that stays longer is never still
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 
 from ..models import PlanError
@@ -124,7 +125,7 @@ CLITICS = ("la", "lo", "las", "los", "le", "les", "se", "me", "te", "nos", "selo
 ES_FORMS = ES_ENDINGS | {e + c for e in ES_ENDINGS for c in CLITICS}
 ES_PLAIN = {e + c for e in ("ar", "er", "ir") for c in ("", *CLITICS)}
 NEVER = {"tarde", "tardes", "guardia", "guardias", "inicio", "inicios", "cargo", "cargos", "quite", "abrigo", "paso",
-         "colgante"}      # words that look like a verb form here but are something else
+         "colgante", "comando", "comandos"}      # words that look like a verb form here but are something else
 ENERGY = {"bateria", "baterias", "pila", "pilas", "energia", "cargador", "cargadores", "enchufe", "battery", "batteries",
           "charger", "power", "plug", "porcentaje", "percent"}
 ENERGY_ONLY = {"carg": "wait", "cargu": "wait", "save": "store"}   # without energy in the sentence: loading, saving a file
@@ -132,15 +133,26 @@ NEGATIONS = {"no", "nunca", "jamas", "ni", "tampoco", "sin", "not", "never", "wi
              "cant", "cannot", "wont", "isnt", "arent", "wasnt", "werent", "shouldnt", "wouldnt", "couldnt", "havent",
              "hasnt", "neednt", "mustnt", "aint", "ningun", "ninguna", "ninguno", "nadie", "nobody", "none", "hardly", "barely",
              "evita", "evitar", "evitas", "evitan", "evitando", "evite", "eviten", "avoid", "avoids", "avoiding"}
+NOBODY = {"nadie", "nobody", "ningun", "ninguna", "ninguno", "none"}
+TOLD = {"que", "como", "donde", "that", "how", "where", "what", "why"}     # "nadie te cuenta que puedes borrarla": you can
+MUST = {"tiene", "tienen", "tenia", "tenian", "tendra", "hay"}             # "nadie tiene que limpiarla"
+AVOID = {"evita", "evitar", "evitas", "evitan", "evitando", "evite", "eviten", "avoid", "avoids", "avoiding"}
+_GERUND = re.compile(r"(?:ando|[iy]endo)(?:l[aeo]s?|me|te|se|nos)?$")
+STILL = {"ir", "estar", "andar", "seguir", "siga", "sigas", "sigan", "ande", "andes", "este", "estes", "esten", "vaya", "vayas",
+         "vayan"}                                       # "evita estar cerrándolas": the gerund is what is avoided
 NOT_ONLY = {"solo", "solamente", "only", "just"}         # "no solo la cierra", "not just faster": it does
-CEASE = {"deja", "dejas", "deje", "dejen", "dejan", "dejar", "dejaste", "dejemos"}      # "deja de cerrarlas"
+CEASE = {"deja", "dejas", "deje", "dejes", "dejen", "dejan", "dejar", "dejaste", "dejemos"}      # "deja de cerrarlas"
 CEASE_EN = {"stop", "stops", "stopped", "stopping", "quit"}                             # "stop closing them"
 INSTEAD = (("en", "vez", "de"), ("en", "lugar", "de"), ("instead", "of"), ("rather", "than"))    # right before the verb
 STATES_EN = {"open", "close", "clear", "clean"}          # also adjectives: "the app is open", "a close friend"
-SHOPS_EN = {"store", "stores"}                           # after an article, a shop: "the app store"
+OWNERS_EN = {"the", "your", "my", "his", "her", "our", "their", "its"}   # "the app store", "your stores": shops
+KEPT_EN = {"your", "my", "his", "her", "our", "their", "its", "it", "them", "everything"}    # "the app stores your data" does not
+THINGS_EN = KEPT_EN | {"a", "an", "the", "all", "every", "each", "some", "this", "that", "these", "those", "up", "only", "nothing", "copies",
+                       "data", "files", "photos", "videos", "messages", "passwords", "information", "more"}
 ARTICLES_EN = {"a", "an", "the", "this", "your", "my", "his", "her", "our", "their", "its"}
 BEING_EN = {"is", "are", "was", "were", "be", "been", "being", "am", "it's", "that's", "they're", "you're", "stay", "stays",
             "stayed", "left", "leave", "leaves", "leaving", "keep", "keeps", "kept", "keeping", "very"}
+LEAVE_EN = {"leave", "leaves", "leaving", "left", "keep", "keeps", "keeping", "kept"}
 CLAUSE = {"pero", "sino", "y", "e", "o", "u", "porque", "cuando", "si", "aunque", "mientras", "entonces", "pues",
           "but", "and", "or", "because", "when", "if", "although", "while", "then", "so"}
 NEGATION_REACH = 5          # words a negation reaches forward ("no tienes que limpiarlo", "you don't have to clean it")
@@ -195,23 +207,42 @@ def _read(word: str) -> tuple[str, str, bool] | None:
     return None if best is None else (best[1], best[2], best[3])
 
 
+def _closes(word) -> bool:
+    return str(word).rstrip()[-1:] in tuple(",.;:!?…")
+
+
 def negated(words, i: int) -> bool:
     """Whether word i is under a negation said before it in the same clause ("no tienes que limpiarlo",
     "sin cerrarla", "you don't have to clean it"); a comma, a period or a word that starts a new clause
     ("pero", "y", "but") ends its reach. So do "deja de cerrarla", "stop closing it", "en vez de cerrarla"
-    and "instead of closing it", for the verb right after them."""
-    before = [_plain(w) for w in words[max(i - 3, 0):i]]
+    and "instead of closing it", for the verb right after them. What nobody tells or knows is not denied
+    ("nadie te cuenta que puedes borrarla", "nobody knows how to clean it")."""
+    near = []                                               # the words right before it, in its clause
+    for w in reversed(words[max(i - 6, 0):i]):
+        w, raw = _plain(w).replace("'", "").replace("’", ""), w
+        if _closes(raw) or w in CLAUSE:
+            break
+        near.insert(0, w)
+    before = near[-3:]
     if before[-2:-1] and before[-2] in CEASE and before[-1] == "de":
-        return True
+        return not set(near[:-2]) & {"no", "nunca", "jamas"}               # "no dejes de abrirla": open it
     if before and before[-1] in CEASE_EN and _plain(words[i]).endswith("ing"):
-        return True
+        return not set(near[:-1]) & NEGATIONS
     if any(tuple(before[-len(x):]) == x for x in INSTEAD):
         return True
     for j in range(i - 1, max(i - 1 - NEGATION_REACH, -1), -1):
         raw = str(words[j])
-        if raw.rstrip()[-1:] in ",.;:!?…":
+        if _closes(raw):
             return False
         w = _plain(raw).replace("'", "").replace("’", "")
+        between = [_plain(x) for x in words[j + 1:i]]
+        if w in NOBODY or (w == "no" and between[:1] == ["one"]):
+            told = next((k for k, x in enumerate(between) if x in TOLD), None)
+            return told is None or (between[told] == "que" and told > 0 and between[told - 1] in MUST)
+        if w in AVOID:                                      # what it takes to avoid it is not avoided: "… by saving them"
+            said = [w, *between, _plain(words[i])]
+            return "by" not in between and not any(
+                _GERUND.search(x) and len(x) > 5 and x not in NEVER and p not in STILL and p not in AVOID for p, x in zip(said, said[1:]))
         if w in NEGATIONS:
             return not (w in ("no", "not") and j + 1 < i and _plain(words[j + 1]) in NOT_ONLY)
         if w in CLAUSE:
@@ -224,10 +255,15 @@ def _describes(plain: list[str], i: int) -> bool:
     "leave it open", "a close friend", "close to you", "the store")."""
     w = plain[i]
     before = plain[i - 1].replace("’", "'") if i else ""
-    if w in SHOPS_EN:
-        return before in ARTICLES_EN or before == "app"
+    after = plain[i + 1] if i + 1 < len(plain) else ""
+    if w == "store":
+        return before in ARTICLES_EN or (before == "app" and after not in KEPT_EN)
+    if w == "stores":                                       # "your stores", "the app stores take a cut"
+        return before in OWNERS_EN or (before == "app" and i > 1 and plain[i - 2] in OWNERS_EN and after not in THINGS_EN)
     if w not in STATES_EN:
         return False
+    if after in ARTICLES_EN | {"it", "them", "only", "all"} and (before in ARTICLES_EN or before in LEAVE_EN):
+        return False                                        # it has an object: "watch her open the app"
     if w == "close" and plain[i + 1:i + 2] == ["to"]:
         return True
     held = before in ("it", "them") and i > 1 and plain[i - 2] in BEING_EN
