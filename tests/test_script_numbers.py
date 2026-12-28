@@ -2,6 +2,8 @@
 script_align.py): the script spells them out, the transcription writes digits, or the other way round."""
 from __future__ import annotations
 
+import pytest
+
 from social_video_editor.domain import director
 from social_video_editor.domain import script_align as sa
 from social_video_editor.domain.numbers import fold, same_number
@@ -79,3 +81,27 @@ def test_the_director_reads_figures_as_before():
     assert director.spelled("2 mil, 500 sillas".split(), 0) == (2000, 2)          # a comma: another number
     assert director.spelled("2 mil 20 veces".split(), 0) == (2000, 2)
     assert director.figure([(w, i * 0.4) for i, w in enumerate("Son diecisiete mil apps".split())])["value"] == "17000"
+
+
+@pytest.mark.parametrize("text, value, end", [
+    ("2 mil 500 millones", 2.5e9, 4), ("3 mil 200 millones", 3.2e9, 4), ("mil 200 millones", 1.2e9, 3),
+    ("dos mil quinientos millones", 2.5e9, 4), ("mil doscientos millones", 1.2e9, 3), ("2.500 millones", 2.5e9, 2),
+    ("17 mil millones", 17e9, 3), ("cien mil millones", 1e11, 3), ("mil millones", 1e9, 2), ("2,5 mil millones", 2.5e9, 3),
+    ("ciento veinte mil millones", 1.2e11, 4), ("3 millones 200 mil", 3.2e6, 4), ("tres millones doscientos mil", 3.2e6, 4),
+    ("3 millones 20 mil", 3.02e6, 4), ("mil 200 millones 500 mil", 1.2005e9, 5), ("2 mil 500", 2500, 3), ("mil 500", 1500, 2),
+    ("100 mil 500", 100500, 3), ("dos mil quinientos", 2500, 3), ("1.5 millones", 1.5e6, 2),
+    ("2 mil, 500 millones", 2000, 2), ("17 mil, pero 3 millones", 17000, 2), ("2 minutos 500 personas", 2, 1),
+    ("2 mil 20 veces", 2000, 2), ("2 millones 500 personas", 2e6, 2), ("20 mil 30 mil", 20000, 2), ("veinte mil treinta mil", 20000, 2),
+    ("900 mil 2 millones", 900000, 2), ("2 millones 3 millones", 2e6, 2),
+    ("2 thousand 500 million", 2.5e9, 4), ("17 thousand million", 17e9, 3), ("two thousand five hundred million", 2.5e9, 5),
+    ("2 billion 500 million", 2.5e9, 4), ("two billion five hundred million", 2.5e9, 5), ("3 million 200 thousand", 3.2e6, 4),
+    ("one hundred thousand", 1e5, 3), ("five hundred million", 5e8, 3), ("2 thousand 500 people", 2000, 2),
+    ("2 million 500 people", 2e6, 2), ("1.5 billion", 1.5e9, 2),
+])
+def test_a_larger_scale_multiplies_all_that_was_said_before(text, value, end):
+    assert director.spelled(text.split(), 0) == (value, end)
+
+
+def test_thousands_of_millions_are_one_number_however_they_are_written():
+    assert folded("2 mil 500 millones") == folded("2.500 millones") == folded("dos mil quinientos millones") == ["#2500000000"]
+    assert folded("17 mil millones") == folded("17.000 millones") == folded("seventeen thousand million")
