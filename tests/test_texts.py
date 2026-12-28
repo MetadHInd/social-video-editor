@@ -33,6 +33,24 @@ def test_units_skin_tones_and_flags_are_single_units():
     assert all(tu.is_emoji(u) for u in (thumbs, mexico, coder))
 
 
+def test_a_keycap_is_one_unit_and_a_plain_digit_is_not_an_emoji():
+    assert tu.units("1\ufe0f\u20e3 1") == ["1\ufe0f\u20e3", " ", "1"] and not tu.is_emoji("1")
+
+
+def test_which_units_are_pictures_and_which_are_signs_of_the_font():
+    assert [p for _, p in tu.pieces("👀✅❤\ufe0f❤✓→a")] == [True, True, True, False, False, False, False]
+    assert tu.pieces("👀\ufe0e!") == [("👀", False), ("!", False)]                # VS15: not in color
+    assert (tu.as_letters("\U0001F1F2\U0001F1FD"), tu.as_letters("1\ufe0f\u20e3"), tu.as_letters("👀")) == ("MX", "1", "")
+
+
+def test_a_text_is_never_cut_inside_an_emoji():
+    family = "\U0001F469\u200d\U0001F469\u200d\U0001F467"
+    line = f"ab{family}c"
+    assert [tu.whole(line, n) for n in range(len(line) + 1)] == [0, 1, 2, 2, 2, 2, 2, 7, 8]
+    assert tu.columns(line) == 5 and tu.columns("año") == 3 and tu.columns("日本") == 4
+    assert tu.reach(line, 0, 3) == 2 and tu.reach(line, 0, 4) == 7 and tu.reach(line, 2, 1) == 7
+
+
 def test_wrap_keeps_units():
     f = load_font("Inter-Black", 40)
     lines = rt.wrap("uno dos tres cuatro 👀", f, 40, 160)

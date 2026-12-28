@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path as FilePath
+from typing import NamedTuple
 from weakref import WeakKeyDictionary
 
 import numpy as np
@@ -23,6 +25,7 @@ from ...domain.graphics.canvas import LIGHT_FALLOFF, PAGE_PIXELS, check_quad
 from ...domain.graphics.paths import Path
 from ...domain.graphics.scene import Scene, Stage
 from ...domain.models import UserError
+from ...domain.text_units import as_letters, pieces
 from ..files.atlas import PackagedAtlas
 from ..revideo import films
 from ..system import fonts as system_fonts
@@ -30,11 +33,13 @@ from ..system.fonts import find_font_file, split_face
 from .backing import Looks, photo_size
 from .clips import ClipStore
 from .compositor import CACHE_MB, Compositor, PictureCache, resting
+from .emoji import WIDE, Emoji
 
 MISSING = "skia-python is not installed (pip install \"social-video-editor[graphics]\")"
 GRAIN_PHASES = 4
 HALFTONE_STEPS = 4        # resolutions of a halftone tile per doubling of the scale (within ±9 % of 1: the plain tile)
 MAX_TILES = 256
+NEAR = 0.05               # of the letter size: how far from its place an emoji is still painted in color
 FALLBACK_FAMILIES = ("Inter", "Helvetica Neue", "Arial", "DejaVu Sans")
 MONO_ROLE = "mono"
 # monospace fonts tried after the theme's own "mono" (macOS, Linux, Windows): code never falls back to
@@ -63,17 +68,30 @@ def _text_of(file: str) -> str | None:
         return None
 
 
+class Run(NamedTuple):
+    """A stretch of a line in one font, or one emoji."""
+    text: str
+    face: object = None            # None: the font of the line
+    picture: bool = False
+
+
 class FontBook:
     """Theme font roles ("display", "number", "label", "mono") → typefaces. A role is a font file name
     or path, {"file": …, "wght": 900, "wdth": 72} for an instance of a variable font, or a list of
     those tried in order (the first one installed wins). A family name ("DejaVu Sans Mono") is
     found by the system's font manager too. "mono" (code) never falls back to a proportional font:
-    after its own list come the usual monospace fonts of each system (MONO_FAMILIES)."""
+    after its own list come the usual monospace fonts of each system (MONO_FAMILIES).
+
+    What the font of a line lacks is taken from the others: emoji from the one in color (emoji.py), any other sign from a
+    font of the system that has it. In "mono" they take whole columns."""
 
     def __init__(self, skia, fonts: dict):
         self.skia, self.spec = skia, fonts or {}
         self._faces: dict = {}
         self._fonts: dict = {}
+        self.emoji = Emoji(skia)
+        self._lines: dict = {}                    # (text, role) → its runs; None: all of it in its own font
+        self._others: dict = {}
 
     def _fallback(self):
         path, _ = find_font_file("")
@@ -140,17 +158,93 @@ class FontBook:
         except Exception:                # noqa: BLE001  (older bindings: use static font files instead)
             return None
 
-    def font(self, role: str, size: float):
-        key = (role, round(size * 4) / 4)
+    def font(self, role: str, size: float, face=None):
+        """The font of a role at a size; `face`: another typeface in its place."""
+        key = (face.uniqueID() if face is not None else role, round(size * 4) / 4)
         if key not in self._fonts:
-            f = self.skia.Font(self.face(role), key[1])
+            f = self.skia.Font(face if face is not None else self.face(role), key[1])
             f.setSubpixel(True)
             f.setEdging(self.skia.Font.Edging.kAntiAlias)
             self._fonts[key] = f
         return self._fonts[key]
 
     def measure(self, text: str, role: str, size: float) -> float:
-        return float(self.font(role, size).measureText(text))
+        laid = self.lay(text, role, size)
+        return float(self.font(role, size).measureText(text)) if laid is None else laid[1]
+
+    # ── what the font lacks ──────────────────────────────────────────────────
+    def runs(self, text: str, role: str) -> list[Run] | None:
+        """The line cut where the font changes; None when its own font has all of it."""
+        key = (text, role)
+        if key not in self._lines:
+            if len(self._lines) > 4000:
+                self._lines.clear()
+            self._lines[key] = self._cut(text, role)
+        return self._lines[key]
+
+    def _cut(self, text: str, role: str) -> list[Run] | None:
+        own = self.face(role)
+        units = None if text.isascii() else pieces(text)
+        if own is None or not text or not (units and any(p for _, p in units)) and 0 not in self.font(role, 100).textToGlyphs(text):
+            return None
+        out: list[Run] = []
+        gone = False                                         # an emoji was left out: its space goes too
+        for unit, picture in units or pieces(text):
+            if picture and self.emoji.picture(unit) is not None:
+                run = Run(unit, None, True)
+            elif picture and as_letters(unit):
+                run = Run(as_letters(unit))
+            else:
+                sign = unit.replace("\ufe0f", "")
+                if picture and (len(sign) > 1 or not own.unicharToGlyph(ord(sign))):
+                    gone = True
+                    continue
+                run = self._sign(sign, own)
+            if gone and run.text == " " and (not out or out[-1].text.endswith(" ")):
+                gone = False
+                continue
+            gone = False
+            if out and not run.picture and not out[-1].picture and out[-1].face is run.face and (role != MONO_ROLE or run.face is None):
+                out[-1] = Run(out[-1].text + run.text, run.face)
+            else:
+                out.append(run)
+        if gone and out and not out[-1].picture:
+            out[-1] = out[-1]._replace(text=out[-1].text.rstrip(" "))
+        return None if out == [Run(text)] else out
+
+    def _sign(self, sign: str, own) -> Run:
+        """A character in its own font, or in the one the system would write it with (as an emoji if that one is in color)."""
+        if own.unicharToGlyph(ord(sign[0])) or unicodedata.category(sign[0])[0] == "C":
+            return Run(sign)
+        key = (sign, own.uniqueID())
+        if key not in self._others:
+            face = None
+            try:
+                face = self.skia.FontMgr.RefDefault().matchFamilyStyleCharacter("", own.fontStyle(), ["en"], ord(sign[0]))     # (with no language skia crashes)
+            except (AttributeError, TypeError, RuntimeError):    # (older bindings)
+                pass
+            name = face.getFamilyName().lower().replace(" ", "") if face is not None else ""
+            if face is None or not face.unicharToGlyph(ord(sign[0])) or "lastresort" in name:      # (that one draws boxes)
+                self._others[key] = Run(sign)
+            elif "emoji" in name:
+                self._others[key] = Run(sign, None, True) if self.emoji.picture(sign) is not None else Run(sign)
+            else:
+                self._others[key] = Run(sign, next((r.face for r in self._others.values() if r.face == face), face))
+        return self._others[key]
+
+    def lay(self, text: str, role: str, size: float) -> tuple[list[tuple[Run, float]], float] | None:
+        """([(run, how far from the left end)], width) of a line with something its font lacks; None for any other."""
+        runs = self.runs(text, role)
+        if runs is None:
+            return None
+        size, out, x = round(size * 4) / 4, [], 0.0
+        column = self.font(role, size).measureText("M") if role == MONO_ROLE else 0.0
+        for run in runs:
+            wide = WIDE * size if run.picture else self.font(role, size, run.face).measureText(run.text)
+            room = max(math.ceil(wide / column - 0.05), 1) * column if column and (run.picture or run.face is not None) else wide
+            out.append((run, x + ((room - size) if run.picture else (room - wide)) / 2))
+            x += room
+        return out, x
 
 
 class ImageStore:
@@ -421,6 +515,7 @@ class SkiaCanvas:
         if self._hidden(path):
             return
         self.cv.drawPath(self._native(path), self._paint(color, alpha))
+        self._pictures(path, color, alpha)
 
     def stroke(self, path, color, width, alpha=1.0, cap="round", join="round"):
         if self._hidden(path):
@@ -431,6 +526,20 @@ class SkiaCanvas:
         p.setStrokeCap(sk.Paint.kButt_Cap if cap == "butt" else sk.Paint.kRound_Cap)
         p.setStrokeJoin(sk.Paint.kMiter_Join if join == "miter" else sk.Paint.kRound_Join)
         self.cv.drawPath(self._native(path), p)
+        self._pictures(path, color, alpha, width)
+
+    def _pictures(self, path, color: str, alpha: float, width: float = 0.0) -> None:
+        """The emoji of a text_path: in color where it was asked for (or almost: an ink off its register), and as silhouettes
+        when it is stroked or moved away (the depth of thick letters)."""
+        if not path.pictures:
+            return
+        x0, y0, size, items = path.pictures
+        level = _rgba(color, alpha)
+        for unit, dx in items:
+            if width <= 0 and math.hypot(path.dx - x0, path.dy - y0) <= NEAR * size:
+                self.fonts.emoji.paint(self.cv, unit, path.dx + dx, path.dy, size, level[3] / 255)
+            else:
+                self.fonts.emoji.shape(self.cv, unit, path.dx + dx, path.dy, size, self.sk.Color(*level), width)
 
     def _gradient(self, path, shader, alpha: float, mode=None) -> None:
         p = self.sk.Paint(AntiAlias=True, Dither=True)       # dithered: a dark gradient shows no bands
@@ -449,6 +558,7 @@ class SkiaCanvas:
         sk = self.sk
         self._gradient(self._native(path), sk.GradientShader.MakeLinear([sk.Point(*start), sk.Point(*end)],
                                                                         *self._stops(stops)), alpha)
+        self._pictures(path, stops[len(stops) // 2][1], alpha)
 
     def fill_radial(self, path, center, radius, stops, alpha=1.0):
         if self._hidden(path):
@@ -456,6 +566,7 @@ class SkiaCanvas:
         sk = self.sk
         self._gradient(self._native(path), sk.GradientShader.MakeRadial(sk.Point(*center), max(radius, 0.01),
                                                                         *self._stops(stops)), alpha)
+        self._pictures(path, stops[len(stops) // 2][1], alpha)
 
     def light(self, x, y, radius, color, alpha=0.3, mode="screen"):
         sk, radius = self.sk, max(radius, 0.01)
@@ -506,24 +617,38 @@ class SkiaCanvas:
     def text(self, text, x, y, font, size, color, alpha=1.0):
         if self.wordless:
             return
-        self.cv.drawString(text, x, y, self.fonts.font(font, size), self._paint(color, alpha))
+        paint, laid = self._paint(color, alpha), self.fonts.lay(text, font, size)
+        if laid is None:
+            self.cv.drawString(text, x, y, self.fonts.font(font, size), paint)
+            return
+        for run, dx in laid[0]:
+            if run.picture:
+                self.fonts.emoji.paint(self.cv, run.text, x + dx, y, round(size * 4) / 4, _rgba(color, alpha)[3] / 255)
+            else:
+                self.cv.drawString(run.text, x + dx, y, self.fonts.font(font, size, run.face), paint)
 
     def text_path(self, text, x, y, font, size) -> Path:
         key = (text, font, round(size * 4) / 4)
-        base = self._text_paths.get(key)
-        if base is None:
-            f = self.fonts.font(font, size)
-            glyphs = f.textToGlyphs(text)
-            base = self.sk.Path()
-            for g, pos in zip(glyphs, f.getPos(glyphs)):
-                gp = f.getPath(g)
-                if gp is not None:
-                    gp.offset(pos.x(), pos.y())
-                    base.addPath(gp)
+        kept = self._text_paths.get(key)
+        if kept is None:
+            laid = self.fonts.lay(text, font, size)
+            base, emoji = self.sk.Path(), []
+            for run, dx in laid[0] if laid else [(Run(text), 0.0)]:
+                if run.picture:
+                    emoji.append((run.text, dx))
+                    continue
+                f = self.fonts.font(font, size, run.face)
+                glyphs = f.textToGlyphs(run.text)
+                for g, pos in zip(glyphs, f.getPos(glyphs)):
+                    gp = f.getPath(g)
+                    if gp is not None:
+                        gp.offset(pos.x() + dx, pos.y())
+                        base.addPath(gp)
             if len(self._text_paths) > 300:
                 self._text_paths.clear()
-            self._text_paths[key] = base
-        return Path(native=base, dx=x, dy=y)
+            kept = self._text_paths[key] = base, tuple(emoji)
+        base, emoji = kept
+        return Path(native=base, dx=x, dy=y, pictures=(x, y, key[2], emoji) if emoji else None)
 
     def measure(self, text, font, size) -> float:
         return self.fonts.measure(text, font, size)

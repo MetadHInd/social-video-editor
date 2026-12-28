@@ -489,6 +489,11 @@ Override any part from a pack or a project (`graphics.theme` in the settings):
 | `scale` | `max`, `max_vertical`, `fill`: how large a graphic may grow |
 | `safe` | `vertical` / `landscape`: the safe zone as fractions `[x0, y0, x1, y1]` |
 
+Any text of a graphic can have **emoji**: they are drawn in color with the font of the system (Apple Color Emoji, Noto Color Emoji, Segoe UI
+Emoji), also in the thick letters of a title, where they get the same edge and depth. A composed one (a flag, a skin tone, a family) is one drawing,
+and typed code never shows half of it. Without such a font they are left out with their space (a flag is written with its two letters). Another
+sign the font lacks (`→`, `✓`, a Japanese word) is taken from a font of the system that has it, if there is one. In `mono` all of them take whole columns.
+
 Every number is checked when the graphic is made (`nan`, infinity or a word is an error that names the key); a part left
 empty (`motion:` alone) keeps its defaults.
 
