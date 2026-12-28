@@ -17,6 +17,7 @@ MOST = 6
 PART = 0.62                   # seconds the drawing of a part takes
 WIRE = 0.22                   # …and the line that goes to it, before
 FLOOD = 0.30                  # …and its colors, after
+SQUARISH = (0.68, 1.30)       # width over height of the frames with no room for parts under the thing nor at both its sides
 
 
 @template("sketch")
@@ -61,9 +62,19 @@ class Sketch(sets.Placed):
         self.w, self.h = x1 - x0, y1 - y0 - z(24)
         self.mid = ((x0 + x1) / 2, y0 + self.h / 2)
         w, h, pad = self.w, self.h, z(44)
-        self.wide = w > 1.5 * h
-        gap = z(30)
-        if self.wide:                                        # the thing in the middle, its parts at both sides (one: beside it)
+        self.near = near = n > 1 and SQUARISH[0] < st.W / st.H < SQUARISH[1]
+        self.wide = near or w > 1.5 * h                      # its parts are beside it
+        gap, letters, square = z(30), 0.42, 0.35
+        if near:                                             # the thing at the left, its parts in one column of long rows
+            gap, letters, square = z(30 if n < 4 else 14), 0.60, 0.25
+            side = min((h - pad - z(150)) / 1.02, w * 0.31)
+            self.main = (pad * 0.5 + side * 0.68, (h - z(140)) / 2 + pad * 0.2, side)
+            left = self.main[0] + side * 0.68 + z(40)        # (past the compass circles)
+            cw = w - pad * 0.7 - left
+            ch = min((h - pad * 1.6 - gap * (n - 1)) / n, cw * 0.40)
+            gap = max(min((h - pad * 1.6 - ch * n) / n, z(96)), gap)
+            self.cells = [(left + cw / 2, h / 2 + (i - (n - 1) / 2) * (ch + gap)) for i in range(n)]
+        elif self.wide:                                      # the thing in the middle, its parts at both sides (one: beside it)
             rows, cols = math.ceil(n / 2), 2
             side = min((h - pad - z(150)) / 1.02, w * 0.30)            # (its name goes under it)
             self.main = (w * (0.5 if n > 1 else 0.28), (h - z(140)) / 2 + pad * 0.2, side)
@@ -83,11 +94,11 @@ class Sketch(sets.Placed):
             ch = min(ch, cw * (0.62 if cols > 1 else 0.36))
             cells = sets.grid_cells(n, cols, rows, cw, ch, room, gap)
             self.cells = [(w / 2 + (x - w / 2) * (cw + across) / (cw + gap), y) for x, y in cells]
-        self.label = sets.name_rows(st, self.subject, z(84), side * 1.25, z(92))
+        self.label = sets.name_rows(st, self.subject, z(84), side * (0.95 if near else 1.25), z(92))
         self.cw, self.ch = cw, ch
-        self.part = min(ch * 0.76, cw * 0.35)
+        self.part = min(ch * 0.76, cw * square)
         room = cw - self.part - ch * 0.30
-        fitted = [sets.name_rows(st, item, ch * 0.42, room, ch * 0.86) for item in self.items]
+        fitted = [sets.name_rows(st, item, ch * letters, room, ch * 0.86) for item in self.items]
         least = min(s for _, s in fitted) * 1.35
         self.names = [(r, min(s, least)) for r, s in fitted]
 
@@ -101,7 +112,8 @@ class Sketch(sets.Placed):
         if self.wide:
             way = 1 if x > cx else -1
             a, b = (cx + way * (self.half + self.z(16)), cy + (y - cy) * 0.35), (x - way * self.cw / 2, y)
-            c1, c2 = (a[0] + (b[0] - a[0]) * 0.6, a[1]), (a[0] + (b[0] - a[0]) * 0.4, b[1])
+            u, v = (0.95, 0.75) if self.near else (0.6, 0.4)             # (past the name of the thing, then down)
+            c1, c2 = (a[0] + (b[0] - a[0]) * u, a[1]), (a[0] + (b[0] - a[0]) * v, b[1])
         else:
             foot = cy + side / 2 + self.z(118)
             a = (cx + (x - cx) * 0.30, foot)
