@@ -16,6 +16,7 @@ A pack module is ordinary Python run once per process:
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -53,6 +54,8 @@ class FilePackRepository:
             modules = ["elements.py"] if (folder / "elements.py").is_file() else []
         for module in modules:
             _run_module(folder / module, name)
+        if modules:
+            theme["drawings"] = _code_of(folder)
         return {"name": name, "dir": folder, "theme": theme}
 
 
@@ -75,6 +78,15 @@ def _resolve_font(spec, folder: Path):
     if isinstance(spec, str) and (folder / spec).is_file():
         return str((folder / spec).resolve())
     return spec
+
+
+def _code_of(folder: Path) -> str:
+    """What the Python of a pack says, in a few letters. It goes in the theme, which is in the key of every cached graphic: when
+    a drawing changes, it is drawn again."""
+    said = hashlib.sha256()
+    for path in sorted(folder.rglob("*.py")):
+        said.update(path.relative_to(folder).as_posix().encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return said.hexdigest()[:12]
 
 
 def _run_module(path: Path, pack: str) -> None:

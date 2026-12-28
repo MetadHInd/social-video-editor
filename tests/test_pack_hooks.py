@@ -161,3 +161,28 @@ def test_the_director_lets_a_pack_dress_the_card_it_chose():
     plain = [c for c in before if c.get("at_sentence") == 1]
     assert drawn and plain and all("place" not in str(c) for c in plain)
     assert any(c.get("place") == "building" or (c.get("fallback") or {}).get("place") == "building" for c in drawn)
+
+
+def test_a_change_in_the_code_of_a_pack_changes_its_theme(workspace):
+    folder = workspace / "packs" / "tiny"
+    folder.mkdir(parents=True)
+    (folder / "pack.yaml").write_text("modules: [elements.py]\n", encoding="utf-8")
+    (folder / "elements.py").write_text("x = 1\n", encoding="utf-8")
+    (folder / "helper.py").write_text("y = 1\n", encoding="utf-8")
+
+    def drawings():
+        return build_theme(FilePackRepository().load("tiny")["theme"])["drawings"]
+    before = drawings()
+    assert drawings() == before
+    (folder / "__pycache__").mkdir(exist_ok=True)
+    (folder / "__pycache__" / "helper.pyc").write_bytes(b"1")
+    assert drawings() == before
+    (folder / "helper.py").write_text("y = 2\n", encoding="utf-8")          # a file that only another one imports counts too
+    assert drawings() != before
+
+
+def test_a_pack_without_code_adds_nothing_to_its_theme(workspace):
+    folder = workspace / "packs" / "plain"
+    folder.mkdir(parents=True)
+    (folder / "pack.yaml").write_text("theme: {accent_ink: red}\n", encoding="utf-8")
+    assert FilePackRepository().load("plain")["theme"] == {"accent_ink": "red"}
