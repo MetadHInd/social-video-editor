@@ -6,6 +6,7 @@ import math
 import re
 
 from ..models import PlanError
+from ..text_units import whole
 from . import kit, motion, props, region, screens
 from .canvas import Canvas, saved
 from .colors import mix
@@ -277,7 +278,7 @@ class Code(Placed, screens.Code):
                 cv.text(str(i + 1).rjust(digits), left, ly, "mono", self.size, quiet)
             if t < start or moving:
                 continue
-            n = min(len(row), int((t - start) * self.cps + 1e-6))
+            n = whole(row, min(len(row), int((t - start) * self.cps + 1e-6)))
             end, last = tx, ly
             for k, (a, b) in enumerate(parts):
                 if n <= a and k:

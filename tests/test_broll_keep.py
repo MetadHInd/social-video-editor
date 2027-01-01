@@ -333,13 +333,14 @@ def test_a_full_disk_while_picking_is_told(search, monkeypatch):
 
 
 # ── another author first, but never at the price of the clip ─────────────────
-def take(svc, tmp_path, clips, shown):
+def take(svc, tmp_path, clips, shown, subjects=()):
     p = type("P", (), {"dir": tmp_path, "cache": tmp_path / "cache"})()
     cfg = {**svc.recipes.load("base"), "vision": {"enabled": True}}
     source = FakeSource("stock", "stock", clips, "0x1EC81E")
     found = source.search("q", 9, None)
     got = broll._take(svc, p, source, found, "a phone", 2.0, fg.settings(cfg), broll._Looker(svc, p, cfg, 360, 640), {"notes": []},
-                      authors={fg.author_key({**c, "source": "stock"}) for c in shown})
+                      authors={fg.author_key({**c, "source": "stock"}) for c in shown},
+                      **({"subjects": {fg.subject(c) for c in subjects}} if subjects else {}))
     return got and got[0]["id"], [x[0] for x in source.downloads]
 
 
@@ -354,6 +355,21 @@ def test_a_phrase_never_loses_its_clip_to_another_author(workspace, tmp_path):
     assert plain == "3"
     got, tried = take(svc, tmp_path, ana + others, [clip(author="Ana")])
     assert got == "3" and tried[0] == "4" and len(tried) == len(set(tried)) <= 8       # the others first, then hers
+
+
+@requires_ffmpeg
+def test_a_subject_already_shown_gives_way_only_to_one_as_good(workspace, tmp_path):
+    svc = build_services()
+    svc.visual = EdgeVision([])
+    svc.visual.frame_embeddings = super(EdgeVision, svc.visual).frame_embeddings
+    hand = stock_clip(id="1", title="hand with a phone", thumb="x")
+    table = stock_clip(id="2", title="phone on a table", thumb="x")
+    shown = [clip(title="phone in hand")]
+    assert take(svc, tmp_path, [hand, table], [])[0] == "1"
+    assert take(svc, tmp_path, [hand, table], [], shown) == ("2", ["2", "1"])
+    better = {**hand, "title": "good hand with a phone"}                              # it shows the query much better
+    assert take(svc, tmp_path, [better, table], [], [clip(title="good hand with a phone")])[0] == "1"
+    assert take(svc, tmp_path, [hand], [], shown)[0] == "1"                          # nothing else: it is used
 
 
 @pytest.mark.integration

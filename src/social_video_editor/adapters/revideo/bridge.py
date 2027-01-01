@@ -13,13 +13,14 @@ import json
 import os
 import queue
 import secrets
+import select
 import tempfile
 import threading
 import time
 import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -89,7 +90,7 @@ class _Server(ThreadingHTTPServer):
             self.server_close()
             raise UserError(f"Scene '{job.scene}': its data cannot be sent ({e})") from None
         self.told: queue.Queue = queue.Queue(AHEAD)
-        self.over = threading.Event()
+        self.over, self.gone = threading.Event(), threading.Event()      # nobody waits for more frames; the page has closed
 
     def open(self, key: str) -> bool:
         """Whether it is the first one that comes with the key of the address."""
@@ -148,10 +149,23 @@ class _Handler(BaseHTTPRequestHandler):
             return self._answer(page(), "text/javascript")
         if path == "/job":
             return self._answer(self.server.job, "application/json")
+        if path == "/here":
+            return self._stay()
         number = path.removeprefix("/font/")
         if path != number and number.isdigit() and int(number) < len(self.server.fonts):
             return self._answer(Path(self.server.fonts[int(number)]).read_bytes(), "font/ttf")
         return self._answer(status=404)
+
+    def _stay(self) -> None:
+        """Waits with the page, without an answer. Chrome closes the connection the moment the page dies, though Chrome goes on."""
+        self.close_connection = True
+        while not self.server.over.is_set():
+            try:
+                if select.select([self.connection], [], [], 0.2)[0] and not self.connection.recv(1024):
+                    break
+            except OSError:
+                break
+        self.server.gone.set()
 
     def do_POST(self) -> None:
         length, path = self.headers.get("Content-Length", ""), self.path.removeprefix("/")
@@ -198,20 +212,25 @@ class _Mute(UserError):
     """Chrome is open and says nothing."""
 
 
+class _Gone(UserError):
+    """Chrome is open and its page is not."""
+
+
 def _draw(job: Job) -> Iterator[bytes]:
-    """A Chrome that opens and never gives its first frame (it happens on a busy computer) is closed, and another one is opened, once."""
+    """A Chrome that opens and never gives its first frame, or whose page dies (both happen on a busy computer), is closed, and another
+    one is opened, once, for the frames that are left."""
+    given = 0
     for again in (False, True):
-        given = False
-        with closing(_session(job)) as frames:
+        with closing(_session(replace(job, frames=job.frames[given:]))) as frames:
             try:
                 for frame in frames:
-                    given = True
+                    given += 1
                     yield frame
                 return
-            except _Mute:
-                if given or again:
+            except (_Mute, _Gone) as e:
+                if again or given and isinstance(e, _Mute):
                     raise
-        log(f"Warning: Chrome gave nothing for the scene '{job.scene}'; opening it again")
+        log(f"Warning: Chrome gave {given} of {len(job.frames)} frames of the scene '{job.scene}' and stopped; opening it again")
 
 
 def _session(job: Job) -> Iterator[bytes]:
@@ -253,6 +272,8 @@ def _next(server: _Server, browser, patience: float, job: Job) -> tuple[str, byt
         except queue.Empty:
             if browser.poll() is not None and server.told.empty():
                 raise UserError(f"Scene '{job.scene}': Chrome closed before it was done (code {browser.returncode})") from None
+            if server.gone.is_set() and server.told.empty():
+                raise _Gone(f"Scene '{job.scene}': its page closed before it was done (is the computer short of memory?)") from None
             if time.monotonic() > until:
                 raise _Mute(f"Scene '{job.scene}': Chrome gave no frame in {patience:.0f} s") from None
 

@@ -45,7 +45,7 @@ TINY = 60.0                     # km: what rises and reaches less than this is f
 DRIFT = 0.036                   # the camera goes on this much (of its scale) from when all is read to the cut
 NOTHING = ("-", "no", "none", "ninguna", "ninguno")
 WHERE = "Graphic 'map'"
-SAID = {"es": {"straight": "en línea recta", "route": "siguiendo la ruta"}, "en": {"straight": "in a straight line", "route": "along the route"}}
+SAID = {"es": {"straight": "en línea recta", "legs": "tramos en línea recta", "route": "siguiendo la ruta"}, "en": {"straight": "in a straight line", "legs": "in straight legs", "route": "along the route"}}
 
 
 @dataclass
@@ -62,7 +62,7 @@ class Pin:
 
 @template("map")
 class Map(Scene):
-    """from · to · places · route · highlight · distance · unit · zoom · title · kicker · label · source · times · color"""
+    """from · to · via · places · route · highlight · distance · unit · zoom · title · kicker · label · source · times · color"""
 
     camera = "none"                                        # it has its own (an asked `camera` still moves the picture)
     default_dur = 5.0
@@ -98,23 +98,22 @@ class Map(Scene):
 
     def _read(self) -> None:
         sp, lang = self.spec, self.st.language
-        given = {k: str(sp.get(k)).strip() for k in ("from", "to", "highlight", "route") if sp.get(k) not in (None, "", [])}
-        stops, kinds = pieces_of(sp.get("places")), (CITY, COUNTRY, REGION)
-        if len(stops) == 2 and "@" not in str(sp.get("places")) and ";" not in str(sp.get("places")) and not isinstance(sp.get("places"), (list, tuple)):
-            whole = ", ".join(stops)                                 # "Cusco, Peru" is one place, not two
-            got = self.atlas.called(whole, lang)
-            if len(got) == 1 and got[0].kind == REGION and self._neighbours(*stops):
-                kinds = (COUNTRY,)                                   # …but "Luxembourg, Belgium" are two countries
-            elif len(got) == 1:
-                stops = [whole]
+        given = {k: str(sp.get(k)).strip() for k in ("from", "to", "via", "highlight", "route") if sp.get(k) not in (None, "", [])}
+        stops, kinds = self._several(sp.get("places"))
         if not given and not stops:
             raise PlanError(f"{WHERE} needs a place: 'from' and 'to', 'places', 'route' (a GeoJSON or GPX file) or 'highlight'")
+        between, between_kinds = self._several(sp.get("via"))
+        if between and (stops or "route" in given or not ("from" in given and "to" in given)):
+            raise PlanError(f"{WHERE}: 'via' has the stops between 'from' and 'to', and goes only with them")
+        if len(between) > MOST - 2:
+            raise PlanError(f"{WHERE} takes 1 to {MOST - 2} stops in 'via', not {len(between)}")
         if len(stops) > MOST:
             raise PlanError(f"{WHERE} takes 1 to {MOST} places, not {len(stops)}")
         self.route: list[list[geo.LonLat]] = []
         self.pins: list[Pin] = []
         self.ends: tuple[Pin, Pin] | None = None
         self.by_land = "route" in given
+        self.legs, passed = np.array([0.0, 1.0]), []                  # the shares of the way at which it touches the ground
         if self.by_land:
             text = self.st.read(given["route"])
             if text is None:
@@ -140,8 +139,21 @@ class Map(Scene):
             if apart < TOO_SHORT:
                 raise PlanError(f"{WHERE}: the trip is too short for a map: {1000 * apart:.0f} m from '{given['from']}' to '{given['to']}' "
                                 f"(show it as one place, in 'places')")
-            self.route = [geo.great_circle(self.ends[0].at, self.ends[1].at)]
-        self.pins, self.kept = list(self.ends or ()), []
+            passed = [self._pin(text, "via", between_kinds) for text in between]
+            way = [self.ends[0], *passed, self.ends[1]]
+            close = next((q for p, q in zip(way, way[1:]) if geo.haversine(p.at, q.at) < TOO_SHORT), None)
+            if close:
+                raise PlanError(f"{WHERE}, via: '{close.name}' is where the trip already was")
+            twice = next((q for k, q in enumerate(way) if any(geo.haversine(p.at, q.at) < TOO_SHORT for p in way[:k])), None)
+            if twice:
+                raise PlanError(f"{WHERE}, via: '{twice.name}' is twice in the trip, and each place goes once")
+            if passed and len(pieces_of(sp.get("times"))) > 2:
+                raise PlanError(f"{WHERE}: times are the seconds it leaves and arrives (\"0.5, 3\"); the stops come on the way")
+            legs = [geo.great_circle(p.at, q.at) for p, q in zip(way, way[1:])]
+            self.route = [[*legs[0], *(p for leg in legs[1:] for p in leg[1:])]]
+            far = np.cumsum([0.0, *(geo.along(leg)[-1] for leg in legs)])
+            self.legs = far / far[-1]
+        self.pins, self.kept = [*(self.ends or ()), *passed], []
         for k, text in enumerate(stops):                             # places (almost) on the same spot are one pin with their names
             p = self._pin(text, "places", kinds)
             same = next((q for q in self.pins if geo.haversine(p.at, q.at) < TOO_SHORT), None)
@@ -163,6 +175,18 @@ class Map(Scene):
         if z is None or not 0.2 <= z <= 8:
             raise PlanError(f"{WHERE}: zoom goes from 0.2 (further) to 8 (nearer), 1 is the usual one, not {sp['zoom']!r}")
         self.zoom = z
+
+    def _several(self, value) -> tuple[list[str], tuple]:
+        """(the places written in a key, the kinds they can be of)."""
+        stops, kinds = pieces_of(value), (CITY, COUNTRY, REGION)
+        if len(stops) == 2 and not any(c in str(value) for c in "@;|") and not isinstance(value, (list, tuple)):
+            whole = ", ".join(stops)                                 # "Cusco, Peru" is one place, not two
+            got = self.atlas.called(whole, self.st.language)
+            if len(got) == 1 and got[0].kind == REGION and self._neighbours(*stops):
+                kinds = (COUNTRY,)                                   # …but "Luxembourg, Belgium" are two countries
+            elif len(got) == 1:
+                stops = [whole]
+        return stops, kinds
 
     def _pin(self, text: str, key: str, kinds: tuple = (CITY, COUNTRY, REGION)) -> Pin:
         p = self.atlas.find(text, self.st.language, f"{WHERE}, {key}", kinds)
@@ -195,12 +219,17 @@ class Map(Scene):
                 self.arrives = min(got[1], dur - 0.3) if len(got) > 1 else max(self.arrives, self.leaves + 0.4)
                 self.arrives = max(self.arrives, self.leaves + 0.2)
             self.pins[0].lands, self.pins[1].lands = 0.12, self.arrives
-            for i, p in enumerate(self.pins[2:]):
-                p.lands = self.leaves + (self.arrives - self.leaves) * (i + 1) / (alone + 1)
+            when = np.linspace(self.leaves, self.arrives, 200)
+            for i, p in enumerate(self.pins[2:]):                     # a stop, when the marker is there; any other, on the way
+                if len(self.legs) > 2:
+                    p.lands = float(np.interp(self.legs[i + 1], [self._gone(x) for x in when], when))
+                else:
+                    p.lands = self.leaves + (self.arrives - self.leaves) * (i + 1) / (alone + 1)
         elif alone:
             given = self.spec.get("times")
-            if given and not isinstance(given, (int, float)) and len(self.kept) < len(pieces_of(given)):
-                given = [v for k, v in enumerate(pieces_of(given)) if k in self.kept]
+            each = given if isinstance(given, (list, tuple)) else [] if given is None or isinstance(given, (int, float)) else pieces_of(given)
+            if len(self.kept) < len(each):
+                given = [v for k, v in enumerate(each) if k in self.kept]
             at = sets.times({"times": given}, alone, dur, "map", first=0.3, step=max(0.35, min(0.8, 0.5 * dur / alone)), rest=max(0.9, 0.25 * dur))
             for p, a in zip(self.pins, at):
                 p.lands = a
@@ -229,7 +258,7 @@ class Map(Scene):
         if said not in (None, "") and not hidden:
             self.amount = read_amount(said, lang, f"{WHERE}, distance")
             self.figure_after = "" if self.amount.after.strip() else " " + (unit or "km")
-        elif self.ends and not hidden and (self.by_land or all(p.place.kind in ("", CITY) for p in self.ends)):
+        elif self.ends and not hidden and (self.by_land or all(p.place.kind in ("", CITY) for p in (self.ends if len(self.legs) == 2 else self.pins))):
             name = geo.distance_unit(unit or "km")
             if name is None:
                 raise PlanError(f"{WHERE}: the distance can be measured in km or mi, not in '{unit}' (write the figure in 'distance')")
@@ -238,7 +267,7 @@ class Map(Scene):
             value = round(value, places) if value < 1000 else round(value, -1)        # (two centers of cities: no more is known)
             self.amount = Amount("", value, "", places)
             self.figure_before, self.figure_after = "≈ ", f" {name}"
-            self.note = SAID[lang]["route" if self.by_land else "straight"]
+            self.note = SAID[lang]["route" if self.by_land else "legs" if len(self.legs) > 2 else "straight"]
         self.label = str(sp.get("label") or "").strip()
         if self.amount is None and self.label:                       # a figure said in the label is the figure: "51 million people"
             m = re.match(r"([^\w\s]?\s?[-+]?\d[\d.,]*\s?[%°]?)(?:\s+(.*))?$", self.label, re.S)
@@ -395,9 +424,14 @@ class Map(Scene):
         return None if found is None else self.atlas.place(COUNTRY, found)
 
     # ── the camera ───────────────────────────────────────────────────────────
-    def _air(self, u: float) -> float:
-        """How high the way is at the share `u` of it (0 on the ground)."""
-        return 0.0 if self.by_land else self.arc * 4 * u * (1 - u)
+    def _air(self, u):
+        """How high the way is at the share `u` of it (0 on the ground): one jump from each stop to the next one."""
+        if self.by_land:
+            return 0.0 * u
+        long = np.diff(self.legs)
+        k = np.clip(np.searchsorted(self.legs, u, "right") - 1, 0, len(long) - 1)
+        v = (u - self.legs[k]) / long[k]
+        return self.arc * (long[k] / long.max()) * 4 * v * (1 - v)
 
     def _on_way(self, u: float) -> tuple[float, float, float]:
         """The point of the way at the share `u` (x, y, z)."""
@@ -455,7 +489,8 @@ class Map(Scene):
         inner = (min(inner[0], inner[2] - st.px(60)), min(inner[1], inner[3] - st.px(60)), inner[2], inner[3])
         self.arc = 0.0
         if self.ends and not self.by_land:
-            self.arc = min(0.24 * math.dist(self.pins[0].spot, self.pins[1].spot), 2.4)
+            way = [self.pins[0], *self.pins[2:len(self.legs)], self.pins[1]]
+            self.arc = min(0.24 * max(math.dist(p.spot, q.spot) for p, q in zip(way, way[1:])), 2.4)
         lone = len(self.pins) == 1 and not self.risen
         pts = [(x, self.floor, y) for x, y in (p.spot for p in self.pins)]
         for k in range(33 if self.ends else 0):
@@ -1068,8 +1103,7 @@ class Map(Scene):
                 inner = inner[np.linspace(0, len(inner) - 1, 320).astype(int)]
             u = np.concatenate([[lo], inner, [hi]])
             x, z = np.interp(u, far, way[:, 0]), np.interp(u, far, way[:, 1])
-            high = 0.0 if self.by_land or not air else self.arc * 4 * u * (1 - u)
-            pts = np.stack(self._raised(x, z, np.zeros(len(u)) + high), axis=1) if air else np.stack([x, np.full(len(u), self.floor), z], axis=1)
+            pts = np.stack(self._raised(x, z, self._air(u)), axis=1) if air else np.stack([x, np.full(len(u), self.floor), z], axis=1)
             out.append(view(pts)[:, :2].tolist())
         return out
 

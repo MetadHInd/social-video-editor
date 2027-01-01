@@ -30,7 +30,7 @@ def main() -> None:
 
     model = WhisperModel(t.get("model", "small"), device="cpu", compute_type="int8")
     segments, _ = model.transcribe(
-        audio, language=t.get("language", "es"), word_timestamps=True, vad_filter=True,
+        audio, language=t.get("language", "es"), word_timestamps=True, vad_filter=t.get("vad", True),      # a song is not speech: its filter hears nothing
         vad_parameters=vad_parameters(t), initial_prompt=t.get("context") or None, beam_size=5,
     )
     words = []

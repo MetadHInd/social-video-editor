@@ -7,10 +7,12 @@ from ..domain import pauses
 from ..domain.models import Project
 from ..domain import photos as dp
 from ..domain.photos import is_slideshow, photo_plan
+from ..domain.edit import settings as edit_settings
 from ..domain.selection import build_plan
 from ..domain.transitions import transition_duration
 from ..log import log
 from .analyze import prepare_sources
+from .edit import edit_plan
 from .explainer import frame_plan, script_plan
 from .products import product_plan_or_none
 from .services import Services
@@ -21,7 +23,10 @@ def make_plan(svc: Services, project: Project, force: bool = False) -> Path | No
         log(f"{project.plan_path} already exists (use --force to redo it; a copy is kept).")
         return None
     infos, analyses = prepare_sources(svc, project)
-    if is_slideshow(project.cfg, infos):                      # photos: one shot per photo, chronological
+    edit = bool(edit_settings(project.cfg))
+    if edit:                                                  # photos and clips cut to a song
+        plan = edit_plan(svc, project, infos, analyses)
+    elif is_slideshow(project.cfg, infos):                    # photos: one shot per photo, chronological
         shown, skipped = skip_photos(svc, project, infos)
         plan = photo_plan(shown, project.cfg)
         if skipped:
@@ -36,7 +41,7 @@ def make_plan(svc: Services, project: Project, force: bool = False) -> Path | No
         plan = product_plan_or_none(svc, project, infos, analyses, project.cfg)     # unboxing + vision model
     if not plan:
         plan = _video_plan(infos, analyses, project.cfg)
-    if not is_slideshow(project.cfg, infos) and not project.cfg.get("talk"):
+    if not edit and not is_slideshow(project.cfg, infos) and not project.cfg.get("talk"):
         cut = pauses.shorten_plan_pauses(plan, analyses, project.cfg)    # every shot with voice
         if cut:
             log(f"Speech: {cut} long pauses shortened inside the shots with voice (pauses.min_pause)")

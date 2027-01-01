@@ -10,9 +10,10 @@ footage, photo or song is used:
   * music: synthesized click / kick / chord-pad loops (numpy), two of them form the playlist;
   * a voice memo: the demo script spoken by macOS `say` (a tone where there is no `say`). Its words
     are then timed evenly over the recording, so the result is the same on every machine and does not
-    depend on what a speech model hears.
+    depend on what a speech model hears;
+  * a trip that never happened: low-poly places rendered with Blender, and a song of its own (_trip.py).
 
-Four projects are built in a throw-away workspace and rendered with the regular CLI
+Five projects are built in a throw-away workspace and rendered with the regular CLI
 (`python -m social_video_editor …`):
 
   1. `vertical_demo` — a short 9:16 edit from a hand-written plan.json: hook card, zoom punch,
@@ -22,8 +23,11 @@ Four projects are built in a throw-away workspace and rendered with the regular 
   3. `explainer_demo` — the `explainer` recipe on a voice memo and a script (`script.md`): each cue of
      the script becomes an animated graphic over the sentence that follows it (title, illustrated
      scene, bars, list, versus, number), with word-by-word subtitles (9:16);
-  4. `drawings_demo` — two graphics of a plan.json, each one GIF: a thing that turns into others (with Chrome,
-     the scene of `renderer/`) and a drawing that traces itself (9:16).
+  4. `drawings_demo` — graphics of a plan.json, each one GIF: a thing that turns into others (with Chrome, the
+     scene of `renderer/`), a drawing that traces itself, a trip on a map and code that becomes other code (9:16);
+  5. `reel_demo` — the `edit` recipe on the photos of the trip and its song: cut-outs, prints, words and 3D flights,
+     two GIFs (9:16). It needs Blender and, for the cut-outs, macOS with the `[apple]` extra; without them it is
+     skipped and its GIFs stay as they are.
 
 Short excerpts of the renders are converted to small optimized GIFs (palettegen / paletteuse)
 in docs/media/. GIFs are the only media committed to the repository.
@@ -33,7 +37,7 @@ Usage:
     python scripts/make_demo.py --workdir /tmp/sve  # keep the workspace (renders, plans, caches)
 
 Requires FFmpeg 7+ and the engine's dependencies (`pip install -e .`). Renders use `--draft`
-(half resolution), which is plenty for 480 px GIFs. Takes a few minutes.
+(half resolution), which is plenty for 480 px GIFs. Takes a few minutes; `--only reel drawings` makes just those.
 """
 from __future__ import annotations
 
@@ -44,8 +48,10 @@ from pathlib import Path
 
 # helpers shared with scripts/bench.py (the script's folder is on sys.path when it is run directly)
 from _synth import REPO, ffmpeg, latest_video, make_clips, make_photos, sve, synth_track, write_project
+from _trip import PLACES, make_song, make_trip
 
 MAX_GIF_BYTES = 3 * 1024 * 1024
+MAX_REEL_BYTES = 5 * 1024 * 1024       # photos in motion: twice the detail of a drawing
 
 # The explainer demo: what is said, and before each sentence the graphic that goes with it.
 EXPLAINER_SECONDS = 30.0
@@ -65,8 +71,20 @@ A fast charger fills it sooner, but a slow charger keeps it cool.
 So stop charging at 80 percent and your battery will last much longer.
 """
 
-# The drawings demo: seconds of each of its two graphics.
+# The drawings demo: its graphics, each one a GIF of its own, and the seconds of each.
 DRAWING_SECONDS = 7.0
+DRAWINGS = {
+    "morph": {"title": "All in one", "items": "Phone; Camera; Flashlight"},
+    "sketch": {"subject": "Router", "title": "What is inside", "items": "Antenna; Chip; Cable"},
+    "map": {"title": "One trip, three flights", "from": "Madrid", "via": "New York; Mexico City", "to": "Lima"},
+    "code": {"title": "Same result, one line", "lang": "python", "text": "total = 0\nfor x in cart:\n    total += x", "becomes": "total = sum(cart)",
+             "becomes_at": 3.4},
+}
+
+# The reel demo: the words of its song, in seconds from its drop, and the photos with a moment of their own.
+REEL_SECONDS = 20.0                    # ten bars of the song
+REEL_WORDS = (("SUMMER", -9.0), ("BEGINS", -3.5), ("NIGHT", 1.0), ("SHINE", 4.1), ("DANCING", 7.0))
+REEL_FAVORITES = [{"photo": "traveler_day_1", "as": "silhouette"}, {"photo": "traveler_night_1", "as": "silhouette"}]
 
 
 # ── projects ─────────────────────────────────────────────────────────────────
@@ -109,12 +127,29 @@ def slideshow_project(workspace: Path) -> Path:
 
 def drawings_project(workspace: Path) -> Path:
     clip = make_clips(workspace / "sources" / "clips")[0]                 # (a project needs a source, even if no shot uses it)
-    plan = {"shots": [
-        {"type": "graphic", "template": "morph", "title": "All in one", "items": "Phone; Camera; Flashlight", "duration": DRAWING_SECONDS},
-        {"type": "graphic", "template": "sketch", "subject": "Router", "title": "What is inside", "items": "Antenna; Chip; Cable",
-         "duration": DRAWING_SECONDS, "transition": "cut"}]}
+    plan = {"shots": [{"type": "graphic", "template": name, **data, "duration": DRAWING_SECONDS, "transition": "cut"}
+                      for name, data in DRAWINGS.items()]}
     settings = {"language": "en", "subtitles": {"auto": False}, "output": {"fade_out": 0}}
     return write_project(workspace, "drawings_demo", "base", [str(clip)], settings, plan)
+
+
+def reel_project(workspace: Path, program: str) -> Path:
+    make_trip(workspace / "sources" / "trip", program)
+    drop = make_song(workspace / "music" / "trip" / "summer_nights.wav")
+    settings = {"language": "en", "music": {"file": "music/trip/summer_nights.wav"},
+                "edit": {"length": REEL_SECONDS + 0.5, "places": PLACES, "favorites": REEL_FAVORITES,
+                         "words": [{"text": text, "at": round(drop + at, 2)} for text, at in REEL_WORDS]}}
+    return write_project(workspace, "reel_demo", "edit", [str(workspace / "sources" / "trip")], settings)
+
+
+def reel_tools() -> tuple[str | None, str | None]:
+    """(Blender, None), or (None, what is missing)."""
+    from social_video_editor.adapters.apple.subjects import AppleSubjectFinder
+    from social_video_editor.adapters.blender.films import HINT, blender_program
+
+    program = blender_program()
+    why = HINT if program is None else AppleSubjectFinder().problem()
+    return (None, why) if why else (program, None)
 
 
 def explainer_sentences() -> list[str]:
@@ -149,8 +184,8 @@ def render_explainer(workspace: Path) -> None:
 # ── GIFs ─────────────────────────────────────────────────────────────────────
 
 def to_gif(video: Path, out: Path, start: float, dur: float, width: int, fps: int = 12,
-           speed: float = 1.0, colors: int = 128) -> int:
-    """Two-pass palette GIF; steps fps / colors / width down until it fits MAX_GIF_BYTES."""
+           speed: float = 1.0, colors: int = 128, limit: int = MAX_GIF_BYTES) -> int:
+    """Two-pass palette GIF; steps fps / colors / width down until it fits `limit` bytes."""
     out.parent.mkdir(parents=True, exist_ok=True)
     palette = out.with_suffix(".palette.png")
     attempts = [(fps, colors, width), (10, colors, width), (10, 96, width), (8, 96, width),
@@ -164,21 +199,41 @@ def to_gif(video: Path, out: Path, start: float, dur: float, width: int, fps: in
                    f"{base}[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
                    "-loop", "0", out)
             size = out.stat().st_size
-            if size <= MAX_GIF_BYTES:
+            if size <= limit:
                 print(f"  {out.name}: {size / 1024:.0f} KB ({w}px, {f} fps, {c} colors)")
                 return size
-        raise SystemExit(f"{out.name} is still larger than {MAX_GIF_BYTES} bytes")
+        raise SystemExit(f"{out.name} is still larger than {limit} bytes")
     finally:
         palette.unlink(missing_ok=True)
 
 
+def make_gifs(name: str, video: Path, out: Path) -> None:
+    if name == "vertical":
+        to_gif(video, out / "demo_vertical.gif", start=0, dur=12.5, width=270)
+    elif name == "slideshow":
+        to_gif(video, out / "demo_slideshow.gif", start=0, dur=12, width=480, speed=2.0)
+    elif name == "explainer":
+        to_gif(video, out / "demo_explainer.gif", start=0, dur=EXPLAINER_SECONDS, width=270)
+    elif name == "drawings":
+        for k, drawing in enumerate(DRAWINGS):
+            to_gif(video, out / f"demo_{drawing}.gif", start=k * DRAWING_SECONDS, dur=DRAWING_SECONDS - 0.1, width=270)
+    else:                                                    # before the drop: cut-outs and prints; from it on: the flights
+        half = REEL_SECONDS / 2
+        to_gif(video, out / "demo_reel.gif", start=0, dur=half, width=270, limit=MAX_REEL_BYTES)
+        to_gif(video, out / "demo_flights.gif", start=half, dur=half, width=270, limit=MAX_REEL_BYTES)
+
+
 # ── main ─────────────────────────────────────────────────────────────────────
+
+DEMOS = ("vertical", "slideshow", "explainer", "drawings", "reel")
+
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--workdir", type=Path, help="workspace to build in (default: a temporary folder, deleted)")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "media", help="where the GIFs go")
     ap.add_argument("--skip-render", action="store_true", help="reuse the renders already in --workdir")
+    ap.add_argument("--only", nargs="+", choices=DEMOS, default=DEMOS, help="just these demos (default: all)")
     a = ap.parse_args(argv)
     if shutil.which("ffmpeg") is None:
         raise SystemExit("FFmpeg is required (https://ffmpeg.org)")
@@ -187,29 +242,37 @@ def main(argv=None) -> None:
     workspace = (a.workdir or Path(tmp.name)).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     try:
+        todo = list(a.only)
+        if "reel" in todo and not a.skip_render:
+            program, why = reel_tools()
+            if why:
+                print(f"reel demo skipped, its GIFs stay as they are: {why}")
+                todo.remove("reel")
         if not a.skip_render:
-            print("── vertical demo (9:16) ──")
-            vertical_project(workspace)
-            sve(workspace, "render", "vertical_demo", "--draft")
-            print("── slideshow demo (16:9) ──")
-            slideshow_project(workspace)
-            sve(workspace, "plan", "slideshow_demo")
-            sve(workspace, "render", "slideshow_demo", "--draft")
-            print("── explainer demo (9:16, from a script) ──")
-            render_explainer(workspace)
-            print("── drawings demo (9:16) ──")
-            drawings_project(workspace)
-            sve(workspace, "render", "drawings_demo", "--draft")
-        vertical = latest_video(workspace / "projects" / "vertical_demo")
-        slides = latest_video(workspace / "projects" / "slideshow_demo")
-        explainer = latest_video(workspace / "projects" / "explainer_demo")
-        drawings = latest_video(workspace / "projects" / "drawings_demo")
+            if "vertical" in todo:
+                print("── vertical demo (9:16) ──")
+                vertical_project(workspace)
+                sve(workspace, "render", "vertical_demo", "--draft")
+            if "slideshow" in todo:
+                print("── slideshow demo (16:9) ──")
+                slideshow_project(workspace)
+                sve(workspace, "plan", "slideshow_demo")
+                sve(workspace, "render", "slideshow_demo", "--draft")
+            if "explainer" in todo:
+                print("── explainer demo (9:16, from a script) ──")
+                render_explainer(workspace)
+            if "drawings" in todo:
+                print("── drawings demo (9:16) ──")
+                drawings_project(workspace)
+                sve(workspace, "render", "drawings_demo", "--draft")
+            if "reel" in todo:
+                print("── reel demo (9:16, photos cut to a song) ──")
+                reel_project(workspace, program)
+                sve(workspace, "plan", "reel_demo", "--force")
+                sve(workspace, "render", "reel_demo", "--draft")
         print("── GIFs ──")
-        to_gif(vertical, a.out / "demo_vertical.gif", start=0, dur=12.5, width=270, fps=12)
-        to_gif(slides, a.out / "demo_slideshow.gif", start=0, dur=12, width=480, fps=12, speed=2.0)
-        to_gif(explainer, a.out / "demo_explainer.gif", start=0, dur=EXPLAINER_SECONDS, width=270, fps=12)
-        for k, name in enumerate(("morph", "sketch")):
-            to_gif(drawings, a.out / f"demo_{name}.gif", start=k * DRAWING_SECONDS, dur=DRAWING_SECONDS - 0.1, width=270, fps=12)
+        for name in todo:
+            make_gifs(name, latest_video(workspace / "projects" / f"{name}_demo"), a.out)
     finally:
         if tmp is not None:
             tmp.cleanup()

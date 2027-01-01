@@ -14,6 +14,7 @@ from ..system.tools import FFPROBE
 from .runner import TEXT, call
 
 TAG_ORIENTATION, TAG_DATETIME, TAG_DATETIME_ORIGINAL, IFD_EXIF = 274, 306, 36867, 0x8769
+IFD_GPS = 0x8825
 HEIF_EXTENSIONS = (".heic", ".heif")
 
 
@@ -71,6 +72,7 @@ def image_info(path: str | Path) -> dict:
             original = exif.get_ifd(IFD_EXIF).get(TAG_DATETIME_ORIGINAL)
         except (KeyError, ValueError, TypeError):
             original = None
+        gps = _gps(exif)
         fmt = (im.format or Path(path).suffix.lstrip(".")).lower()
     try:
         mtime = Path(path).stat().st_mtime
@@ -81,7 +83,18 @@ def image_info(path: str | Path) -> dict:
     return {"path": str(path), "image": True, "duration": 0.0, "has_audio": False, "audio_channels": 0,
             "audio_index": None, "width": w, "height": h, "rotation": 0, "orientation": orientation,
             "fps": None, "codec": fmt, "pix_fmt": None, "transfer": "", "primaries": "", "hdr": False,
-            "hlg": False, "taken": taken, "taken_from": taken_from}
+            "hlg": False, "taken": taken, "taken_from": taken_from, **({"gps": gps} if gps else {})}
+
+
+def _gps(exif) -> list[float] | None:
+    """[latitude, longitude] of a photo, when it says where it was taken."""
+    try:
+        ifd = exif.get_ifd(IFD_GPS)
+        lat, lon = (sum(float(x) / 60 ** k for k, x in enumerate(ifd[tag])) for tag in (2, 4))
+        lat, lon = -lat if ifd.get(1) == "S" else lat, -lon if ifd.get(3) == "W" else lon
+    except (KeyError, ValueError, TypeError, ZeroDivisionError):
+        return None
+    return [round(lat, 5), round(lon, 5)] if abs(lat) <= 90 and abs(lon) <= 180 and (lat or lon) else None
 
 
 def _rate(text) -> float | None:

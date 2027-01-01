@@ -16,11 +16,12 @@ src/social_video_editor/
 │                  presenter's window (pip.py), the notes proposed around the presenter (support.py) and
 │                  third-party footage (footage.py: licenses, brands, ranking, the piece used, credits, limits)
 │                  and the director (director.py: footage where the presenter would stay alone too long, and
-│                  what the engine draws instead: number, list, scene, title)
+│                  what the engine draws instead: number, list, scene, title); edits cut to a song (edit.py),
+│                  montage shots (montage.py) and how good a cut-out subject is (subjects.py)
 ├── ports/         typing.Protocol interfaces the application needs
 ├── adapters/      implementations: ffmpeg/, opencv/, librosa/, whisper/, pillow/, files/, system/, ytdlp/, clip/, upscale/, skia/,
-│                  footage/
-├── application/   use cases: analyze, plan (explainer), render (cutaways), thumbs, view, report, check, products,
+│                  footage/, apple/ (subjects), blender/ (3D montages)
+├── application/   use cases: analyze, plan (explainer), render (cutaways), edit, montage, thumbs, view, report, check, products,
 │                  music, enhance, graphic, broll, broll_query (clips without a project), broll_unused, footage_use, make, project, transcribe, audio_track (sve audio)
 ├── container.py   composition root: wires every port to its adapter (build_services)
 ├── cli.py         argparse front end (`sve …`)
@@ -37,6 +38,8 @@ the `Services` bundle of ports (`application/services.py`); `adapters` implement
 
 | Port (`ports/__init__.py`) | Adapter | Role |
 |---|---|---|
+| `SubjectFinder` | `adapters/apple/subjects.py` · `AppleSubjectFinder` | The subject of a photo cut out, on the device (macOS 14+). |
+| `MontageRenderer` | `adapters/opencv/montage_renderer.py` · `MontageFrames` | Frames of a montage shot; the 3D styles come from `adapters/blender/films.py`. |
 | `MediaProbe` | `adapters/ffmpeg/probe.py` · `FfprobeMediaProbe` | Size (with rotation), fps, duration, audio, HDR/HLG flags. |
 | `VideoEncoder` | `adapters/ffmpeg/encoder.py` · `FfmpegEncoder` | Proxies, 16 kHz wav, one segment per shot, raw-frame segments (opaque, or with transparency: `encode_overlay`), final compose (transitions, cutaways laid over the joined picture, text layer, music, sfx; long videos joined in chunks, `render.chunk_*`), loudness mastering, cover; for `sve audio` (`application/audio_track.py`): `lower_breaths` (the pauses of a voice track lowered), `place_audio` (a track at an offset of the video's timeline), `music_under_voice` (the music bed measured against a voice track, `voice_mix.py`) and `mix_audio` (tracks mixed under the picture, copied); AutoMix song features and the rendered playlist mix (`music_features`, `render_automix`, in `automix_render.py`; plan in `domain/automix.py`). Filter strings live in `adapters/ffmpeg/filters.py`; the HLG→SDR LUT in `luts.py`. |
 | `VideoAnalyzer` | `adapters/opencv/video_analyzer.py` · `OpenCvVideoAnalyzer` | Per-frame samples (brightness, sharpness, motion, color), scene changes (PySceneDetect), frame reading, the presenter's face (`faces.py`: Haar cascade on OpenCV 4, YuNet on OpenCV 5 with a small model in the user cache), lines of printed text (`text.py`, no model). |

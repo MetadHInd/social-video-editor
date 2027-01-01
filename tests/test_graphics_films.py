@@ -9,7 +9,7 @@ import pytest
 from social_video_editor.adapters.revideo import bridge, films
 from social_video_editor.adapters.skia.renderer import SkiaGraphicRenderer
 from social_video_editor.application.graphic import look_signature
-from social_video_editor.domain.graphics import make_scene
+from social_video_editor.domain.graphics import colors, make_scene
 from social_video_editor.domain.graphics.films import Film
 from social_video_editor.domain.graphics.scene import Scene
 from social_video_editor.domain.graphics.theme import build_theme
@@ -129,6 +129,45 @@ def test_a_thing_that_turns_into_another_goes_through_shapes_that_are_neither(re
     middle = renderer.still(scene, scene.start[1] + scene.long / 2)
     assert [j.scene for j in opened] == ["morph"] and scene.film is scene.films[0]
     assert np.array_equal(middle, renderer.still(scene, scene.start[1] + scene.long / 2))
+
+
+def off_tint(color: str, ink: str) -> float:
+    """How far a color is (OKLab) from the ink and from all that lies between it and white."""
+    c, a, white = (np.array(colors.to_oklab(x)[:3]) for x in (color, ink, "#FFFFFF"))
+    p = np.clip((c - a) @ (white - a) / max((white - a) @ (white - a), 1e-9), 0, 1)
+    return float(np.linalg.norm(a + (white - a) * p - c))
+
+
+def chroma(color: str) -> float:
+    return float(np.hypot(*colors.to_oklab(color)[1:3]))
+
+
+@requires_chrome
+@pytest.mark.parametrize("was, now", [("#C6F432", "#FF4FA3"), ("#C6F432", "#2B6CF6"), ("#C6F432", "#2A2B31"), ("#F4F4F0", "#D2A544"), ("#2A2B31", "#FFFFFF")])
+def test_no_piece_of_a_morph_goes_through_a_muddy_color(renderer, small, was, now):
+    from social_video_editor.domain.graphics.outlines import Part
+    from social_video_editor.domain.graphics.paths import rect
+    scene = make_scene(MORPH, small)
+    move = scene._travel(Part(rect(-40, -40, 80, 80), was), Part(rect(-30, -30, 60, 60), now), 1.0)
+    film, store = Film("morph", 100, 100, 0.8, {"moves": [move]}), films.FilmStore(renderer._sk())
+    try:
+        frames = [store.get(film.at((k + 0.5) / 30)).toarray(colorType=renderer._sk().kRGBA_8888_ColorType)[50, 50] for k in range(24)]
+    finally:
+        store.close()
+    seen = ["#" + "".join(f"{v:02X}" for v in px[:3]) for px in frames]
+    assert (seen[0], seen[-1]) == (was, now) and all(px[3] == 255 for px in frames)
+    assert max(min(off_tint(c, was), off_tint(c, now)) for c in seen) < 0.03, seen
+    lively = [chroma(c) for c in (was, now) if chroma(c) > 0.1]
+    if len(lively) == 2:
+        assert min(map(chroma, seen)) > 0.35 * min(lively), seen
+
+
+def test_the_light_of_a_morph_keeps_its_color_while_it_changes(small):
+    scene = make_scene(MORPH, small)
+    a, b = scene.tones[:2]
+    tones = [scene._tone(1, k / 20) for k in range(21)]
+    assert (tones[0], tones[-1]) == (a, b)
+    assert min(map(chroma, tones)) > 0.5 * min(chroma(a), chroma(b)) > 0.05          # (a screen has no cyan as lively as its blue)
 
 
 def test_without_chrome_a_morph_is_drawn_at_the_same_seconds(renderer, small, opened, monkeypatch):

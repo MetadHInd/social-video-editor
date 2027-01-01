@@ -229,3 +229,13 @@ def test_data_comes_in_before_its_figure_when_the_face_has_had_its_time():
     at = bars["from_word"][1]
     assert at < figure_at and (s0["end"] - s0["start"]) + (at - s1["start"]) <= 5.5 + 0.4     # within the limit
     assert at in [t for _, t, _ in s1["words"]]                                              # at a word
+
+
+def test_the_searches_of_a_long_talk_about_one_thing_do_not_come_back_soon():
+    from social_video_editor.domain import footage
+
+    for icon in ("phone", "app", "battery", "globe", "laptop"):
+        assert len({*director.QUERIES[icon]}) == len(director.QUERIES[icon]) >= 4
+    for query in director.QUERIES["phone"]:                                            # each one another picture
+        others = [footage.subject({"title": q}) for q in director.QUERIES["phone"] if q != query]
+        assert not footage.repeats_subject({"title": query}, others)

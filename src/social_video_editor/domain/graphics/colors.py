@@ -69,6 +69,21 @@ def mix(a: str, b: str, p: float) -> str:
     return from_oklab(lightness, green_red, blue_yellow, alpha if len(a) == 9 or len(b) == 9 else None)
 
 
+@lru_cache(maxsize=4096)
+def turn(a: str, b: str, p: float) -> str:
+    """Like mix, but around the wheel of hues (the short way): halfway between two lively colors there is a lively one."""
+    if p <= 0 or p >= 1:
+        return a if p <= 0 else b
+    (l0, a0, b0, k0), (l1, a1, b1, k1) = to_oklab(a), to_oklab(b)
+    c0, c1 = math.hypot(a0, b0), math.hypot(a1, b1)
+    if min(c0, c1) < 0.03:                                   # a gray has no hue to turn from
+        return mix(a, b, p)
+    h0 = math.atan2(b0, a0)
+    hue = h0 + math.remainder(math.atan2(b1, a1) - h0, 2 * math.pi) * p
+    chroma = c0 + (c1 - c0) * p
+    return from_oklab(l0 + (l1 - l0) * p, chroma * math.cos(hue), chroma * math.sin(hue), k0 + (k1 - k0) * p if len(a) == 9 or len(b) == 9 else None)
+
+
 def lighten(color: str, amount: float) -> str:
     """The color moved `amount` (0…1) of the way to white."""
     return mix(color, "#FFFFFF", amount)

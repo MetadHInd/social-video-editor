@@ -65,9 +65,9 @@ as a cue in a script (`[bars data="…"]`) or as an entry of the plan's `cutaway
 | `options` | 2 to 8 **choices, one lit when it is said**: two split the whole screen along a diagonal that moves towards the loser; more are thick tiles in a staggered grid, the chosen one comes forward with a check and the others go out | **`items`** (`"Option; Option"`), `highlight` (the chosen one: its label or its number; none = nobody wins), `at` (second it is said), `icons` (one per item, `-` = its letter; default by its words), `title`, `kicker`, `source`, `color` | 4.5 |
 | `pile` | Receipts or cards that **fall, turn in the air and stack**, each one leaving the name of the one before in sight; the total counts up as they land | **`items`** (`"Rent:$800; Food:$300"` or only names, 1 to 8), `total` (`yes` or `1` = their sum, counting up; `no` or `0` = none; or a text shown at the end: `$0`, `Too much`), `label` (beside the total; default "Total"), `look` (`receipt`, `card`; default: receipts when there are values), `icons` (one per item, `-` = none), `times` (second each one lands), `title`, `kicker`, `source`, `color` | 5.0 |
 | `radar` | A **hub that sends waves** over a tilted floor: the nodes around it light up when a wave reaches them and get a check | **`items`** (`"Node; Node"`, 1 to 8), `hub` (what sends them), `hub_icon` (default by its name; a router without a name), `icons` (one per item, `-` = its letter), `times` (second each one lights up), `title`, `kicker`, `source`, `color` | 5.0 |
-| `morph` | A thing on a lit pedestal **turns into another one**: its pieces travel, change shape and take the new colors, and the plate under it turns over with the new name. What is still to come is three dots until it is said. The change is drawn in Chrome ([RENDERER.md](RENDERER.md)); without it the thing spins like a coin and comes round as the next one, at the same seconds | **`items`** (`"Phone; Camera"`, 2 to 4: each one becomes the next; all need an illustration), `icons` (one per item; default by its words), `times` (second each one is said; the first is there from the start), `title`, `kicker`, `source`, `color` | 5.0 |
-| `sketch` | On a sheet of squared paper a pencil **draws a thing line by line** and then, as each one is said, the parts it has, each joined to it; when a drawing is done its colors run in | **`subject`** (the thing; it needs an illustration), **`items`** (its parts, 1 to 6), `icon` (of the thing), `icons` (one per item, `-` = its number), `times` (seconds, one per item), `title`, `kicker`, `source`, `color` | 5.5 |
-| `map` | A **relief map**: countries as thick plates over a lit sea, pins that land on them, and a marker that draws the way while the camera goes with it and opens at the end. One place, a list of places, a trip from one to another, the user's own route, or a country that rises ([Maps](#maps)) | One of: **`from`** and **`to`**; **`places`** (`"Lima; Cusco"`, 1 to 8); **`route`** (a GeoJSON or GPX file); **`highlight`** (a country or a region). `distance` and `unit` (default: measured, in `km` or `mi`; `no` = none), `zoom` (0.2–8, default 1), `title`, `kicker`, `label` (a line on the plate; one that starts with a figure shows it large), `source`, `times`, `color` | 5.0 |
+| `morph` | A thing on a lit pedestal **turns into another one**: its pieces travel, change shape and take the new colors (each one lights up, changes ink there and cools down: no browns or grays in between), and the plate under it turns over with the new name. What is still to come is three dots until it is said. The change is drawn in Chrome ([RENDERER.md](RENDERER.md)); without it the thing spins like a coin and comes round as the next one, at the same seconds | **`items`** (`"Phone; Camera"`, 2 to 4: each one becomes the next; all need an illustration), `icons` (one per item; default by its words), `times` (second each one is said; the first is there from the start), `title`, `kicker`, `source`, `color` | 5.0 |
+| `sketch` | On a sheet of squared paper a pencil **draws a thing line by line** and then, as each one is said, the parts it has, each joined to it; when a drawing is done its colors run in. The parts go under the thing in a vertical frame, at both its sides in a landscape one and in one column beside it in a square or 4:5 one | **`subject`** (the thing; it needs an illustration), **`items`** (its parts, 1 to 6), `icon` (of the thing), `icons` (one per item, `-` = its number), `times` (seconds, one per item), `title`, `kicker`, `source`, `color` | 5.5 |
+| `map` | A **relief map**: countries as thick plates over a lit sea, pins that land on them, and a marker that draws the way while the camera goes with it and opens at the end. One place, a list of places, a trip from one to another, the user's own route, or a country that rises ([Maps](#maps)) | One of: **`from`** and **`to`** (`via="Quito; Lima"`: the stops between them, 1 to 6); **`places`** (`"Lima; Cusco"`, 1 to 8); **`route`** (a GeoJSON or GPX file); **`highlight`** (a country or a region). `distance` and `unit` (default: measured, in `km` or `mi`; `no` = none), `zoom` (0.2–8, default 1), `title`, `kicker`, `label` (a line on the plate; one that starts with a figure shows it large), `source`, `times`, `color` | 5.0 |
 | `kinetic_title` | Solid **words that spring in one by one**, in rows as wide as the frame, with the size each row allows; the chosen one stands on a thick slab of color. What is still to come is seen as a faint outline | **`text`** (up to 14 words; `\|` starts a row, else the rows are chosen so that the words are large), `highlight` (the word or words on the slab, or a number), `times` (second each word is said), `kicker`, `source`, `color` | 3.0 |
 | `lower_third` | A small thick plate **over the video** (transparent background), in the bottom-left corner of the safe zone so it covers little of the picture: who, what, or where a clip comes from. In a landscape frame it ends at 0.74·H, clear of the subtitles (which start at 0.77·H in the explainer recipe) | **`text`**, `kicker`, `color` | 3.0 |
 | `callouts` | **Over the video**: 1–6 solid notes that spring up around the presenter, clear of the face, each an illustration on a thick token with its label, a figure on the accent color, or a word underlined by hand | **`items`** (list), `times` (second each one appears; default one every 0.6 s), `icons` (one per item; `-` = label alone; default: by label), `link=true` (up to 4, in a row joined by arrows: a small diagram that builds up), `color` | 4.0 |
@@ -203,6 +203,7 @@ the score come at the end only when one side wins more rows and most of the rows
 
 ```
 [map title="Straight over the ocean" from="Madrid" to="Lima"]
+[map title="Three flights" from="Madrid" via="Lima; Quito" to="Bogotá"]
 [map title="The road to the coast" route="ride.gpx" from="Home" to="The beach"]
 [map title="Five capitals in ten days" places="Madrid; Paris; Rome; Berlin; London" times="0.5, 1.2, 1.9, 2.6, 3.3"]
 [map title="Two seas" highlight="Colombia" label="51 million people" source="Source: example figure"]
@@ -225,7 +226,9 @@ the score come at the end only when one side wins more rows and most of the rows
   kilometer is an error: show it as one place. A `label` that starts with a figure counts it, but for a year alone ("1999", "2026 World Cup").
 - **Route.** A file of the project: GeoJSON (`LineString`, `MultiLineString`, or the features that hold them) or GPX (tracks, else
   routes). Its first and last points are the ends; `from` and `to` are then only the names written on them. Nothing looks up a road.
-- **times.** In a trip, the seconds it leaves and arrives (`"0.5, 3"`); with `places`, the second each pin lands.
+- **Stops.** `via` has the stops between `from` and `to`, in order (`via="Lima; Quito"`): one way that touches the ground in each one, whose
+  pin lands when the marker gets there. The distance adds up the legs ("≈ 11,560 km · in straight legs"). Each place goes once.
+- **times.** In a trip, the seconds it leaves and arrives (`"0.5, 3"`; its stops come on the way); with `places`, the second each pin lands.
 - **zoom.** Above 1 the camera ends nearer to one place or to what rises; with several places it never leaves one out, so
   only values under 1 change it.
 - **Projection.** Lambert's azimuthal equal-area one, around the middle of what is shown: sizes compare as they really do, a region is seen
@@ -236,7 +239,7 @@ the score come at the end only when one side wins more rows and most of the rows
   one country, its regions are the plates.
 - With `decor.style: flat`, it is the same map from right above, without volume.
 - The engine's director proposes a `map` (`script.auto_map`) only when a sentence says a trip with two names the table knows without
-  doubt ("from Madrid to Lima", "de Bogotá a Medellín"; with more stops, all of them as `places`) or that somebody travels to one. Never on a question, a
+  doubt ("from Madrid to Lima", "de Bogotá a Medellín"; with more stops, in `via`) or that somebody travels to one. Never on a question, a
   negation or a condition, nor when the trip was cancelled, missed, planned or dreamed, comes back or goes through a place it does not know, is the name of a
   film or a book, or when its two names are people's too ("from Jordan to London") and nothing says a journey. A figure
   in km or miles is the distance of the map only when the sentence says so ("there are 9,500 kilometers", "we flew 9,500 km") and it can be: at
@@ -489,6 +492,11 @@ Override any part from a pack or a project (`graphics.theme` in the settings):
 | `scale` | `max`, `max_vertical`, `fill`: how large a graphic may grow |
 | `safe` | `vertical` / `landscape`: the safe zone as fractions `[x0, y0, x1, y1]` |
 
+Any text of a graphic can have **emoji**: they are drawn in color with the font of the system (Apple Color Emoji, Noto Color Emoji, Segoe UI
+Emoji), also in the thick letters of a title, where they get the same edge and depth. A composed one (a flag, a skin tone, a family) is one drawing,
+and typed code never shows half of it. Without such a font they are left out with their space (a flag is written with its two letters). Another
+sign the font lacks (`→`, `✓`, a Japanese word) is taken from a font of the system that has it, if there is one. In `mono` all of them take whole columns.
+
 Every number is checked when the graphic is made (`nan`, infinity or a word is an error that names the key); a part left
 empty (`motion:` alone) keeps its defaults.
 
@@ -512,7 +520,8 @@ packs/mychannel/elements.py    optional Python that registers elements, template
 packs/mychannel/fonts/…        font files the theme points to (paths relative to the pack)
 ```
 
-Use it with `graphics: {pack: mychannel}` in a project's settings, or `--pack mychannel`.
+Use it with `graphics: {pack: mychannel}` in a project's settings, or `--pack mychannel`. A change in its Python (any `.py` of its
+folder) is noticed by the next `sve`: the graphics drawn before are drawn again.
 
 ```python
 from social_video_editor.domain.graphics import element, template, Scene, kit, paths, motion

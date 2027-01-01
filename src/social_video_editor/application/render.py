@@ -27,6 +27,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
+from itertools import zip_longest
 from pathlib import Path
 
 import numpy as np
@@ -38,10 +39,11 @@ from ..domain.explainer import refocus_faces, subtitle_analyses
 from ..domain.footage import CREDITS_FILE, credits_text
 from ..domain.models import Project, UserError
 from ..domain.graphics.scene import Scene
+from ..domain.montage import STYLES_3D
 from ..domain.music import beats_within
 from ..domain.models import PlanError
 from ..domain.photos import auto_tone_setting, photo_crf, photo_settings, resolve_photo_ref
-from ..domain.pieces import CollageShot, GraphicShot, PhotoShot, PolaroidShot, Sequence, VideoShot
+from ..domain.pieces import CollageShot, GraphicShot, MontageShot, PhotoShot, PolaroidShot, Sequence, VideoShot
 from ..domain.selection import has_voice, resolve_ranges
 from ..domain.shorts import find as find_short
 from ..domain.shorts import short_plan, shorts_of
@@ -57,6 +59,7 @@ from .backdrops import footage_records, shown
 from .cutaways import arrange, files_signature, graphic_specs, render_cutaways
 from .enhance import enhanced_or_none
 from .graphic import LOOK_VERSION, build_scene, graphics_theme, look_signature, require_graphics
+from .montage import montage_signature, photo_record
 from .music import COMPOSE_DIR, prepare_music
 from .products import visual_search
 from .services import Services
@@ -383,6 +386,40 @@ class ShotRenderer:
             if self.svc.cache.has(path):
                 return path
             return self.svc.photos.encode_photo(image, d, self.cfg, self.W, self.H, self.fps, path, draft=self.draft)
+
+
+    # ── montages ─────────────────────────────────────────────────────────────
+    def visit_montage(self, shot: MontageShot) -> Path:
+        """Many photos on the beat (domain/montage.py). Silent: the music carries it."""
+        d, settings = self.tl[shot.index].as_dict(), shot.settings
+        start, n = self.tl[shot.index].out_start, int(round(d["dur"] * self.fps))
+        beats = beats_within(self.beat_grid, start, start + d["dur"])
+        style = settings["style"]
+        if style in STYLES_3D and (problem := self.svc.montages.problem_3d()):
+            log(f"{self._header(shot)} {style} drawn as a burst: {problem}")
+            settings = {**settings, "style": "burst", "rate": [2.0, 2.0]}
+        log(f"{self._header(shot)} montage {settings['style']}, {len(settings['photos'])} photos ({d['dur']:.2f} s) [{d.get('transition')}]")
+        work = self.cache / "montage"
+        photos = [photo_record(self.svc, work, self._montage_photo(shot, p)) for p in settings["photos"]]
+        photos = [{**r, "focus": f} if f else r for r, f in zip_longest(photos, settings["focuses"][:len(photos)])]
+        subject = photo_record(self.svc, work, self._montage_photo(shot, settings["subject"])) if settings["subject"] else None
+        if settings["style"] == "silhouette" and not subject["mask"]:
+            raise PlanError(f"Shot {shot.index} (montage): no subject to cut out of {settings['subject']}")
+        path = self._segment_path({"montage": montage_signature(settings, photos, subject, beats), "dur": d["dur"], "W": self.W,
+                                   "H": self.H, "fps": self.fps, "draft": self.draft, "v": SEGMENT_VERSION}, prefix="montage_", n=14)
+        if self.svc.cache.has(path):
+            return path
+        frames = self.svc.montages.frames(settings, photos, subject, self.W, self.H, self.fps, n, beats, work)
+        return self.svc.encoder.encode_frames(frames, n, self.W, self.H, self.fps, path, draft=self.draft, crf=14)
+
+    def _montage_photo(self, shot: MontageShot, ref) -> Path:
+        try:
+            photo = Path(resolve_photo_ref(ref, self.infos))
+        except ValueError as e:
+            raise PlanError(f"Shot {shot.index} (montage): {e}") from None
+        if not self.svc.photos.is_image(photo) or not self.svc.projects.exists(photo):
+            raise PlanError(f"Shot {shot.index} (montage): not a readable photo: {photo}")
+        return photo
 
 
 def _temp_png(segment: Path, tag: str) -> Path:

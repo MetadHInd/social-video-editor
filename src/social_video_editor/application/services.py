@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..ports import (AtlasSource, AudioAnalyzer, CacheStore, FootageSource, GraphicRenderer, ImageComposer, ImageUpscaler, MediaProbe,
+from ..ports import (AtlasSource, AudioAnalyzer, CacheStore, FootageSource, GraphicRenderer, ImageComposer, ImageUpscaler, MediaProbe, MontageRenderer,
                      MusicDownloader, MusicSynthesizer, PackRepository, PhotoRenderer, ProjectRepository, RecipeRepository,
-                     Reasoner, RenderInspector, SoundEffects, TextClassifier, TextRenderer, Transcriber,
+                     Reasoner, RenderInspector, SoundEffects, SubjectFinder, TextClassifier, TextRenderer, Transcriber,
                      TransitionRenderer, VideoAnalyzer, VideoEncoder, VisualDetector)
 
 
@@ -35,3 +35,5 @@ class Services:
     reasoner: Reasoner | None = None                     # the decider's local language model
     synth: MusicSynthesizer | None = None                # composes original music (music.file: compose)
     transitions: TransitionRenderer | None = None        # the drawn transitions (domain/transitions.DRAWN)
+    subjects: SubjectFinder | None = None                # cuts the subject of a photo out (montage shots)
+    montages: MontageRenderer | None = None              # draws montage shots (domain/montage.py)

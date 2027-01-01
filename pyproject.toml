@@ -26,7 +26,9 @@ music = ["yt-dlp"]
 enhance = ["spandrel", "torch"]
 graphics = ["skia-python"]
 decider = ["transformers", "torch"]
-apple = ["mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'"]
+apple = ["mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'",
+         "pyobjc-framework-Vision; sys_platform == 'darwin'"]
+heic = ["pillow-heif"]
 dev = ["pytest", "ruff"]
 
 [project.scripts]
@@ -37,7 +39,7 @@ social-video-editor = "social_video_editor.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-social_video_editor = ["recipes/*.yaml", "data/vocabulary/*.txt", "data/atlas/*.npz", "data/renderer/*.js"]
+social_video_editor = ["recipes/*.yaml", "data/vocabulary/*.txt", "data/atlas/*.npz", "data/renderer/*.js", "data/blender/*.py"]
 
 [tool.ruff]
 target-version = "py311"

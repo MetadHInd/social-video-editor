@@ -58,9 +58,10 @@ class Canvas(Protocol):
     def halftone(self, path: Path, color: str, cell: float, angle: float, radius: float, alpha: float = 1.0) -> None:
         """Fills the path with a grid of dots (a printed shadow instead of a blurred one)."""
     def text(self, text: str, x: float, y: float, font: str, size: float, color: str, alpha: float = 1.0) -> None:
-        """One line; (x, y) is the left end of the baseline."""
+        """One line; (x, y) is the left end of the baseline. Emoji are drawn in color, at the `alpha` of the line."""
     def text_path(self, text: str, x: float, y: float, font: str, size: float) -> Path:
-        """The outline of one line of text, to fill / stroke / move like any path."""
+        """The outline of one line of text, to fill / stroke / move like any path. An emoji in it has no outline: filled where
+        it was asked for it is seen in color, moved away (the depth of thick letters) or stroked it is its silhouette."""
     def measure(self, text: str, font: str, size: float) -> float: ...
     def image(self, file: str, x: float, y: float, w: float, h: float, alpha: float = 1.0) -> None:
         """An image fitted inside the box (aspect kept, centered)."""

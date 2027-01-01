@@ -14,7 +14,7 @@ from functools import cached_property
 
 import numpy as np
 
-from .geo import LonLat, Lambert, plain, vectors
+from .geo import EARTH_KM, LonLat, Lambert, plain, vectors
 from .models import PlanError
 
 CITY, COUNTRY, REGION = "city", "country", "region"
@@ -28,7 +28,7 @@ ALSO = {"USA": "united states|usa|us|u s a|eeuu|ee uu|estados unidos de america|
         "MMR": "birmania|burma", "CHN": "china", "COD": "congo kinshasa", "COG": "congo brazzaville", "SWZ": "suazilandia|swaziland",
         "TUR": "turquia|turkey", "RUS": "rusia|russia", "DOM": "dominicana", "BIH": "bosnia",
         "NZL": "nueva zelandia", "SAU": "arabia saudi"}
-CITIES_ALSO = {("MEX", "ciudad juarez"): "juarez", ("VNM", "ho chi minh city"): "saigon", ("CHN", "beijing"): "peking"}
+CITIES_ALSO = {("MEX", "ciudad juarez"): "juarez", ("VNM", "ho chi minh city"): "saigon", ("CHN", "beijing"): "peking", ("IND", "tiruchirappalli"): "trichy"}
 SHORT = {"usa", "us", "uk", "eeuu", "uae"}                       # written in capitals
 Box = tuple[float, float, float, float]
 _COORDS = r"[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?"
@@ -183,6 +183,12 @@ class Atlas:
         """Whether two countries have a border in common."""
         d = self._lines
         return bool((((d["home"] == a) & (d["away"] == b)) | ((d["home"] == b) & (d["away"] == a))).any())
+
+    def city_near(self, at: LonLat, km: float, language: str) -> str | None:
+        """The name of the closest city to a point, when it is within `km`."""
+        apart = np.arccos(np.clip(vectors(self.city_at) @ vectors([at])[0], -1, 1)) * EARTH_KM
+        i = int(np.argmin(apart))
+        return (self.city_es if language == "es" else self.city_en)[i] if apart[i] <= km else None
 
     def full_name(self, p: Place, language: str) -> str:
         """A name that only this one has: "Name, Country", else with its region, else with what it is."""

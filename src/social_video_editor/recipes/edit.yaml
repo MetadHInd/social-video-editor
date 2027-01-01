@@ -1,0 +1,25 @@
+# RECIPE: EDIT (photos and clips cut to one song, up to a minute)
+# Formula: the part of the song around its drop → by day the album races behind cut-out statues and buildings,
+# with the name of each place; the song goes quiet and the sun sets; at the drop everything lights up:
+# flights between hanging photos, neon words, clips, and a big wheel made of the album to end.
+# It needs a song (music.file) and a folder of photos; clips are welcome. Without Blender the 3D shots are bursts.
+# Only what differs from base.yaml.
+edit:
+  length: 58                 # seconds at most (whole bars)
+  drop_at: 0.5               # where in the video the song explodes (share of its length)
+  words: auto                # the words of the title, when they are sung; or [{text: GO, at: 63.2}] (seconds of the song); [] = none
+  places: true               # the cities of the photos by their GPS; or your own [{name: …, lat: …, lon: …}]; false = none
+  place_km: 20               # a photo this close to a place belongs to it
+  use_3d: true
+  favorites: []              # photos that must have a moment of their own: names, or
+                             # {photo: dad.jpg, as: depth | silhouette, mood: day | sunset | neon, place: …, focus: [x, y]}
+                             # with `at: end` it closes the video
+
+duration: {target: 58, max: 60}
+hook: {strategy: start, duration: 0, text: null}
+framing: {mode: crop, slow_push: 0}
+color: {auto: false, contrast: 1, saturation: 1, vibrance: 0}      # photos and clips keep their own colors
+music: {start_at: auto, align: exact, ducking: false}
+audio: {use_original: false}
+subtitles: {enabled: false}
+sfx: {enabled: false}
