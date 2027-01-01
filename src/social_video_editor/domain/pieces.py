@@ -16,7 +16,7 @@ sound effects they trigger and how to describe themselves; rendering dispatches 
 
 A shot wraps the plan's dict (no copy): changes made by the beat alignment land in the plan.
 Plan shot keys (English): source, start, end, speed, role, transition, effects, beats, continuous,
-search, type (video | polaroid | collage | photo | graphic), template, from_shot, from_shots, background_from, text, tilt,
+search, type (video | polaroid | collage | photo | graphic | montage), template, from_shot, from_shots, background_from, text, tilt,
 columns, subdivision, zoom, focus_x, focus_y, volume_db, mute, freeze, color, note, group, dur,
 duration, motion, motion_amount, framing.
 """
@@ -28,6 +28,7 @@ from typing import Protocol
 
 from .effects import freeze_seconds
 from .models import PlanError
+from .montage import check_shot as check_montage
 from .photos import ALL_MOTIONS, PHOTO_SECONDS, default_motion
 from .timebase import DEFAULT_FPS, frames, mmss
 from .transitions import entry_overlap
@@ -44,6 +45,7 @@ class PieceVisitor(Protocol):
     def visit_collage(self, shot: CollageShot): ...
     def visit_photo(self, shot: PhotoShot): ...
     def visit_graphic(self, shot: GraphicShot): ...
+    def visit_montage(self, shot: MontageShot): ...
 
 
 class Piece(ABC):
@@ -367,9 +369,29 @@ class GraphicShot(DrawnShot):
         return visitor.visit_graphic(self)
 
 
+class MontageShot(DrawnShot):
+    """Many photos in a few seconds, on the beat (domain/montage.py): a silhouette in front of racing photos, a burst,
+    a photo opened in depth, a 3D tunnel or wheel. "dur" or "beats" gives its length."""
+
+    kind = "montage"
+
+    @property
+    def settings(self) -> dict:
+        return check_montage(self.data, self.index)
+
+    def summary(self) -> dict:
+        return {**super().summary(), "style": self.data.get("style") or "burst", "photos": len(self.data.get("photos") or [])}
+
+    def describe(self) -> str:
+        return f"montage {self.data.get('style') or 'burst':<11} {len(self.data.get('photos') or []):>3} ph"
+
+    def accept(self, visitor):
+        return visitor.visit_montage(self)
+
+
 GRAPHIC_PLACEMENT_KEYS = ("type", "transition", "transition_at", "role", "beats", "group", "note", "score", "peak", "voice")
 SHOT_TYPES: dict[str, type[Shot]] = {"video": VideoShot, "polaroid": PolaroidShot, "collage": CollageShot,
-                                     "photo": PhotoShot, "graphic": GraphicShot}
+                                     "photo": PhotoShot, "graphic": GraphicShot, "montage": MontageShot}
 
 
 def make_shot(data: dict, index: int) -> Shot:

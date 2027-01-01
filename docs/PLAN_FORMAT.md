@@ -1179,6 +1179,59 @@ allowed sources and a record of every file lower the risk and leave a trail. `sv
 | `broll.preview_minutes` | 12 | Videos longer than this are not looked through (any source). |
 | `broll.brands` | `[]` | Brands whose official channel may be used (a pack's `brands.yaml` adds to it). |
 
+## Edits cut to a song (the `edit` recipe)
+
+Give it a folder of photos, a few clips if you have them, and a song (`music.file`): `sve plan` does the rest.
+
+```yaml
+recipe: edit
+sources: [photos, clips/sea.mov]
+settings:
+  music: {file: music/song.mp3}
+```
+
+- **The part of the song** goes around its drop, in whole bars, and never starts in the middle of a sung line.
+- **Three lights.** The bars before the song goes quiet are the day, the quiet ones the sunset, and from the drop on it is
+  night. Each photo goes to the light it has (its hour, else its brightness); the ones shown least go first.
+- **The words of the title** fill the frame exactly when they are sung (the song is transcribed once), and the photos behind
+  them say the same: *night* brings photos taken at night, *sun* brings daylight.
+- **Places** are a small sign with the name of the city of the photos (GPS + the atlas of the package, offline).
+
+| Key (`edit.`) | Default | Meaning |
+|---|---|---|
+| `length` | 58 | Seconds at most. |
+| `drop_at` | 0.5 | Where in the video the song explodes (share of its length). |
+| `words` | `auto` | The title's words when sung; your own `[{text: GO, at: 63.2}]` (seconds of the song); `[]` = none. |
+| `places` | `true` | Cities by GPS; your own `[{name, lat, lon}]`; `false` = none. |
+| `place_km` | 20 | How close to a place a photo has to be. |
+| `use_3d` | `true` | Tunnels and wheels in Blender; without it, or with `false`, they are bursts. |
+| `favorites` | `[]` | Photos that get a moment of their own: names, or `{photo, as: depth \| silhouette, mood: day \| sunset \| neon, place, focus: [x, y]}`; `at: end` closes the video with it; `behind: [names]` = what it has at its back; the ones with the same `group` are shown together. |
+
+### Montage shots
+
+```json
+{"type": "montage", "style": "silhouette", "subject": "statue.jpg", "photos": ["a.jpg", "b.jpg"], "beats": 8,
+ "look": "sunset", "rate": [1, 4], "words": [{"text": "NIGHT", "at": 1.2, "end": 2.4}]}
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `style` | `burst` | `silhouette` (a cut-out subject rising from the bottom edge with a thin line around it; behind it each photo comes in filling the whole frame, out of focus, between the corners of a viewfinder; then it is taken and becomes a large paper print, taped, sharp and in its own colors), `burst` (full-frame photos), `depth` (one photo opened in two layers), `tunnel` and `wheel` (3D, Blender). |
+| `photos` | required | Paths. |
+| `subject` | required by `silhouette` | The photo whose subject is cut out. |
+| `captions` | `[]` | One per photo: what is written by hand on its print (`null` = nothing). Shown only where the cut-out leaves room to read it. The `edit` recipe writes the place and the day of each photo. |
+| `beats` / `dur` | | Its length, in beats of the song or seconds. |
+| `rate` | 4 / 2 | Photos per beat: a number, or from one to another. Changes always meet the beat; 12 a second at most. |
+| `look` | `day` | `day`, `sunset`, `neon`. |
+| `words` | `[]` | `text`, `at`, `end` (seconds of the shot; `at` under 0 = it was there before the cut), `y`. They go behind the subject, where they can be read. |
+| `flicker` | `false` | The typeface changes with every photo. |
+| `focuses` | found | One `[x, y]` (or `null`) per photo: what stays in the frame when it is cropped. |
+| `focus` | found | `[x, y]`: where to look in a `depth` photo with nobody to cut out. |
+
+Cut-outs use Apple Vision (macOS 14+, extra `[apple]`), HEIC photos the extra `[heic]`, and 3D styles
+[Blender](https://www.blender.org) (`$SVE_BLENDER` says where it is). `sve doctor` tells which are ready; everything else works
+without them. Photos are prepared once (`cache/montage/`).
+
 ## Photos and slideshows
 
 Still photos can be sources too: in `project.yaml`, a source may be a photo (`.jpg`, `.jpeg`, `.png`,

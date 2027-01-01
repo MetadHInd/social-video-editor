@@ -347,6 +347,7 @@ commented). Each recipe only overrides what it changes; a project overrides the 
 | `explainer` | A presenter talking to the camera from a script (`script.md`): the best take of every sentence in script order, long pauses shortened, punch-ins at the jump cuts, and the script's cues (graphics, photos) shown over the voice. Subtitles from the script's own words. |
 | `talk` | Meeting, class or screen recording (landscape, long-form): the whole recording in order, only long pauses shortened, joined with a 0.12 s crossfade; neutral look and sound, no music, no texts. |
 | `slideshow` | Photo slideshow (landscape): every photo in chronological order, gentle Ken Burns, soft crossfades, warm look, gentle exposure fix, a playlist blended back to back. |
+| `edit` | Photos and clips cut to one song (up to a minute): cut-out subjects, as on a poster, in front of a pile of prints, the title's words when they are sung, the song's drop as an explosion of 3D photo flights, and a big wheel made of the album. |
 
 Put `recipes/<name>.yaml` in your workspace to add a recipe or replace a packaged one. The first
 line comment is shown by `sve recipes`.

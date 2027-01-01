@@ -172,6 +172,23 @@ def browser_check() -> Check:
         "optional", "Chrome", "not found — only for scenes drawn with Revideo: install Chrome, Chromium or Edge, or set $SVE_CHROME")
 
 
+def montage_checks(subjects=None, montages=None) -> list[Check]:
+    """What the `edit` recipe does better with: cut-out subjects, 3D shots and the photos of an iPhone."""
+    import importlib.util
+
+    out: list[Check] = []
+    if subjects is not None:
+        why = subjects.problem()
+        out.append(("optional", "Cut-out subjects", why) if why else ("ok", "Cut-out subjects", "Apple Vision"))
+    if montages is not None:
+        why = montages.problem_3d()
+        out.append(("optional", "3D montages", why) if why else ("ok", "3D montages", "Blender"))
+    heic = importlib.util.find_spec("pillow_heif") is not None
+    out.append(("ok", "HEIC photos", "pillow-heif") if heic else
+               ("optional", "HEIC photos", 'not readable: pip install "social-video-editor[heic]"'))
+    return out
+
+
 def workspace_checks(packs: list[str] | None = None) -> list[Check]:
     ws = workspace()
     projects = subdir("projects")
@@ -195,7 +212,8 @@ def diagnose(svc=None, settings: dict | None = None) -> list[Check]:
     return [*ffmpeg_checks(), *font_checks(),
             *part_checks(getattr(svc, "graphics", None), getattr(svc, "visual", None), getattr(svc, "upscaler", None), settings),
             *transcription_checks(getattr(svc, "transcriber", None), settings),
-            face_check(), browser_check(), *decider_checks(getattr(svc, "classifier", None), getattr(svc, "reasoner", None), settings),
+            face_check(), browser_check(),
+            *montage_checks(getattr(svc, "subjects", None), getattr(svc, "montages", None)), *decider_checks(getattr(svc, "classifier", None), getattr(svc, "reasoner", None), settings),
             *footage_checks(getattr(svc, "footage", None)), *workspace_checks(packs)]
 
 

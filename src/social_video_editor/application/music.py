@@ -54,7 +54,9 @@ def prepare_music(svc: Services, project: Project, plan: dict, cfg: dict, infos:
     m = cfg["music"]
     am = effective_analysis(music_analysis(svc, music, project.cache), m)
     T = am.get("interval", 0.5)
-    if m.get("start_at", 0) == "auto":
+    if m.get("start_at", 0) == "auto" and plan.get("music_start") is not None:       # the plan was made over that part
+        start = float(plan["music_start"])
+    elif m.get("start_at", 0) == "auto":
         drop_at = m.get("drop_at")
         if drop_at is None:
             first = plan["shots"][0]

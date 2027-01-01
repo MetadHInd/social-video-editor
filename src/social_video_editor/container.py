@@ -1,6 +1,8 @@
 """Composition root: wires every port to its adapter."""
 from __future__ import annotations
 
+from .adapters.apple.subjects import AppleSubjectFinder
+from .adapters.blender.films import BlenderFilms
 from .adapters.clip.detector import ClipVisualDetector
 from .adapters.ffmpeg.encoder import FfmpegEncoder
 from .adapters.ffmpeg.inspector import FfmpegRenderInspector
@@ -22,6 +24,7 @@ from .adapters.librosa.audio_analyzer import LibrosaAudioAnalyzer
 from .adapters.mlx_whisper.transcriber import MlxWhisperTranscriber
 from .adapters.nli.classifier import NliClassifier
 from .adapters.ollama.reasoner import OllamaReasoner
+from .adapters.opencv.montage_renderer import MontageFrames
 from .adapters.opencv.video_analyzer import OpenCvVideoAnalyzer
 from .adapters.pillow.composer import PillowComposer
 from .adapters.pillow.text_layer import PillowTextRenderer
@@ -63,4 +66,6 @@ def build_services() -> Services:
         reasoner=OllamaReasoner(),       # plain HTTP to a local Ollama server (nothing loaded here)
         synth=NumpySynthesizer(),        # lazy: numpy / scipy / soundfile only loaded when it composes
         transitions=FfmpegTransitionRenderer(),      # lazy: cv2 only loaded when one is drawn
+        subjects=AppleSubjectFinder(),   # lazy: Vision only loaded when a subject is cut out
+        montages=MontageFrames(BlenderFilms()),      # lazy: Blender only started for a 3D montage
     )

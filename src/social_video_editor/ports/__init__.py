@@ -450,6 +450,34 @@ class PhotoRenderer(Protocol):
         render.photo_crf."""
 
 
+class SubjectFinder(Protocol):
+    """Cuts what stands in front of a photo out of its background (montage shots)."""
+
+    def problem(self) -> str | None:
+        """None when it works on this machine; otherwise the reason."""
+
+    def find(self, photo: Path) -> dict:
+        """{"mask": float32 H×W 0–1 or None, "largest_piece": 0–1, "salient": [x0, y0, x1, y1] or None}."""
+
+
+class MontageRenderer(Protocol):
+    """Draws montage shots (domain/montage.py)."""
+
+    def problem_3d(self) -> str | None:
+        """None when the 3D styles can be drawn; otherwise the reason (they become a burst)."""
+
+    def working_photo(self, src: Path, out: Path, side: int) -> tuple[int, int]:
+        """An upright sRGB JPEG copy with its long side at most `side`; → its size."""
+
+    def save_mask(self, mask, out: Path) -> None:
+        """A 0–1 mask as a grey PNG."""
+
+    def frames(self, shot: dict, photos: list[dict], subject: dict | None, W: int, H: int, fps: int, n: int,
+               beats: list[list], work: Path):
+        """n raw RGB frames (bytes). shot: domain.montage.check_shot; photos / subject: {"path", "small", "w", "h",
+        "mask": path or None, "focus"}; beats: [[second, downbeat]]; work: a folder for temporary files."""
+
+
 class ImageUpscaler(Protocol):
     """Enlarges / reduces photos for `sve enhance` (the originals are never modified)."""
 
