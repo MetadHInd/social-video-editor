@@ -14,7 +14,8 @@ from .suggest_solid import asserted
 INSIDE = set("de del la las los el of the da do dos y and".split())          # small words that a name may have in it
 JOINS = {"de": ("a",), "desde": ("a", "hasta"), "from": ("to",)}
 GOING = re.compile(r"(viaj\w+|vol(o|e|amos|aron|ar)|vuel\w+|lleg\w+|travel\w*|fly|flew|flying|flight|trip|arriv\w+)$")
-RIDE = re.compile(r"(viaj\w+|vol(o|e|amos|aron|ar|ando)|vuelos?|fuimos|travel\w*|fly|flew|flying|flights?|trip|drove|went)$")
+RIDE = re.compile(r"(viaj\w+|vol(o|e|amos|aron|ar|ando)|vuelos?|fuimos|travel\w*|fly|flew|flying|flights?|trip|drove)$")
+SOMEBODY = set("i you he she we they who all both family parents friends company team everyone everybody".split())         # a pass and a letter went from Jordan to London too
 # names that people have too, as they are said in Spanish or in English
 ALSO_PEOPLE = set("sofia florencia florence victoria santiago jordan chad georgia lorena valencia carolina paris london israel india america "
                   "asuncion austin charlotte madison jackson houston lincoln dallas brooklyn milan roma kingston phoenix sydney adelaide "
@@ -101,10 +102,10 @@ def map_for(words: list[tuple[str, float]], atlas: Callable[[], Atlas]) -> dict 
                     return None
                 if any(low[k] in GOES_ON and capital(k + 1) or low[k] in BACK or low[k] in BY and (capital(k + 1) or capital(k + 2)) for k in range(after, len(low))):
                     return None                                       # it goes by some other place, or comes back
-                if {plain(t) for t in texts} <= ALSO_PEOPLE and not any(RIDE.fullmatch(w) for w in low[max(i - 3, 0):i]):
+                if {plain(t) for t in texts} <= ALSO_PEOPLE and not any(RIDE.fullmatch(w) or w == "went" and k and low[k - 1] in SOMEBODY for k, w in list(enumerate(low))[max(i - 3, 0):i]):
                     return None
                 if len(stops) > 2:
-                    return {"template": "map", "places": "; ".join(texts)}
+                    return {"template": "map", "from": texts[0], "to": texts[-1], "via": "; ".join(texts[1:-1])}
                 return {"template": "map", "from": texts[0], "to": texts[1]}
     for i, word in enumerate(low[:-2]):
         if GOING.fullmatch(word) and low[i + 1] in ("a", "to", "in"):
@@ -120,7 +121,7 @@ def is_its_distance(words: list[tuple[str, float]], figure: dict, trip: dict, at
     "we flew 9,500 km", "9,500 km apart"; never "900 km per hour" nor "after 200 miles"), and it can be: not less than the
     straight line, nor four times as much."""
     unit = distance_unit(figure.get("unit"))
-    if unit is None or "to" not in trip:
+    if unit is None or "to" not in trip or "via" in trip:
         return False
     low = [plain(w) for w, _ in words]
     at = next((k for k, w in enumerate(low) if w == plain(figure["unit"])), -1)

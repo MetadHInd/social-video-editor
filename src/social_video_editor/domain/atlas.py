@@ -28,7 +28,7 @@ ALSO = {"USA": "united states|usa|us|u s a|eeuu|ee uu|estados unidos de america|
         "MMR": "birmania|burma", "CHN": "china", "COD": "congo kinshasa", "COG": "congo brazzaville", "SWZ": "suazilandia|swaziland",
         "TUR": "turquia|turkey", "RUS": "rusia|russia", "DOM": "dominicana", "BIH": "bosnia",
         "NZL": "nueva zelandia", "SAU": "arabia saudi"}
-CITIES_ALSO = {("MEX", "ciudad juarez"): "juarez", ("VNM", "ho chi minh city"): "saigon", ("CHN", "beijing"): "peking"}
+CITIES_ALSO = {("MEX", "ciudad juarez"): "juarez", ("VNM", "ho chi minh city"): "saigon", ("CHN", "beijing"): "peking", ("IND", "tiruchirappalli"): "trichy"}
 SHORT = {"usa", "us", "uk", "eeuu", "uae"}                       # written in capitals
 Box = tuple[float, float, float, float]
 _COORDS = r"[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?"

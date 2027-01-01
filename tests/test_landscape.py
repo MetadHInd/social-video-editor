@@ -11,9 +11,11 @@ from PIL import Image
 from social_video_editor import cli
 from social_video_editor.adapters.pillow import composer as cm
 from social_video_editor.adapters.pillow.text_layer import PillowTextRenderer, blocks
+from social_video_editor.container import build_services
 from social_video_editor.domain import check as ck
 from social_video_editor.domain.config import (EXPORT_PROFILES, canonical_profile, is_landscape, orientation,
                                                output_name, variant_suffix)
+from social_video_editor.domain.models import Project
 from social_video_editor.domain.text_layout import resolve_style, text_scale, text_width
 
 PORTRAIT, LANDSCAPE, SQUARE = (1080, 1920), (1920, 1080), (1080, 1080)
@@ -44,13 +46,13 @@ def test_landscape_labels():
 
 @pytest.mark.parametrize("given, expected", [("horizontal", "landscape"), ("landscape", "landscape"),
                                              ("youtube", "youtube"), ("cuadrado", "square")])
-def test_cli_profile_alias(monkeypatch, given, expected):
+def test_cli_profile_alias(monkeypatch, tmp_path, given, expected):
     seen = {}
-    monkeypatch.setattr(cli, "_project", lambda svc, name: name)
+    monkeypatch.setattr(cli, "_project", lambda svc, name: Project(tmp_path, name, "explainer", []))
     monkeypatch.setattr(cli, "load_plan", lambda svc, p: {})
     monkeypatch.setattr(cli, "render", lambda svc, p, plan, **kw: seen.update(kw))
     a = cli.parser().parse_args(["render", "demo", "--perfil", given])
-    a.f(None, a)
+    a.f(build_services(), a)
     assert seen["profile"] == expected
 
 

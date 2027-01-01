@@ -112,7 +112,7 @@ GRAPHIC_KEYS = AsSaid({"plantilla": "template", "titulo": "title", "datos": "dat
                 "camara": "camera", "cantidad_camara": "camera_amount",
                 "dispositivo": "device", "inicio_clip": "clip_start", "imagen2": "image2", "dispositivo2": "device2",
                 "inicio_clip2": "clip_start2", "área": "area", "area_en": "area_at", "toques": "taps",
-                "hasta": "to", "paso": "step", "lugares": "places", "ruta": "route", "distancia": "distance",
+                "hasta": "to", "paso": "step", "lugares": "places", "paradas": "via", "ruta": "route", "distancia": "distance",
                 "segundo": "at", "fuente": "source",
                 "aspecto": "look",
                 "centro": "hub", "icono_centro": "hub_icon",

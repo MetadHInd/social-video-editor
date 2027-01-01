@@ -158,6 +158,23 @@ def test_each_new_action_comes_from_a_sentence_in_both_languages(action):
     ("El video se queda cargando", "wait"), ("Cargas el celular y la batería sube", "charge"),
     ("Save the file", "store"), ("Save battery", "charge"), ("Never delete it, but store it", "store"),
     ("Los tenía guardados", "store"), ("El tráfico de datos", "queue"),
+    ("Deja de cerrar las apps", None), ("Stop closing your apps", None), ("Evita cerrarlas", None),
+    ("Avoid closing them", None), ("En vez de cerrarla, la duermes", "sleep"), ("Instead of closing it, search", "search"),
+    ("Nadie la cierra", None), ("Nobody closes it", None), ("It ain't slow", None), ("It hardly drains", None),
+    ("No solo la cierra", "swipe"), ("It is not only faster", "faster"), ("Stop and close it", "swipe"),
+    ("The app is open", None), ("Leave them open", None), ("You open the app", "open"), ("A close friend", None),
+    ("The app stores your data in the cloud", "store"), ("This app stores everything on the phone", "store"),
+    ("Every app stores a copy", "store"), ("The app stores take a cut", None), ("Let the app store your photos", "store"),
+    ("Nadie te cuenta que puedes borrar la caché", "delete"), ("Nadie sabía que podías descargar los mapas", "download"),
+    ("Nadie te explica cómo limpiar el puerto de carga", "clean"), ("Nobody knows how to clean the charging port", "clean"),
+    ("Nadie tiene que limpiarlo", None), ("No one tells you that you can delete it", "delete"),
+    ("Evita sorpresas guardando una copia en la nube", "store"), ("Evita estar cerrando las apps", None),
+    ("Evita problemas descargando solo de la tienda oficial", "download"), ("Evita que se caliente la mesa", None),
+    ("Avoid losing photos by saving them online", "store"), ("Avoid trouble by downloading only from there", "download"),
+    ("When the app stops, closing it does nothing", "swipe"), ("Watch her open the app", "open"),
+    ("It will leave open only the apps you use", "open"), ("Her close friend", None),
+    ("No dejes de abrir la app", "open"), ("Nunca dejes de abrirla", "open"), ("Never stop cleaning it", "clean"),
+    ("No gasta y deja de cerrarla", None), ("It is close to you", None), ("So close it", "swipe"), ("In the app store", None), ("Store it here", "store"),
 ])
 def test_negations_participles_and_look_alikes(words, action):
     found = action_of(words.split())

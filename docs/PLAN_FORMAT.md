@@ -608,7 +608,7 @@ graphics bring their sound effects; the text layer (subtitles) is drawn over the
 
 In the `explainer` recipe the data of a graphic appears **when the voice says it**. While a graphic is on screen, its items
 (the bars, the points of a line, the points of a list, the rows of a `versus`, the stops of a `diagram`, the figure of a
-`number`; also the items of `stamps`, `pile`, `radar`, `morph`, `sketch`, `callouts` and `bullets`) are looked for in the words of the script,
+`number`, the `places` of a `map`; also the items of `stamps`, `pile`, `radar`, `morph`, `sketch`, `callouts` and `bullets`) are looked for in the words of the script,
 or in the transcription where there is none, and each one gets the second it is said as its
 [`times`](GRAPHICS.md#when-each-item-appears).
 
@@ -616,7 +616,7 @@ or in the transcription where there is none, and each one gets the second it is 
   value, in Spanish and in English, with plurals and other endings. The figure wins over the label.
 - What it is not sure of is left open (the graphic puts it between its neighbours): a word several items share, a small number
   without its unit or its label, a number that counts something else ("20 people" for `20 %`), a part of a longer amount
-  ("two point five" is no 5, "an hour and twenty" is no hour), another unit. When fewer than half of the items are found, or they are said in another order than the
+  ("two point five" is no 5, "an hour and twenty" is no hour), a half that may be of something else ("an hour and half a dozen"), another unit. When fewer than half of the items are found, or they are said in another order than the
   data, the graphic keeps its own pace: write the data in the order you say it.
 - What is said of its sentence before the graphic comes in is there from its first frame.
 - It is worked out when the video is rendered and never written in `plan.json`: another take, a faster shot or a shorter
@@ -926,8 +926,10 @@ its own number (`v1Borrador_2` when two rounds were needed). A folder that exist
 touched. `review.keep_attempts: true` keeps every attempt.
 
 **Settings it adjusts.** A remedy that is a setting (the music level) is not written to project.yaml: it is
-kept in `review.json` (`"settings"`), used by every later `sve make`, printed, and listed under `TO DO` by
-`sve report` (copy it into the project's settings so `sve render` uses it too).
+kept in `review.json` (`"settings"`), used by every later `sve make` and `sve render` (both say so in the log),
+and listed under `TO DO` by `sve report`. `"settings_from"` is what the project said at that moment, the track
+and the other music levels included: when you change any of them in project.yaml afterwards, yours is used and the
+adjusted one is not (`sve make` measures again). A name or a value that is no setting is left out, and the log says so.
 
 What was fixed and the **decisions** left — each with its options — are printed and written to
 `<project>/review.json`; `sve report` shows them first, under `TO DO` (and a count under `MAKE`). That list is the only thing a person
@@ -1069,7 +1071,8 @@ is downloaded is looked at:
   shown directly (it is not searched for).
 
 A clip is never used twice in a video. Between clips that score nearly the same, one of an author the video does not
-show yet goes first (two clips of one author found with close searches are often the same shoot). That only changes
+show yet goes first (two clips of one author found with close searches are often the same shoot), and so does one that
+shows something else than the clips already on screen (read from its title or its page: "a hand with a phone" again). That only changes
 the order or adds downloads: when none of those will do, the ones the scores put first are tried too. A file already in `footage/` is never replaced: the new clip gets another name (`…_2.mp4`). Each clip
 is written down in `credits.json` before it is put there.
 

@@ -10,6 +10,7 @@ import math
 import re
 
 from ..models import PlanError
+from ..text_units import EMOJI, columns, reach, whole
 from . import code_change, kit, motion
 from .canvas import Canvas, saved
 from .links import wordless
@@ -29,6 +30,7 @@ KEYWORDS = frozenset("""
     chmod docker kubectl node yarn cargo go make ssh
 """.split())
 _TOKEN = re.compile(r"""(?P<comment>(?<![^\s;,(){}\[\]])\#.*$|(?<!:)//.*$)|(?P<string>"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)"""
+                    rf"""|(?P<emoji>{EMOJI})"""
                     r"""|(?P<number>\b\d+(?:\.\d+)?\b)|(?P<flag>(?<![\w-])--?[A-Za-z][\w-]*)|(?P<word>[A-Za-z_][\w.-]*)"""
                     r"""|(?P<space>\s+)|(?P<other>.)""")
 _NO_SLASHES = re.compile(_TOKEN.pattern.replace("|(?<!:)//.*$", ""))
@@ -62,6 +64,7 @@ def tokens(line: str, shell: bool, slashes: bool = True) -> list[tuple[str, str]
     out, first = [], True
     for m in (_TOKEN if slashes and not shell else _NO_SLASHES).finditer(line):
         kind, txt = m.lastgroup or "other", m.group()
+        kind = "other" if kind == "emoji" else kind
         if kind == "word":
             if shell and first:
                 kind = "command"
@@ -74,14 +77,14 @@ def tokens(line: str, shell: bool, slashes: bool = True) -> list[tuple[str, str]
 
 
 def _wrap(line: str, cols: int) -> list[tuple[int, int]]:
-    """A line of code in rows of at most `cols` characters, broken after a space when one is near:
+    """A line of code in rows of at most `cols` columns, broken after a space when one is near:
     (start, end) character ranges. Rows after the first are indented two more than the line
     (continuation_indent). An empty line is one empty row."""
     out, a, width = [], 0, cols
-    while len(line) - a > width:
-        b = a + width
+    while columns(line[a:]) > width:
+        end = b = reach(line, a, width)
         for marks in (" ", "-/._,=("):                       # after a space, else after a sign, else anywhere
-            at = max(line.rfind(m, a + 1, a + width) for m in marks)
+            at = max(line.rfind(m, a + 1, end) for m in marks)
             if at > a + width // 3:
                 b = at + 1
                 break
@@ -376,7 +379,7 @@ class Code(Scene):
                 cv.text(str(i + 1).rjust(digits), left, ly, "mono", self.size, c["muted"], 0.6)
             if t < start or moving:
                 continue
-            n = min(len(line), int((t - start) * self.cps + 1e-6))
+            n = whole(line, min(len(line), int((t - start) * self.cps + 1e-6)))
             for k, (a, b) in enumerate(parts):
                 if n <= a and k:
                     break

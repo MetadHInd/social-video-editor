@@ -43,6 +43,7 @@ from .graphics import suggest
 from .graphics.icons import ALONE, ICONS, describe_icon, find_icon, match_icon
 from .graphics.scene import dress
 from .graphics.scenes import ACTIONS, TARGETED, action_of, action_text, actions_in
+from .graphics.spec import split_list
 from .numbers import ALONE_NUMBERS, SCALES, SPELLED, _EDGE, _digits, spelled  # noqa: F401  (the figure parser lives there)
 from .script import tokens
 from .trips import is_its_distance, map_for
@@ -59,19 +60,22 @@ OFF = {k: False for k in CHOICES}
 LEAD_IN = 0.3               # a cutaway never starts in the first moment of a sentence (the word before it is heard)
 MIN_FACE = 1.5              # the presenter is on screen at least this long before footage covers them
 QUERIES = {                 # what stock libraries show well for each illustration, in turns
-    "phone": ["smartphone in hand", "person scrolling a phone", "phone screen close up"],
-    "app": ["smartphone apps on screen", "opening an app on a phone", "phone home screen"],
-    "battery": ["phone battery charging", "smartphone low battery"],
+    "phone": ["smartphone in hand", "person scrolling a phone", "phone screen close up",
+              "phone on a wooden table", "texting on a phone at night", "phone in a pocket"],
+    "app": ["smartphone apps on screen", "opening an app on a phone", "phone home screen",
+            "swiping between phone apps", "installing an app on a phone"],
+    "battery": ["phone battery charging", "smartphone low battery",
+                "charging cable plugged into a phone", "phone charging on a nightstand"],
     "ram": ["computer memory module", "ram chip close up"],
     "disk": ["hard drive storage", "ssd close up"],
     "chip": ["computer processor chip", "circuit board macro"],
-    "globe": ["internet network connection", "world network lights"],
+    "globe": ["internet network connection", "world network lights", "fiber optic cable lights", "city lights from space"],
     "router": ["wifi router lights", "home router"],
     "cloud": ["data center servers", "cloud computing"],
     "server": ["server room", "data center"],
-    "laptop": ["laptop typing", "laptop screen"],
+    "laptop": ["laptop typing", "laptop screen", "laptop on a cafe table", "person working on a computer"],
     "tower": ["cell tower antenna", "telecommunication tower"],
-    "user": ["person using a smartphone", "people looking at phones"],
+    "user": ["person using a smartphone", "people looking at phones", "commuters with phones on a train"],
     "lock": ["phone security lock screen", "password on a phone"],
     "printer": ["printer printing", "office printer"],
 }
@@ -303,8 +307,13 @@ NUMBER_WORDS = {
 }                           # "un" / "one" and "cero" ("de cero") are left out: they are rarely figures
 
 
+_MONEY = re.compile(r"^[¿¡(\"'«]*((?:US|MX)?[$€£])(\d[\d.,]*)$")
+
+
 def _number(words: list[str], plain: list[str], i: int) -> tuple[float, int] | None:
     """A figure starting at word i (spelled()), but "un / uno / cero" only with a unit after them."""
+    if i and plain[i] in SCALES and _MONEY.match(words[i - 1]):      # the "mil" of "$17 mil"
+        return None
     got = spelled(words, i)
     if got is None:
         return None
@@ -321,6 +330,7 @@ def _shown(value: float) -> str:
 
 
 UNIT_STOP = set("de del la el los las por y que al a en con the of a an and per".split())
+POINTING = set("este esta estos estas ese esa esos esas this that these those".split())      # "$19 mil este año": not its unit
 
 
 def _clean(word: str) -> str:
@@ -334,6 +344,10 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
     context (script.figure_context): a range without a unit ("de siete a nueve") is a time, not a figure."""
     plain = ["".join(tokens(w)) for w, _ in words]
     said = [w for w, _ in words]
+    money: dict[int, str] = {}
+    for i, w in enumerate(said[:-1]):
+        if (m := _MONEY.match(w)) and not w.endswith(_EDGE) and plain[i + 1] in SCALES:      # "$17 mil": the number, its sign apart
+            said[i], money[i] = m.group(2), m.group(1)
     found = []
     skip = -1
     for i, (w, _) in enumerate(words):
@@ -352,7 +366,7 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
         raw = _clean(w)
         value = raw if after == i + 1 and raw.replace(".", "").replace(",", "").replace("%", "").isdigit() else _shown(number)
         unit = ""
-        if after < len(words) and plain[after] and plain[after] not in UNIT_STOP and not plain[after].isdigit() \
+        if after < len(words) and plain[after] and plain[after] not in (UNIT_STOP | POINTING | PREPOSITIONS if i in money else UNIT_STOP | POINTING) and not plain[after].isdigit() \
                 and not words[after - 1][0].rstrip().endswith((",", ";", ":", ".")):
             unit, after = _clean(words[after][0]), after + 1
         begin = i
@@ -364,6 +378,8 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
         before = [_clean(x) for x, _ in words[begin:i] if _clean(x)]
         rest = [_clean(x) for x, _ in words[after:end] if _clean(x)] if end > after else []
         spec = {"template": "number", "value": str(value)}
+        if i in money:
+            spec["prefix"] = money[i]
         if unit:
             spec["unit"] = unit
         if before:
@@ -371,7 +387,7 @@ def figure(words: list[tuple[str, float]], context: bool = False) -> dict | None
             spec["label"] = label[:1].upper() + label[1:]
         if rest:
             spec["sub"] = " ".join(rest)
-        found.append((not unit, i, spec))
+        found.append((not unit and i not in money, i, spec))
     return min(found, key=lambda x: (x[0], x[1]))[2] if found else None
 
 
@@ -521,9 +537,13 @@ def _period(plain: list[str], ks: list[int]) -> list[int]:
     return []
 
 
+_WE = re.compile(r"^[a-zñü]+[aei]mos$")      # "medimos", "usamos" (a noun such as "últimos" has its accent before)
+NOT_WE = set("ultimos proximos maximos minimos prestamos atomos ramos tramos extremos primos racimos reclamos remos supremos".split())
+
+
 def _names_thing(words: list[tuple[str, float]], plain: list[str], pick: list[int], sure: bool) -> bool:
     """Whether a bar's name (its words, as picked) names the thing measured: not a pronoun with its verb
-    ("Lo medí", "It"), no other figure in it ("Veinte al día"); a guess (not `sure`) must also start like a
+    ("Lo medí", "It", "Los medimos"), no other figure in it ("Veinte al día"); a guess (not `sure`) must also start like a
     noun phrase: an article, a possessive or a preposition ("la app", "en el celular"), a word such as
     "antes / hoy", or a name written with a capital inside the sentence ("iPhone")."""
     ks = list(pick)
@@ -536,6 +556,9 @@ def _names_thing(words: list[tuple[str, float]], plain: list[str], pick: list[in
         return False
     if _clean(said[ks[0]]).lower() in SUBJECTS:
         return False
+    if plain[ks[0]] in ("la", "los", "las") and len(ks) > 1 and _WE.search(_clean(said[ks[1]]).lower()) \
+            and plain[ks[1]] not in NOT_WE and not plain[ks[1]].endswith("gramos"):
+        return False                                        # "los medimos"
     if sure or any(plain[k] in MARKERS for k in ks):
         return True
     first = plain[ks[0]]
@@ -767,10 +790,51 @@ OPENERS = CONNECTORS | set("que ni ya asi por sino salvo excepto pues that so no
 RESULT = set("por asi entonces luego so then".split())     # …but the last item may say what follows ("y por eso…")
 
 
+CLAUSE_HEADS = set("yo tú él ella ellos ellas nosotros nosotras usted ustedes "
+                   "i you he she it we they there".split())      # as written: "él" is not "el"
+LO_MORE = set("más mas menos que demás mismo".split())           # "lo más barato": a thing, not "lo miras"
+IMPERSONAL = set("hay había habia hubo pasa pasó paso era fue".split())     # "no había nada"
+
+
+TRAITS = set("es son tiene tienen is are has have".split())     # "Es barato, lo llevas contigo, …"
+PAST = set("había habia hubo pasó paso era fue".split())
+
+
+def _told(parts: list[str], heads: list[str]) -> bool:
+    """Whether a run tells what happened, one clause after another, instead of naming things or traits. A last
+    item alone may be a clause ("es barato, dura más y lo llevas en el bolsillo"), unless it ends a story ("oíste…,
+    miraste… y lo guardaste", "… y no había nada")."""
+    if len(set(heads)) == 1:                                # "It's fast, it's cheap, it's light"
+        return False
+    end = [_clean(w).lower() for w in parts[-1].split()]
+    if end[0] == "no" and len(end) > 1 and end[1] in PAST:
+        return True
+    if heads[0] in TRAITS:
+        return False
+    story = any(h.endswith("ste") and h != "este" for h in heads[:-1])
+    return any(_is_clause(x) for x in (parts[1:] if story else parts[1:-1]))
+
+
+def _is_clause(item: str) -> bool:
+    """Whether an item of a run tells something by itself instead of naming a thing or a trait: it opens
+    with its subject and goes on ("tú lo miras", "you check it"), it is a verb with "lo" / "la" before it
+    ("lo sacaste", "la abres"; not "lo bueno", "la pantalla"), or it says there was nothing ("no había nada")."""
+    said = [_clean(w).lower().replace("’", "'") for w in item.split()]
+    if len(said) < 2:
+        return False
+    head, nxt = said[0], said[1]
+    if head.split("'")[0] in CLAUSE_HEADS or (head == "no" and nxt in IMPERSONAL):
+        return True
+    if head == "lo":
+        return nxt not in LO_MORE and (nxt[-1:] in tuple("sáéíóú") or nxt.endswith(("a", "an", "en", "ste", "ron")))
+    return head == "la" and nxt.endswith(("as", "es")) and len(nxt) > 3
+
+
 def enumeration(text: str) -> list[str] | None:
     """3 to 6 short items said in a row ("A, B y C", "A, B, and C") or None. The shape of a list: commas
     between the items and one "y / o / and / or" before the last one only; no item opens like a clause
-    ("pero…", "si…", "por eso…", "but…"), so a run of clauses is not taken for a list."""
+    ("pero…", "si…", "por eso…", "but…") and the run does not tell a story ("…, lo sacaste, y no había nada",
+    "…, you check it, and nothing is there")."""
     body = str(text).strip(" .?!¿¡…")
     chunks = [x.strip() for x in re.split(r"[,;]", body)]
     if any(not x for x in chunks) or len(chunks) < 2:
@@ -795,6 +859,8 @@ def enumeration(text: str) -> list[str] | None:
         return None
     heads = ["".join(tokens(x.split()[0])) for x in parts]
     if any(h in OPENERS for h in heads[:-1]) or (heads[-1] in OPENERS and heads[-1] not in RESULT):
+        return None
+    if _told(parts, heads):
         return None
     if all(h in DETERMINERS for h in heads[1:]) and heads[0] not in DETERMINERS:     # "Necesitas una pantalla, un…"
         lead_in = parts[0].split()
@@ -1213,7 +1279,7 @@ def describe(spec: dict, language: str = "es") -> str:
     if kind == "diagram":
         return ("un diagrama de flechas: " if es else "a diagram with arrows: ") + str(spec.get("nodes")).replace(", ", " → ")
     if kind == "map":
-        where = f"{spec.get('from')} → {spec.get('to')}" if spec.get("to") else str(spec.get("places") or spec.get("highlight"))
+        where = " → ".join([str(spec.get("from")), *split_list(spec.get("via")), str(spec.get("to"))]) if spec.get("to") else str(spec.get("places") or spec.get("highlight"))
         return ("un mapa: " if es else "a map: ") + where
     if kind == "line_chart":
         return ("una línea en el tiempo: " if es else "a line over time: ") + str(spec.get("data"))

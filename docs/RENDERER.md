@@ -30,8 +30,9 @@ for rgb in draw(Job("code", 1080, 1920, 30, range(90), data={"steps": ["a = 1", 
 | `background` | a color |
 | `fonts` | family → font file |
 
-The same job gives the same bytes on the same computer. A scene that fails, a Chrome that closes and one that gives no frame in 30 s (60 s for the
-first) stop the render and say why; nothing is left open or on the disk,
+The same job gives the same bytes on the same computer. A page that dies while Chrome goes on (it happens when the computer
+is short of memory) is known at once: another Chrome is opened, one time, for the frames that are left. A scene that fails, a Chrome that closes and
+one that gives no frame in 30 s (60 s for the first) stop the render and say why; nothing is left open or on the disk,
 not even when the engine itself is killed (`keeper.py` closes Chrome then). Sound is never part of a scene: the engine lays it.
 
 ## Inside a graphic

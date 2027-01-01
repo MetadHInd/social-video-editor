@@ -1,7 +1,8 @@
 """Vector paths as plain data: no drawing library here, the canvas adapter turns them into real paths.
 
 A path is a tuple of commands: ("M", x, y), ("L", x, y), ("C", x1, y1, x2, y2, x, y), ("Z",).
-`native` holds a path made by the adapter (text outlines); `dx`/`dy` move either kind.
+`native` holds a path made by the adapter (text outlines); `dx`/`dy` move either kind. `pictures` is what a text has that is
+no outline (emoji), also made by the adapter: it paints them when the path is filled.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ class Path:
     dx: float = 0.0
     dy: float = 0.0
     native: object = None
+    pictures: object = None
 
     def moved(self, dx: float, dy: float) -> Path:
         return replace(self, dx=self.dx + dx, dy=self.dy + dy)
