@@ -39,7 +39,7 @@ synthesizer. [`scripts/make_demo.py`](scripts/make_demo.py) rebuilds them all fr
   <tr>
     <td align="center" valign="top" width="50%">
       <img src="docs/media/demo_reel.gif" alt="Reel demo: a traveler and a lighthouse cut out in front of photos that arrive out of focus and become paper prints, with the words SUMMER and BEGINS behind them" width="270"><br>
-      <sub><b>Photos cut to a song</b>: a folder of photos and a song, nothing else. Cut-out subjects, photos that arrive out of focus and become prints with their place and day, and the words when they are sung.</sub>
+      <sub><b>Photos cut to a song</b>: a folder of photos, a song and its words. Cut-out subjects, photos that arrive out of focus and become prints with their place and day, and the words when they are sung.</sub>
     </td>
     <td align="center" valign="top" width="50%">
       <img src="docs/media/demo_flights.gif" alt="Reel demo after the drop: a flight through a tunnel of hanging photos with the word NIGHT, the traveler at night, and a big neon wheel made of the album" width="270"><br>
