@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Subjects cut out with Apple Vision, graded so that only whole ones are used; they always rise from the bottom edge.
 - iPhone photos keep their colors (Display P3 → sRGB) in montages. Extras `[heic]` and `[apple]`; `sve doctor` tells what is ready.
 - Photos tell where they were taken (`gps` in the media info).
+- README demos of the photo reel, a trip on a map and code that turns into other code; `scripts/make_demo.py --only` makes just some. The
+  trip of the reel is invented and drawn with Blender.
 - Graphics follow the voice in amounts said without a number ("media hora", "hora y media", "tres cuartos de hora", "half a million",
   "medio giga"), and the pins of a `map` land when their places are said.
 - `map`: `via` has the stops of a trip, drawn as one way with the kilometers of all its legs; the director uses it. Spanish: `paradas`.

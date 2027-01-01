@@ -285,6 +285,7 @@ def test_doctor_says_what_montages_need(monkeypatch):
 
 def test_vision_can_be_asked_by_several_threads_at_once(tmp_path):
     """In a new process, where nothing has been looked up yet."""
+    import os
     import subprocess
     import sys
 
@@ -299,7 +300,8 @@ def test_vision_can_be_asked_by_several_threads_at_once(tmp_path):
     code = ("import sys; from concurrent.futures import ThreadPoolExecutor as T\n"
             "from social_video_editor.adapters.apple.subjects import AppleSubjectFinder as A\n"
             "print(len(list(T(6).map(lambda _: A().find(sys.argv[1]), range(12)))))")
-    r = subprocess.run([sys.executable, "-c", code, str(tmp_path / "a.jpg")], capture_output=True, text=True)
+    here = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, sys.path))}             # the code under test, not an installed one
+    r = subprocess.run([sys.executable, "-c", code, str(tmp_path / "a.jpg")], capture_output=True, text=True, env=here)
     assert r.returncode == 0 and r.stdout.strip() == "12", r.stderr[-400:]
 
 

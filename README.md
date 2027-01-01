@@ -31,11 +31,21 @@ and render again. Originals are never modified.
 
 ## Demo
 
-The GIFs are excerpts of real `sve render` output. Every input is synthetic — FFmpeg gradients,
-Pillow-drawn shapes and photos, synthesized music, a voice memo read by a speech synthesizer — and generated
-by [`scripts/make_demo.py`](scripts/make_demo.py), which rebuilds them from scratch.
+The GIFs are excerpts of real `sve render` output. Every input is synthetic: a trip that never happened (low-poly places
+rendered with Blender), FFmpeg gradients, Pillow-drawn shapes and photos, synthesized music and a voice memo read by a speech
+synthesizer. [`scripts/make_demo.py`](scripts/make_demo.py) rebuilds them all from scratch.
 
 <table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/media/demo_reel.gif" alt="Reel demo: a traveler and a lighthouse cut out in front of photos that arrive out of focus and become paper prints, with the words SUMMER and BEGINS behind them" width="270"><br>
+      <sub><b>Photos cut to a song</b>: a folder of photos and a song, nothing else. Cut-out subjects, photos that arrive out of focus and become prints with their place and day, and the words when they are sung.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/media/demo_flights.gif" alt="Reel demo after the drop: a flight through a tunnel of hanging photos with the word NIGHT, the traveler at night, and a big neon wheel made of the album" width="270"><br>
+      <sub><b>…and the same video from the drop on</b>: a flight through the album and a big wheel made of it, in 3D with Blender.</sub>
+    </td>
+  </tr>
   <tr>
     <td align="center" valign="top" width="50%">
       <img src="docs/media/demo_explainer.gif" alt="Explainer demo: a title card, an illustrated battery that drains, bars, a list, a versus card and a big number, each over the sentence it explains, with word-by-word subtitles" width="270"><br>
@@ -57,6 +67,16 @@ by [`scripts/make_demo.py`](scripts/make_demo.py), which rebuilds them from scra
     </td>
   </tr>
   <tr>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/media/demo_map.gif" alt="Map demo: a trip from Madrid to Lima with stops in New York and Mexico City on a relief map, while the kilometers add up" width="270"><br>
+      <sub><b>A trip with its stops</b>: <code>[map from="Madrid" via="New York; Mexico City" to="Lima"]</code>. The map is offline and the kilometers are measured.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/media/demo_code.gif" alt="Code demo: a loop typed on a laptop turns into a single line" width="270"><br>
+      <sub><b>Code that turns into other code</b>: what both have in common travels to its new place and the rest is typed.</sub>
+    </td>
+  </tr>
+  <tr>
     <td align="center" valign="top" colspan="2">
       <img src="docs/media/demo_slideshow.gif" alt="Landscape slideshow demo: photos in chronological order with Ken Burns motion and crossfades" width="480"><br>
       <sub><b>Landscape 16:9 slideshow</b> (2× speed) — 12 photos sorted by EXIF date, Ken Burns, crossfades, auto-tone on a dark photo, a 2-song AutoMix with photo changes on the beat.</sub>
@@ -65,7 +85,8 @@ by [`scripts/make_demo.py`](scripts/make_demo.py), which rebuilds them from scra
 </table>
 
 ```bash
-python scripts/make_demo.py            # ≈1 min: renders the demos in a temp workspace → docs/media/*.gif
+python scripts/make_demo.py                 # a few minutes: renders the demos in a temp workspace → docs/media/*.gif
+python scripts/make_demo.py --only reel     # just the photo reel (Blender and, for the cut-outs, macOS)
 ```
 
 ## Features
