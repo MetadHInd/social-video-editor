@@ -10,12 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Recipe `edit`: a folder of photos and a few clips become a video cut to one song. It picks the part around the drop, gives
   each photo the light it has (day, sunset, night), names the places by GPS, shows the title's words exactly when they are sung
   over photos that say the same, and uses nearly the whole album. `favorites` get a moment of their own.
-- Behind a cut-out each photo comes in on the beat filling the frame, out of focus, and becomes a large paper
-  print, sharp and in its own colors. The cut-out is always the
-  largest thing in the picture.
+- Behind a cut-out each photo comes in on the beat filling the frame, out of focus, and becomes a large paper print, sharp and in its own
+  colors. The cut-out is always the largest thing in the picture.
 - Montage words move like what they say: `SHINE` sparkles, `NIGHT` brings stars, `DANCING` sways on the beat, `BEGINS` rises,
   `FEEL` beats like a heart, `EYES` opens (English and Spanish).
-- Prints carry the place and the day of the photo, by hand (`captions`). The sign of a place never names another one.
+- Prints carry the place and the day of the photo, by hand (`captions`). The sign of a place says where the subject, or the
+  photo that fills the frame, was taken.
 - Cleaner cut-out edges; in `depth` shots the ground by the subject's feet moves with it.
 - Shot `montage`: `silhouette`, `burst`, `depth`, and in 3D with Blender `tunnel` and `wheel` (drawn as a burst without it).
 - Subjects cut out with Apple Vision, graded so that only whole ones are used; they always rise from the bottom edge.

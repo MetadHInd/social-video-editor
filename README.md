@@ -13,6 +13,19 @@ command (`sve make`) finds your best takes, draws animated graphics and illustra
 say, fetches licensed b-roll, cleans the voice, composes an original music track, reviews its own render
 and fixes what it can.
 
+And it turns **the photos of a trip into a reel cut to one song**: people and statues cut out as on a poster,
+each photo arriving on the beat and becoming a paper print, the words of the title when they are sung, and flights
+through the album in 3D with Blender.
+
+| You have | You get | How |
+|---|---|---|
+| Phone clips | A vertical video cut on the beat | `unboxing`, `haul`, `tutorial`, `review`, `vlog`, `before_after`, `storytime` |
+| A script and a recording of you (video or voice memo) | An explainer with graphics, b-roll, music and subtitles | `explainer` + `sve make` |
+| Photos, a few clips and a song | A reel of up to a minute | [`edit`](#photo-reels-cut-to-a-song) |
+| Hundreds of photos and a playlist | A long landscape slideshow | [`slideshow`](#photo-slideshows-landscape) |
+| A meeting, a class or a screen recording | The same one without the long pauses | `talk` |
+| A finished video or a voice note, no project | Its audio, its words or its checks | `sve audio`, `sve transcribe`, `sve check --video` |
+
 Everything the engine decides is written to a plain `plan.json` that you (or an AI agent) can edit
 and render again. Originals are never modified.
 
@@ -83,29 +96,41 @@ python scripts/make_demo.py            # ≈1 min: renders the demos in a temp w
 - **Beat-synced editing** — music beat grid and "drop" detection; the song can start so its drop
   lands at a chosen second; cuts snap to the nearest beat, or every cut lands exactly on a beat
   (`"beats": N` per shot); `beat_pulse` zooms on every beat.
+- **Photo reels cut to a song**: the `edit` recipe takes a folder of photos, a few clips and one song. It finds the part around
+  the drop, gives each photo the light it has (day, sunset, night), fills the frame with the words of the title exactly when they
+  are sung, over photos that say the same, and signs the places by GPS, offline. Nearly the whole album is used, and the photos you
+  name as `favorites` get a moment of their own. See [Photo reels](#photo-reels-cut-to-a-song).
+- **Cut-out subjects**: people, statues and buildings are cut out on your machine (Apple Vision), graded so that only whole ones
+  are used, and rise from the bottom edge as the largest thing in the picture. Behind them each photo arrives out of focus filling
+  the frame and becomes a large paper print, sharp, taped, with the place and the day written by hand.
+- **3D flights with Blender**: a tunnel of hanging photos and a big wheel made of the album. Blender is optional: without it the
+  same shots are fast bursts of photos.
+- **Words that move like what they say**: SHINE sparkles, NIGHT brings stars, DANCING sways on the beat, FEEL beats like a heart,
+  BEGINS rises and EYES opens, in English and Spanish.
 - **Animated graphics from data** — bars, line charts, versus (two things face to face), big numbers,
   product cards, titles, headlines, lists, a terminal that types code, a screenshot in a device frame
   with a zoom, code that turns into other code, two options and which one wins, a claim stamped true or false, a counter
   that adds up, a pile that grows, a radar, big words that move, a thing that turns into another one, a drawing that
   traces itself, animated scenes (20 actions: send, store, compare, search, download, share…) and
-  maps in relief (a trip, a list of places, your own GPX route, a country with its figure; 2,900 cities offline) and
+  maps in relief (a trip, with its stops and the kilometers of every leg, a list of places, your own GPX route, a country with its figure; 2,900 cities offline) and
   diagrams (chains, branches and loops) with 83 illustrations (phone, router, cell tower, server,
   chip…), written as a few key/value pairs and drawn locally: laid out for vertical or landscape,
   alive (scenery, blinking lights, a marker that travels), themeable per channel with packs — a pack
   can also draw its own characters and places. Real footage can go behind them (`backdrop`), toned with the theme and
-  with the contrast of every word measured. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
+  with the contrast of every word measured. Emoji are in color in every text, and signs the font lacks (→, ✓, Japanese) come from
+  another font of the system. See [docs/GRAPHICS.md](docs/GRAPHICS.md).
 - **Scenes drawn by a browser, when there is one**: the shapes of a thing that becomes another one are a scene of [Revideo](https://github.com/midrender/revideo) that come built with the package. With
   Chrome, Chromium or Edge installed the engine uses it by itself, with no window, no Node, no downloads and no telemetry. Without a
   browser the same graphics are drawn another way, with the same data at the same seconds. See [docs/RENDERER.md](docs/RENDERER.md).
 - **The engine chooses the graphics** — in the `explainer` recipe a director reads each sentence and
   decides what to show without any cue: figures said aloud become bars (also across two sentences, and
-  when the numbers are said in words), dated figures a line chart, two named things a versus, a command
+  when the numbers are said in words, or as "half an hour" and "2 mil 500 millones"), dated figures a line chart, two named things a versus, a command
   a terminal, a flow between things a diagram, a list a list, a quote a headline, an action an animated
-  scene. Cues in the script (`[bars …]`) are still there when you want to decide yourself.
+  scene. What is denied ("stop closing your apps") is not drawn. Cues in the script (`[bars …]`) are still there when you want to decide yourself.
 - **One command that reviews itself** — `sve make` plans, fetches or draws the footage, renders a
   draft, checks it and fixes what it finds, step by step (another clip → another drawing → removed;
   a face cut by the frame → re-framed; text out of the safe area → moved; music over the voice →
-  lowered), then tells you what is left to decide. It works for every recipe.
+  lowered), then tells you what is left to decide. `sve render` keeps what it adjusted. It works for every recipe.
 - **From a script to the video** — write what you say with cues for what is on screen
   (`[bars data="…"]`), record yourself repeating whatever goes wrong, and the `explainer` recipe finds
   the best take of every sentence, puts them in script order and shows each graphic or photo over your
@@ -125,11 +150,12 @@ python scripts/make_demo.py            # ≈1 min: renders the demos in a temp w
   author, license, hash) and credited on screen and in `credits.txt`; `sve check` warns about clips that
   stay too long or have no record. Clips with printed text are avoided and every clip is framed by
   where its subject is. A **director** cuts to footage wherever the presenter would stay alone on camera
-  too long; clips must show what is said and look alive, and when none does the engine **draws the
+  too long; clips must show what is said, look alive and not repeat what is already on screen, and when none does the engine **draws the
   moment** instead (an animated scene, a figure, a list). See [docs/PLAN_FORMAT.md](docs/PLAN_FORMAT.md#third-party-footage-sve-broll).
 - **Pieces** — video shots (speed ramps, freeze frames, zoom punch, push-in/pull-out, shake, flash),
   **polaroid** shots (last frame of a shot dropped in as an instant photo with a shutter sound),
-  **collage** shots (frames of several shots popping in on the beat), and groups of shots.
+  **collage** shots (frames of several shots popping in on the beat), **montage** shots (many photos in one shot: `silhouette`,
+  `burst`, `depth`, `tunnel`, `wheel`), and groups of shots.
 - **Transitions** — cut, fade, fade_black, flash, zoom, whip, slide_up, slide_left, circle, pixel,
   blur, radial, curtain (each with its own sound effect where it makes sense), and six drawn ones that connect a
   picture with the next, graphics included: a circle that opens from the subject, facets, into and out of a screen,
@@ -155,7 +181,8 @@ python scripts/make_demo.py            # ≈1 min: renders the demos in a temp w
   hashes) so the same track can be regenerated. `sve music --compose` makes a standalone one, shaped by
   a script's arc headings (`--script`) or by a list of sections (`--sections`) if given.
 - **Color** — iPhone HLG HDR → SDR (BT.709) via a generated 3D LUT, automatic levels, white
-  balance and brightness matching across shots, optional creative `.cube` LUT and vignette.
+  balance and brightness matching across shots, optional creative `.cube` LUT and vignette. Photos in a montage keep their own colors
+  (Display P3 → sRGB).
 - **Export** — 1080×1920 H.264 High / yuv420p / BT.709 + AAC 48 kHz, CRF 17 with a 20 Mbps cap,
   `+faststart`; platform profiles; `.srt` subtitles; a cover image; `plan_used.json`,
   `config_used.json` and `summary.json` next to every version. Unchanged shots are cached and not
@@ -165,7 +192,7 @@ python scripts/make_demo.py            # ≈1 min: renders the demos in a temp w
 - **Pauses in speech** — `sve plan` shortens long pauses inside every shot with voice (breaths
   are kept) and joins them with a near-invisible 0.12 s crossfade.
 - **Recipes** — layered YAML defaults per video type (unboxing, tutorial, review, vlog,
-  before/after, storytime, slideshow, talk) that a project can override.
+  before/after, storytime, haul, explainer, slideshow, photo edit, talk) that a project can override.
 - **Cheap project overview** — `sve report` prints one screen (or JSON) with everything an editor
   or an AI agent needs to know about a project.
 - **Product recognition (optional)** — a local CLIP model finds the products shown in the footage
@@ -200,6 +227,9 @@ python scripts/make_demo.py            # ≈1 min: renders the demos in a temp w
   without it.
 - **Optional:** Chrome, Chromium or Edge, for the scenes drawn by a browser. It is found by itself; `SVE_CHROME=/path/to/it` names another one.
   Nothing fails without it.
+- **Optional, for photo reels:** [Blender](https://www.blender.org) for the 3D shots (found on the `PATH` or in `/Applications`;
+  `SVE_BLENDER=/path/to/it` names another one), the `[apple]` extra for cut-out subjects (macOS 14 or newer) and the `[heic]` extra
+  to read the photos of an iPhone. `sve doctor` tells which are ready.
 - **Hardware acceleration** (analysis proxies and drafts only; the final export always uses
   libx264): VideoToolbox on macOS, NVENC, VAAPI or Quick Sync on Linux and NVENC or Quick Sync on
   Windows, picked automatically after a one-frame test encode, with fallback to software.
@@ -233,6 +263,9 @@ pip install -e ".[music]"     # + yt-dlp, for `sve music`
 pip install -e ".[vision]"    # + sentence-transformers: local CLIP product recognition (optional)
 pip install -e ".[graphics]"  # + skia-python: animated graphics (optional)
 pip install -e ".[decider]"   # + transformers/torch: the local decider's small classifier (optional)
+pip install -e ".[enhance]"   # + Real-ESRGAN (spandrel, torch): enlarge small photos (optional)
+pip install -e ".[apple]"     # + Apple Vision cut-outs and mlx transcription, macOS only (optional)
+pip install -e ".[heic]"      # + pillow-heif: HEIC photos (optional)
 pip install -e ".[dev]"       # + pytest and ruff
 ```
 
@@ -347,7 +380,7 @@ commented). Each recipe only overrides what it changes; a project overrides the 
 | `explainer` | A presenter talking to the camera from a script (`script.md`): the best take of every sentence in script order, long pauses shortened, punch-ins at the jump cuts, and the script's cues (graphics, photos) shown over the voice. Subtitles from the script's own words. |
 | `talk` | Meeting, class or screen recording (landscape, long-form): the whole recording in order, only long pauses shortened, joined with a 0.12 s crossfade; neutral look and sound, no music, no texts. |
 | `slideshow` | Photo slideshow (landscape): every photo in chronological order, gentle Ken Burns, soft crossfades, warm look, gentle exposure fix, a playlist blended back to back. |
-| `edit` | Photos and clips cut to one song (up to a minute): cut-out subjects, as on a poster, in front of a pile of prints, the title's words when they are sung, the song's drop as an explosion of 3D photo flights, and a big wheel made of the album. |
+| `edit` | Photos and clips cut to one song (up to a minute): cut-out subjects, as on a poster, while behind them each photo arrives out of focus and becomes a large print; the title's words when they are sung, the song's drop as an explosion of 3D photo flights, and a big wheel made of the album. |
 
 Put `recipes/<name>.yaml` in your workspace to add a recipe or replace a packaged one. The first
 line comment is shown by `sve recipes`.
@@ -437,6 +470,41 @@ A model's answer replaces the rules' only when it is one of the options and at l
 is missing, fails or is unsure, the rules' answer stands, so the video is never worse than without them.
 Answers are cached per project, one model is in memory at a time, and `sve doctor` says what is ready.
 Details: [docs/PLAN_FORMAT.md](docs/PLAN_FORMAT.md#local-decider-optional).
+
+## Photo reels cut to a song
+
+The `edit` recipe makes a vertical video of up to a minute from a folder of photos, a few clips and one song:
+
+```yaml
+# projects/trip/project.yaml
+name: trip
+recipe: edit
+sources: [/path/to/photos, /path/to/clips/sea.mov]
+settings:
+  music: {file: music/song.mp3}
+  edit:
+    favorites:                                  # optional: photos that must have a moment of their own
+      - {photo: statue.heic, as: silhouette}    # cut out, in front of the other photos
+      - {photo: everyone.heic, at: end}         # the last one
+```
+
+```bash
+sve doctor            # are cut-outs, Blender and HEIC photos ready?
+sve plan trip         # listens to the song, looks at the photos and writes plan.json
+sve view trip         # the plan, shot by shot
+sve render trip       # 1080×1920, cut on the beat
+```
+
+1. **The song sets the structure.** The part around its drop is taken in whole bars and never starts in the middle of a sung line:
+   day before it goes quiet, sunset while it is quiet, night from the drop on.
+2. **Each photo goes where its light belongs**, by its hour or else its brightness. Cities are named from the GPS of the photos with the
+   atlas of the package: the sign says where the subject, or the photo that fills the frame, was taken.
+3. **The title's words are seen when they are heard.** The song is transcribed once on your machine, and the photos behind a word go with it.
+4. **Subjects stay in charge.** Cut-outs are sharp, rise from the bottom edge, and the big words pass behind them.
+
+The plan is a proposal: change `subject` or `photos` of any shot in `plan.json` and render again. Only what changed is drawn, and 3D flights
+that did not change are not made twice. Without Apple Vision there are no cut-outs, and without Blender no 3D; the rest works everywhere. All keys:
+[docs/PLAN_FORMAT.md](docs/PLAN_FORMAT.md#edits-cut-to-a-song-the-edit-recipe).
 
 ## Photo slideshows (landscape)
 
@@ -538,7 +606,7 @@ Integration tests generate synthetic media in a temporary folder; nothing is wri
 ## Architecture
 
 Hexagonal (ports and adapters): a pure `domain/`, `ports/` (Protocols), `adapters/` (FFmpeg,
-OpenCV, librosa, Whisper, Pillow, files, yt-dlp), `application/` use cases, and `container.py`
+OpenCV, librosa, Whisper, Pillow, skia, Chrome, Blender, Apple Vision, files, yt-dlp), `application/` use cases, and `container.py`
 wiring them together. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The research behind the
 defaults is summarized in [docs/RESEARCH.md](docs/RESEARCH.md).
 
