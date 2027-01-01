@@ -136,7 +136,7 @@ def test_with_no_emoji_font_there_is_no_box_and_no_hole(cv):
 def test_a_sign_the_font_lacks_comes_from_one_that_has_it(cv):
     own = cv.fonts.face("label")
     lacks = [c for c in "→✓★∑日Ж" if not own.unicharToGlyph(ord(c))]
-    found = [c for c in lacks if (cv.fonts.runs(c, "label") or [None])[0] is not None]
+    found = [c for c in lacks if (runs := cv.fonts.runs(c, "label")) and not runs[0].lacking]
     if not found:
         pytest.skip("this font has them all, or the system has no other")
     box = written(cv, "\U0010FFFF")                        # what a font draws for what it lacks
@@ -189,12 +189,22 @@ def test_a_sign_no_font_has_takes_its_columns_too(cv, monkeypatch):
     from social_video_editor.domain.text_units import columns
 
     class NoOtherFonts:
+        """The fonts of the system by their name, and none for a character."""
         def __getattr__(self, name):
-            if name == "FontMgr":
-                raise AttributeError(name)
-            return getattr(skia, name)
+            return self if name == "FontMgr" else getattr(skia, name)
+
+        def RefDefault(self):
+            return self
+
+        def matchFamilyStyle(self, *asked):
+            return skia.FontMgr.RefDefault().matchFamilyStyle(*asked)
+
+        def matchFamilyStyleCharacter(self, *asked):
+            return None
 
     skia = cv.fonts.skia
+    if cv.fonts.face("mono").unicharToGlyph(ord("日")):
+        pytest.skip("the font of the code has it")
     monkeypatch.setattr(cv.fonts, "skia", NoOtherFonts())
     monkeypatch.setattr(cv.fonts, "_others", {})
     monkeypatch.setattr(cv.fonts, "_lines", {})
