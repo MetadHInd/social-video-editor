@@ -74,6 +74,7 @@ class Run(NamedTuple):
     face: object = None            # None: the font of the line
     picture: bool = False
     fit: float = 1.0               # of the size of the line: a sign taken from another font fits its column of the code
+    lacking: bool = False          # no font has it: a box of the font of the line, with the columns of the sign
 
 
 class FontBook:
@@ -205,7 +206,8 @@ class FontBook:
                 gone = False
                 continue
             gone = False
-            if out and not run.picture and not out[-1].picture and out[-1].face is run.face and (role != MONO_ROLE or run.face is None):
+            if out and not run.picture and not out[-1].picture and out[-1].face is run.face \
+                    and (role != MONO_ROLE or run.face is None and not (run.lacking or out[-1].lacking)):
                 out[-1] = Run(out[-1].text + run.text, run.face)
             else:
                 out.append(run)
@@ -226,9 +228,9 @@ class FontBook:
                 pass
             name = face.getFamilyName().lower().replace(" ", "") if face is not None else ""
             if face is None or not face.unicharToGlyph(ord(sign[0])) or "lastresort" in name:      # (that one draws boxes)
-                self._others[key] = Run(sign)
+                self._others[key] = Run(sign, lacking=True)
             elif "emoji" in name:
-                self._others[key] = Run(sign, None, True) if self.emoji.picture(sign) is not None else Run(sign)
+                self._others[key] = Run(sign, None, True) if self.emoji.picture(sign) is not None else Run(sign, lacking=True)
             else:
                 self._others[key] = Run(sign, next((r.face for r in self._others.values() if r.face == face), face))
         return self._others[key]
@@ -242,7 +244,7 @@ class FontBook:
         column = self.font(role, size).measureText("M") if role == MONO_ROLE else 0.0
         for run in runs:
             wide = WIDE * size if run.picture else self.font(role, size, run.face).measureText(run.text)
-            room = max(columns(run.text), 1) * column if column and (run.picture or run.face is not None) else wide
+            room = max(columns(run.text), 1) * column if column and (run.picture or run.face is not None or run.lacking) else wide
             fit = min(1.0, room / wide) if wide else 1.0
             out.append((run._replace(fit=fit), x + (room - fit * (size if run.picture else wide)) / 2))
             x += room

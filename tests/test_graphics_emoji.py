@@ -184,6 +184,26 @@ def test_a_sign_of_another_font_takes_the_columns_that_are_counted_for_it(cv):
         assert cv.measure(f"a{sign}b", "mono", 40) == pytest.approx((2 + columns(sign)) * column, abs=0.05), sign
 
 
+def test_a_sign_no_font_has_takes_its_columns_too(cv, monkeypatch):
+    """A system without a font for it: what is drawn is a box, and the cursor still goes where the columns say."""
+    from social_video_editor.domain.text_units import columns
+
+    class NoOtherFonts:
+        def __getattr__(self, name):
+            if name == "FontMgr":
+                raise AttributeError(name)
+            return getattr(skia, name)
+
+    skia = cv.fonts.skia
+    monkeypatch.setattr(cv.fonts, "skia", NoOtherFonts())
+    monkeypatch.setattr(cv.fonts, "_others", {})
+    monkeypatch.setattr(cv.fonts, "_lines", {})
+    column = cv.measure("M", "mono", 40)
+    for text in ("a日b", "日", "日本", "x = '日本'"):
+        assert cv.measure(text, "mono", 40) == pytest.approx(columns(text) * column, abs=0.05), text
+    assert [dx for _, dx in cv.fonts.lay("a日b", "mono", 40)[0]][-1] == pytest.approx(3 * column, abs=0.05)
+
+
 def test_signs_are_pictures_when_they_ask_for_it_and_half_a_flag_is_nothing(in_color):
     from social_video_editor.domain.text_units import is_picture, pieces
     for sign in "▶ℹ↗⤴©":
